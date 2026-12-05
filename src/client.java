@@ -711,6 +711,7 @@ public class client extends JagApplet {
      */
     private void updateGameArea() {
         invalidateFramePresentation();
+        boolean returningToFixed = layout.resizable && clientSize == 0;
         canvasSize = GameCanvasSize.fit(clientWidth, clientHeight, clientSize == 1 ? resizableScale : 100);
         layout = ClientLayout.create(clientSize == 1, canvasSize.renderWidth(), canvasSize.renderHeight());
         resizableUi = layout.resizable ? new ResizableUi(layout, canvasSize) : null;
@@ -752,6 +753,12 @@ public class client extends JagApplet {
         if (isLoggedIn) {
             // rebuild the game screen for the new layout, a full screen interface is redrawn at the new size
             super.imageProducer = null;
+            if (returningToFixed && aClass18_1157 != null) {
+                // The circular minimap clears the shared buffer, including the fixed frame artwork.
+                aClass18_1157.pushPixels();
+                Drawable.clearScreen();
+                mapback_1186.drawSprite(0, 0);
+            }
             gameViewportImage = new JagImageProducer(viewportWidth(), viewportHeight(), getParentComponent());
             Drawable.clearScreen();
             initUI();
