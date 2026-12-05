@@ -77,6 +77,8 @@ public class client extends JagApplet {
     private boolean contextMenuOverlayDrawn;
 
     private static int PROCESS_PACKET_COUNT = 100;//5
+    private static final int RECONNECT_ACCOUNT_ONLINE_RETRIES = 2;
+    private static final int RECONNECT_RETRY_DELAY_MILLIS = 600;
 
     public int archiveHashes[];
     public byte aByteArrayArray838[][];
@@ -113,7 +115,7 @@ public class client extends JagApplet {
     public int opcode;
     public int anInt871;
     public int anInt872;
-    public int anInt873;
+    private int logoutRequestTicks;
     public int anInt874;
     public int anInt875;
     public int anInt876;
@@ -1519,8 +1521,8 @@ public class client extends JagApplet {
     public void updateGame28(byte byte0) {
         if (anInt1057 > 1)
             anInt1057--;
-        if (anInt873 > 0)
-            anInt873--;
+        if (logoutRequestTicks > 0)
+            logoutRequestTicks--;
         for (int i = 0; i < PROCESS_PACKET_COUNT; i++)
             if (!parseIncomingPacket())
                 break;
@@ -1767,7 +1769,6 @@ public class client extends JagApplet {
         updateChatbox();
         super.anInt20++;
         if (super.anInt20 > 4500) {
-            anInt873 = 250;
             super.anInt20 -= 500;
             outBuffer.putOpcode(202);
         }
@@ -2583,7 +2584,7 @@ public class client extends JagApplet {
                 return true;
             }
             if (opcode == 5) {
-                method124(true); // simulate a crash??
+                method124(true);
                 opcode = -1;
                 return false;
             }
@@ -4702,7 +4703,7 @@ public class client extends JagApplet {
     }
 
     public void method59(int i) {
-        if (anInt873 > 0) {
+        if (logoutRequestTicks > 0) {
             method124(true);
             return;
         }
@@ -4741,7 +4742,7 @@ public class client extends JagApplet {
             }
         }
         if (j == 205) {
-            anInt873 = 250;
+            logoutRequestTicks = 250;
             return true;
         }
         if (j == 501) {
@@ -6619,6 +6620,10 @@ public class client extends JagApplet {
     }
 
     public void login(String username, String password, boolean reconnecting) {
+        login(username, password, reconnecting, reconnecting ? RECONNECT_ACCOUNT_ONLINE_RETRIES : 0);
+    }
+
+    private void login(String username, String password, boolean reconnecting, int accountOnlineRetries) {
         loginPreferences.username(username);
         signlink.errorname = username;
         JagSocket attempt = null;
@@ -6702,7 +6707,7 @@ public class client extends JagApplet {
                     Thread.sleep(2000L);
                 } catch (Exception _ex) {
                 }
-                login(username, password, reconnecting);
+                login(username, password, reconnecting, accountOnlineRetries);
                 return;
             }
             if (returnCode == 2) {
@@ -6724,7 +6729,7 @@ public class client extends JagApplet {
                 size = 0;
                 anInt871 = 0;
                 anInt1057 = 0;
-                anInt873 = 0;
+                logoutRequestTicks = 0;
                 anInt1197 = 0;
                 anInt1183 = 0;
                 isContextMenuActive = false;
@@ -6828,6 +6833,17 @@ public class client extends JagApplet {
                 return;
             }
             if (returnCode == 5) {
+                if (accountOnlineRetries > 0) {
+                    attempt.closeConnection();
+                    connection = null;
+                    try {
+                        Thread.sleep(RECONNECT_RETRY_DELAY_MILLIS);
+                        login(username, password, reconnecting, accountOnlineRetries - 1);
+                        return;
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
                 statusLineOne = "Your account is already logged in.";
                 statusLineTwo = "Try again in 60 secs...";
                 return;
@@ -6921,7 +6937,7 @@ public class client extends JagApplet {
                     }
                 }
 
-                login(username, password, reconnecting);
+                login(username, password, reconnecting, accountOnlineRetries);
                 return;
             }
             if (returnCode == 22) {
@@ -6957,7 +6973,7 @@ public class client extends JagApplet {
                         } catch (Exception _ex) {
                         }
                         anInt850++;
-                        login(username, password, reconnecting);
+                        login(username, password, reconnecting, accountOnlineRetries);
                         return;
                     } else {
                         statusLineOne = "No response from loginserver";
