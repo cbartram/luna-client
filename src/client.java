@@ -4711,18 +4711,11 @@ public class client extends JagApplet {
         if (i != 1)
             aBoolean1242 = !aBoolean1242;
         anInt1120 = 0;
-        JagSocket class17 = connection;
         isLoggedIn = false;
         anInt850 = 0;
         login(thisPlayerName, thisPlayerPassword, true);
         if (!isLoggedIn)
             method124(true);
-        try {
-            class17.closeConnection();
-            return;
-        } catch (Exception _ex) {
-            return;
-        }
     }
 
     public boolean method60(int i, JagInterface class13) {
@@ -6628,13 +6621,31 @@ public class client extends JagApplet {
     public void login(String username, String password, boolean reconnecting) {
         loginPreferences.username(username);
         signlink.errorname = username;
+        JagSocket attempt = null;
+        boolean accepted = false;
         try {
             if (!reconnecting) {
                 statusLineOne = "";
                 statusLineTwo = "Connecting to server...";
                 drawLoginScreen(true);
             }
-            connection = new JagSocket((byte) 2, openSocket(ClientConfiguration.get().integer("connectPort", 1, 65535) + portOffset), this);
+            JagSocket previous = connection;
+            connection = null;
+            if (previous != null) {
+                previous.closeConnection();
+            }
+            Socket socket = openSocket(ClientConfiguration.get().integer("connectPort", 1, 65535) + portOffset);
+            try {
+                attempt = new JagSocket((byte) 2, socket, this);
+            } catch (IOException | RuntimeException failure) {
+                try {
+                    socket.close();
+                } catch (Exception closeFailure) {
+                    failure.addSuppressed(closeFailure);
+                }
+                throw failure;
+            }
+            connection = attempt;
             long base37name = StringUtils.encodeBase37(username);
             int hash = (int) (base37name >> 16 & 31L);
             outBuffer.position = 0;
@@ -6803,6 +6814,7 @@ public class client extends JagApplet {
                 anInt1049 = 0;
                 anInt1162 = 0;
                 initUI();
+                accepted = true;
                 return;
             }
             if (returnCode == 3) {
@@ -6874,6 +6886,7 @@ public class client extends JagApplet {
                 anInt1183 = 0;
                 isContextMenuActive = false;
                 aLong1229 = System.currentTimeMillis();
+                accepted = true;
                 return;
             }
             if (returnCode == 16) {
@@ -6964,6 +6977,11 @@ public class client extends JagApplet {
             }
         } catch (IOException _ex) {
             statusLineOne = "";
+        } finally {
+            if (!accepted && attempt != null && connection == attempt) {
+                connection = null;
+                attempt.closeConnection();
+            }
         }
         statusLineTwo = "Error connecting to server.";
     }

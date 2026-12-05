@@ -5,6 +5,7 @@ import luna.browser.awt.Component;
 import luna.browser.awt.Font;
 import luna.browser.awt.Graphics;
 import luna.browser.awt.image.BufferedImage;
+import luna.browser.io.BrowserIO;
 
 /**
  * Runs the unchanged client lifecycle and software rendering against a browser canvas.
@@ -194,7 +195,11 @@ public class JagApplet extends Applet implements Runnable {
             }
             exit(true);
         } catch (Throwable failure) {
-            BrowserFrameClock.stop();
+            try {
+                stopBrowserLoop();
+            } catch (Throwable cleanupFailure) {
+                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+            }
             failure.printStackTrace();
             luna.browser.BrowserDiagnostics.report(failure);
             BrowserClientMain.clientFailed();
@@ -303,9 +308,20 @@ public class JagApplet extends Applet implements Runnable {
     }
 
     public void exit(boolean flag) {
-        BrowserFrameClock.stop();
+        try {
+            stopBrowserLoop();
+        } finally {
+            cleanupShutdown();
+        }
+    }
+
+    private void stopBrowserLoop() {
         gameState = -2;
-        cleanupShutdown();
+        try {
+            BrowserIO.closeCurrentSocket();
+        } finally {
+            BrowserFrameClock.stop();
+        }
     }
     public void start() { gameState = 0; stopDeadline = 0; }
     public void stop() { gameState = 1; stopDeadline = System.nanoTime() + 4_000_000_000L; }
