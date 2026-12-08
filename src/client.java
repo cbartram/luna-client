@@ -591,6 +591,7 @@ public class client extends JagApplet {
     public static final int REGULAR_WIDTH = 765, REGULAR_HEIGHT = 503;
 
     private GameCanvasSize canvasSize;
+    private int browserLayoutWidth, browserLayoutHeight;
     private InterfaceRaster viewportInterfaceRaster;
     private InterfaceImageScaler interfaceImageScaler;
     private int resizableScale = ClientConfiguration.get().resizableScale();
@@ -714,7 +715,10 @@ public class client extends JagApplet {
     private void updateGameArea() {
         invalidateFramePresentation();
         boolean returningToFixed = layout.resizable && clientSize == 0;
-        canvasSize = GameCanvasSize.fit(clientWidth, clientHeight, clientSize == 1 ? resizableScale : 100);
+        boolean browserResizable = clientSize == 1 && browserLayoutWidth > 0;
+        canvasSize = browserResizable
+                ? GameCanvasSize.fit(clientWidth, clientHeight, browserLayoutWidth, browserLayoutHeight, resizableScale)
+                : GameCanvasSize.fit(clientWidth, clientHeight, clientSize == 1 ? resizableScale : 100);
         layout = ClientLayout.create(clientSize == 1, canvasSize.renderWidth(), canvasSize.renderHeight());
         resizableUi = layout.resizable ? new ResizableUi(layout, canvasSize) : null;
         viewportInterfaceRaster = canvasSize.scaled() ? new InterfaceRaster(canvasSize) : null;
@@ -737,7 +741,9 @@ public class client extends JagApplet {
             ai[l8] = k9 * l9 >> 16;
         }
 
-        SceneGraph.preCalcFrustrumTable(ai, viewportWidth(), viewportHeight(), 500, 800, layout.resizable);
+        int layoutHeight = browserResizable ? browserLayoutHeight : viewportHeight();
+        SceneGraph.preCalcFrustrumTable(ai, viewportWidth(), viewportHeight(), 500, 800, layout.resizable,
+                layoutHeight);
 
         // the context menu belongs to the old layout
         isContextMenuActive = false;
@@ -768,6 +774,18 @@ public class client extends JagApplet {
         // when not logged in the game screen is built on login, from the layout
         // the layout changed, so everything has to be drawn again (also removes leftovers of the old layout)
         shouldRenderUI = true;
+    }
+
+    void setBrowserLayoutSize(int width, int height) {
+        browserLayoutWidth = width;
+        browserLayoutHeight = height;
+    }
+
+    void resizeBrowserCanvas(int width, int height, int layoutWidth, int layoutHeight) {
+        clientWidth = width;
+        clientHeight = height;
+        setBrowserLayoutSize(layoutWidth, layoutHeight);
+        updateGameArea();
     }
 
     GameCanvasSize canvasSize() {
@@ -11485,8 +11503,9 @@ public class client extends JagApplet {
             opcode = -1;
         i1 = j2;
         if (k >= 50) {
-            anInt932 = ThreeDimensionalCanvas.halfParentWidth + (i << 9) / k;
-            anInt933 = ThreeDimensionalCanvas.halfParentHeight + (i1 << 9) / k;
+            int projection = SceneGraph.viewportProjectionScale();
+            anInt932 = ThreeDimensionalCanvas.halfParentWidth + i * projection / k;
+            anInt933 = ThreeDimensionalCanvas.halfParentHeight + i1 * projection / k;
             return;
         } else {
             anInt932 = -1;
@@ -12471,7 +12490,12 @@ public class client extends JagApplet {
         Drawable.clearScreen();
         ClientPerformance.end(ClientPerformance.SCENE_PREP, preparationStarted);
         long sceneStarted = ClientPerformance.begin(ClientPerformance.SCENE);
-        renderWorldScene(k);
+        ThreeDimensionalCanvas.projectionScale = SceneGraph.viewportProjectionScale();
+        try {
+            renderWorldScene(k);
+        } finally {
+            ThreeDimensionalCanvas.projectionScale = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+        }
         sceneGraph.method255(anInt897);
         ClientPerformance.end(ClientPerformance.SCENE, sceneStarted);
         long overlayStarted = ClientPerformance.begin(ClientPerformance.OVERLAYS);
