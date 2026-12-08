@@ -4334,19 +4334,47 @@ public class client extends JagApplet {
             aString1058 = s1;
             super.anInt28 = 0;
         }
+        if (byte0 != aByte901)
+            anInt1140 = incomingRandom.nextInt();
+        int insertionIndex = chatHistoryInsertionIndex(i, s);
+        if (insertionIndex < 0) return;
+
         if (anInt988 == -1)
             aBoolean1240 = true;
-        for (int j = 99; j > 0; j--) {
+        for (int j = insertionIndex; j > 0; j--) {
             anIntArray1296[j] = anIntArray1296[j - 1];
             aStringArray1297[j] = aStringArray1297[j - 1];
             aStringArray1298[j] = aStringArray1298[j - 1];
         }
 
-        if (byte0 != aByte901)
-            anInt1140 = incomingRandom.nextInt();
         anIntArray1296[0] = i;
         aStringArray1297[0] = s;
         aStringArray1298[0] = s1;
+    }
+
+    private int chatHistoryInsertionIndex(int type, String sender) {
+        int oldest = aStringArray1298.length - 1;
+        if (aStringArray1298[oldest] == null) return oldest;
+
+        // Prefer evicting filtered messages so hidden chat cannot displace visible history.
+        for (int index = oldest; index >= 0; index--) {
+            if (!passesChatFilters(anIntArray1296[index], aStringArray1297[index])) return index;
+        }
+        return passesChatFilters(type, sender) ? oldest : -1;
+    }
+
+    private boolean passesChatFilters(int type, String sender) {
+        if (type == 0 || type == 1 || type == 7) return true;
+        if (sender != null && (sender.startsWith("@cr1@") || sender.startsWith("@cr2@"))) {
+            sender = sender.substring(5);
+        }
+        return switch (type) {
+            case 2 -> publicChatMode == 0 || publicChatMode == 1 && method148(13292, sender);
+            case 3 -> privateChatMode == 0 || privateChatMode == 1 && method148(13292, sender);
+            case 5, 6 -> privateChatMode < 2;
+            case 4, 8, 9 -> isTradeMessageVisible(sender);
+            default -> true;
+        };
     }
 
     public void updateNpcs(JagBuffer buf, boolean flag, int packetSize) {
@@ -6504,7 +6532,7 @@ public class client extends JagApplet {
                     byte0 = 2;
                 }
                 if (splitPrivateChat != 0 && (l == 3 || l == 7)
-                        && (l == 7 || privateChatMode == 0 || privateChatMode == 1 && method148(13292, s))) {
+                        && passesChatFilters(l, s)) {
                     int i1 = privateChatY() - j * 13;
                     int l1 = 4;
                     class50_sub1_sub1_sub2.drawString_474("From", 2245, l1, 0, i1);
@@ -7299,7 +7327,7 @@ public class client extends JagApplet {
                                     settings.coloredGameMessages);
                         k++;
                     }
-                    if ((j1 == 1 || j1 == 2) && (j1 == 1 || publicChatMode == 0 || publicChatMode == 1 && method148(13292, s1))) {
+                    if ((j1 == 1 || j1 == 2) && passesChatFilters(j1, s1)) {
                         if (k1 > 0 && k1 < 110) {
                             int l1 = 4;
                             if (byte0 == 1) {
@@ -7317,7 +7345,7 @@ public class client extends JagApplet {
                         k++;
                     }
                     if ((j1 == 3 || j1 == 7) && splitPrivateChat == 0
-                            && (j1 == 7 || privateChatMode == 0 || privateChatMode == 1 && method148(13292, s1))) {
+                            && passesChatFilters(j1, s1)) {
                         if (k1 > 0 && k1 < 110) {
                             int i2 = 4;
                             class50_sub1_sub1_sub2_1.drawString_474("From", 2245, i2, 0, k1);
@@ -8948,7 +8976,7 @@ public class client extends JagApplet {
                     s = s.substring(5);
                 }
                 if (splitPrivateChat != 0 && (l == 3 || l == 7)
-                        && (l == 7 || privateChatMode == 0 || privateChatMode == 1 && method148(13292, s))) {
+                        && passesChatFilters(l, s)) {
                     int i1 = privateChatY() - j * 13;
                     if (super.mouseX > layout.viewport.x && super.mouseY - layout.viewport.y > i1 - 10 && super.mouseY - layout.viewport.y <= i1 + 3) {
                         int j1 = fontChatboxButtons.method472((byte) 35, "From:  " + s + aStringArray1298[k]) + 25;
@@ -9021,7 +9049,7 @@ public class client extends JagApplet {
             }
             if (j1 == 0)
                 l++;
-            if ((j1 == 1 || j1 == 2) && (j1 == 1 || publicChatMode == 0 || publicChatMode == 1 && method148(13292, s))) {
+            if ((j1 == 1 || j1 == 2) && passesChatFilters(j1, s)) {
                 if (k > k1 - 14 && k <= k1 && !s.equals(thisPlayer.username)) {
                     if (playerRights >= 1) {
                         rightClickOptions[anInt1183] = "Report abuse @whi@" + s;
@@ -9038,7 +9066,7 @@ public class client extends JagApplet {
                 l++;
             }
             if ((j1 == 3 || j1 == 7) && splitPrivateChat == 0
-                    && (j1 == 7 || privateChatMode == 0 || privateChatMode == 1 && method148(13292, s))) {
+                    && passesChatFilters(j1, s)) {
                 if (k > k1 - 14 && k <= k1) {
                     if (playerRights >= 1) {
                         rightClickOptions[anInt1183] = "Report abuse @whi@" + s;
