@@ -338,13 +338,13 @@ public final class ClientRenderTimingTest {
                 check(game.handleClientCommand(command), "missing distance is handled locally");
             }
             check(game.outBuffer.position == 0, "performance commands send no server packets");
-            for (int threads : new int[] {0, 1, 2, 4}) {
+            for (int threads : new int[] {1, 2, 4}) {
                 check(game.handleClientCommand("::renderthreads " + threads),
                         "render-worker selection is handled locally");
                 check(ParallelRasterizer.getThreadCount() == threads,
                         "render-worker selection can enable and disable parallel drawing");
             }
-            for (String invalid : new String[] {"", "-1", String.valueOf(ParallelRasterizer.MAX_THREADS + 1), "word"}) {
+            for (String invalid : new String[] {"", "-1", "0", String.valueOf(ParallelRasterizer.MAX_THREADS + 1), "word"}) {
                 game.handleClientCommand("::renderthreads " + invalid);
                 check(ParallelRasterizer.getThreadCount() == 4,
                         "invalid worker counts preserve the existing choice");
