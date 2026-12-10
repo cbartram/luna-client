@@ -19,6 +19,7 @@ public final class SceneSupersamplerTest {
     private static final int MODEL_ID = 0x40004001;
     private static final int FACE_COLOR = 0xffffff;
     private static final int TILE_PITCH = 256;
+    private static final int[] FACTORS = {2, 3, 4};
 
     public static void main(String[] args) throws Exception {
         try (ClientConfigurationFixture configurationFixture = ClientConfigurationFixture.install()) {
@@ -35,6 +36,7 @@ public final class SceneSupersamplerTest {
                 modelPicking();
                 tilePicking();
                 nearPlane();
+                backfaceOverflow();
                 oversizedTriangles();
                 resolveCost();
             } finally {
@@ -52,7 +54,7 @@ public final class SceneSupersamplerTest {
                         && SceneSupersampler.factor() == 1,
                 "a configuration without the supersample key selects factor one");
         Path file = fixture.directory().resolve("supersample.properties");
-        for (String invalid : new String[] {"0", "3", "x", ""}) {
+        for (String invalid : new String[] {"0", String.valueOf(ClientConfiguration.MAX_SUPERSAMPLE + 1), "x", ""}) {
             Properties properties = ClientConfigurationFixture.defaults();
             properties.setProperty("supersample", invalid);
             ClientConfigurationFixture.write(file, properties);
@@ -86,13 +88,23 @@ public final class SceneSupersamplerTest {
             check(target[0] == expected[index], "a 2x2 block averages each channel with rounding: block " + index
                     + " gave " + Integer.toHexString(target[0]));
         }
+        for (int scale : new int[] {3, 4, 5, 8, 16}) {
+            for (int value : new int[] {0xffffffff, 0xffffff, 0xff00ff, 0x00ff00, 0}) {
+                int[] block = new int[scale * scale];
+                Arrays.fill(block, value);
+                int[] target = {0x7f7f7f7f};
+                SceneSupersampler.resolve(block, target, 1, 1, scale);
+                check(target[0] == (value & 0xffffff), "a uniform " + scale + "x block keeps its colour without "
+                        + "carrying between channels: " + Integer.toHexString(value) + " gave " + Integer.toHexString(target[0]));
+            }
+        }
         Random random = new Random(377);
         int previousThreads = ParallelRasterizer.getThreadCount();
         try {
             for (int threads : new int[] {1, 4}) {
                 ParallelRasterizer.setThreadCount(threads);
                 for (int[] size : new int[][] {{1, 1}, {7, 5}, {3, 9}, {WIDTH, HEIGHT}}) {
-                    for (int scale = 2; scale <= 4; scale++) {
+                    for (int scale : new int[] {2, 3, 4, 5, 8}) {
                         int[] source = new int[size[0] * scale * size[1] * scale];
                         for (int index = 0; index < source.length; index++) source[index] = random.nextInt();
                         int[] target = new int[size[0] * size[1]];
@@ -133,16 +145,24 @@ public final class SceneSupersamplerTest {
     private static void factorSelection() throws Exception {
         check(SceneSupersampler.factorFor(WIDTH, HEIGHT) == 1 && buffer() == null,
                 "factor one keeps the original world pass and allocates nothing");
+        check(SceneSupersampler.MAX_FACTOR == 4, "the desktop draws every factor the setting accepts");
         SceneSupersampler.setFactor(2);
         check(SceneSupersampler.factorFor(WIDTH, HEIGHT) == 2, "factor two applies to ordinary viewports");
         check(SceneSupersampler.factorFor(2048, 2048) == 2, "a scaled buffer at the pixel limit is allowed");
         check(SceneSupersampler.factorFor(2049, 2048) == 1, "a viewport above the pixel limit draws at factor one");
+        SceneSupersampler.setFactor(4);
+        int[][] ladder = {{WIDTH, HEIGHT, 4}, {1024, 1024, 4}, {1210, 833, 4}, {1400, 900, 3}, {1500, 1400, 2},
+                {2560, 1369, 2}, {2049, 2048, 1}};
+        for (int[] viewport : ladder)
+            check(SceneSupersampler.factorFor(viewport[0], viewport[1]) == viewport[2],
+                    "4x falls back to the largest factor that fits a " + viewport[0] + "x" + viewport[1] + " viewport");
+        check(SceneSupersampler.factor() == 4, "a fallback keeps the selected factor");
         for (int invalid : new int[] {0, -1, SceneSupersampler.MAX_FACTOR + 1}) {
             try {
                 SceneSupersampler.setFactor(invalid);
                 throw new AssertionError("factor " + invalid + " was accepted");
             } catch (IllegalArgumentException expected) {
-                check(SceneSupersampler.factor() == 2, "an invalid factor keeps the current one");
+                check(SceneSupersampler.factor() == 4, "an invalid factor keeps the current one");
             }
         }
         SceneSupersampler.setFactor(1);
@@ -207,6 +227,19 @@ public final class SceneSupersamplerTest {
         SceneSupersampler.setFactor(2);
         SceneSupersampler.setFactor(1);
         check(buffer() == null, "selecting factor one releases the buffer");
+
+        prepare(viewport);
+        int[] nativeOffsets = ThreeDimensionalCanvas.lineOffsets;
+        boolean[] quadruple = new boolean[1];
+        SceneSupersampler.render(viewport, 4, () -> quadruple[0] = Drawable.width == WIDTH * 4
+                && Drawable.height == HEIGHT * 4 && ThreeDimensionalCanvas.lineOffsets[1] == WIDTH * 4
+                && ThreeDimensionalCanvas.halfParentWidth == WIDTH / 2 * 4
+                && ThreeDimensionalCanvas.halfParentHeight == HEIGHT / 2 * 4
+                && ThreeDimensionalCanvas.projectionScale == PROJECTION * 4
+                && Model.mouseX == 68 && Model.mouseY == -4 && SceneGraph.anInt483 == 124 && SceneGraph.anInt484 == 148);
+        checkRestored(viewport, nativeOffsets);
+        check(quadruple[0] && buffer().length == WIDTH * HEIGHT * 16, "a 4x pass scales screen space by four");
+        prepare(resized);
         for (int scale : new int[] {0, 1}) {
             try {
                 SceneSupersampler.render(resized, scale, () -> {
@@ -242,21 +275,24 @@ public final class SceneSupersamplerTest {
         JagImageProducer viewport = new JagImageProducer(WIDTH, HEIGHT, null);
         Model model = triangle(new int[] {-220, 0, 220}, new int[] {-220, 220, -220}, new int[] {0, 0, 0});
         for (int[] offset : new int[][] {{0, 0}, {-300, 100}, {350, -200}}) {
-            double[][] moments = new double[2][];
-            for (int scale = 1; scale <= 2; scale++) {
+            double[] reference = null;
+            for (int scale : new int[] {1, 2, 3, 4}) {
                 prepare(viewport);
                 Model.mouseX = -1;
                 Model.mouseY = -1;
                 draw(viewport, scale, () -> model.render(0, 0, 65536, 0, 65536, offset[0], offset[1], 1500, MODEL_ID));
-                moments[scale - 1] = moments(viewport.pixels);
+                double[] moments = moments(viewport.pixels);
+                if (reference == null) {
+                    reference = moments;
+                    check(reference[0] > 1000, "the alignment triangle is visible");
+                    continue;
+                }
+                check(Math.abs(moments[0] - reference[0]) < reference[0] * 0.03,
+                        "supersampling at " + scale + "x keeps the covered area: " + reference[0] + " and " + moments[0]);
+                check(Math.abs(moments[1] - reference[1]) < 1 && Math.abs(moments[2] - reference[2]) < 1,
+                        "supersampling at " + scale + "x keeps the triangle in place: " + Arrays.toString(reference)
+                                + " and " + Arrays.toString(moments));
             }
-            double area = moments[0][0];
-            check(area > 1000, "the alignment triangle is visible");
-            check(Math.abs(moments[1][0] - area) < area * 0.03,
-                    "supersampling keeps the covered area: " + area + " and " + moments[1][0]);
-            check(Math.abs(moments[1][1] - moments[0][1]) < 1 && Math.abs(moments[1][2] - moments[0][2]) < 1,
-                    "supersampling keeps the triangle in place: " + Arrays.toString(moments[0]) + " and "
-                            + Arrays.toString(moments[1]));
         }
     }
 
@@ -280,20 +316,21 @@ public final class SceneSupersamplerTest {
         int[][] corners = {{0, 0}, {WIDTH - 1, 0}, {0, HEIGHT - 1}, {WIDTH - 1, HEIGHT - 1}, {WIDTH / 2, 0},
                 {0, HEIGHT / 2}, {WIDTH - 1, HEIGHT / 2}, {WIDTH / 2, HEIGHT - 1}};
         for (int[] point : corners) {
-            for (int scale = 1; scale <= 2; scale++) {
+            for (int scale : new int[] {1, 2, 3, 4}) {
                 check(hovered(viewport, large, 0, 100, 300, point[0], point[1], scale),
                         "a model covering the viewport is hovered at " + point[0] + "," + point[1] + " at " + scale + "x");
                 check(!hovered(viewport, small, 0, 0, 1000, point[0], point[1], scale),
                         "a central model is not hovered at " + point[0] + "," + point[1] + " at " + scale + "x");
             }
         }
-        for (int scale = 1; scale <= 2; scale++)
+        for (int scale : new int[] {1, 2, 3, 4})
             check(hovered(viewport, small, 0, 0, 1000, WIDTH / 2, HEIGHT / 2 - 10, scale),
                     "a central model is hovered at the centre at " + scale + "x");
         for (int[] point : new int[][] {{-1, -1}, {-20, HEIGHT / 2}, {WIDTH + 20, HEIGHT / 2}, {WIDTH / 2, HEIGHT + 20}})
-            check(hovered(viewport, large, 0, 100, 300, point[0], point[1], 1)
-                            == hovered(viewport, large, 0, 100, 300, point[0], point[1], 2),
-                    "a mouse outside the viewport picks alike at " + point[0] + "," + point[1]);
+            for (int scale : FACTORS)
+                check(hovered(viewport, large, 0, 100, 300, point[0], point[1], 1)
+                                == hovered(viewport, large, 0, 100, 300, point[0], point[1], scale),
+                        "a mouse outside the viewport picks alike at " + point[0] + "," + point[1] + " at " + scale + "x");
 
         // Models are picked only above their origin, so horizontal sweeps run 10 pixels above it.
         int depth = 1000;
@@ -313,8 +350,9 @@ public final class SceneSupersamplerTest {
                         || expected != hovered(viewport, small, offsetX, offsetY, depth, x, y - 1, 1)
                         || expected != hovered(viewport, small, offsetX, offsetY, depth, x, y + 1, 1))
                     continue;
-                check(hovered(viewport, small, offsetX, offsetY, depth, x, y, 2) == expected,
-                        "a model near the viewport edge is picked alike at " + x + "," + y);
+                for (int scale : FACTORS)
+                    check(hovered(viewport, small, offsetX, offsetY, depth, x, y, scale) == expected,
+                            "a model near the viewport edge is picked alike at " + x + "," + y + " at " + scale + "x");
                 if (expected) hits++;
                 else misses++;
             }
@@ -356,8 +394,10 @@ public final class SceneSupersamplerTest {
                     || expected != clickedTile(viewport, scene, floor, grid, point[0], point[1] + 1, 1))
                 continue;
             stable++;
-            check(clickedTile(viewport, scene, floor, grid, point[0], point[1], 2) == expected,
-                    "a tile near the viewport edge is clicked alike at " + point[0] + "," + point[1]);
+            for (int scale : FACTORS)
+                check(clickedTile(viewport, scene, floor, grid, point[0], point[1], scale) == expected,
+                        "a tile near the viewport edge is clicked alike at " + point[0] + "," + point[1] + " at "
+                                + scale + "x");
         }
         check(stable >= 20, "edge tile clicks are compared at enough points: " + stable);
 
@@ -370,7 +410,7 @@ public final class SceneSupersamplerTest {
         int clicks = 0;
         for (int y = projected[1] + 6; y < projected[2] - 6; y += 7) {
             for (int x = WIDTH / 2 - 60; x <= WIDTH / 2 + 60; x += 13) {
-                for (int scale = 1; scale <= 2; scale++) {
+                for (int scale : new int[] {1, 2, 3, 4}) {
                     check(clickedTile(viewport, scene, floor, near, x, y, scale) == tile,
                             "a large tile close to the camera is clicked at " + x + "," + y + " at " + scale + "x");
                 }
@@ -465,27 +505,55 @@ public final class SceneSupersamplerTest {
             int depth = face[2];
             Model model = triangle(new int[] {-700, reach, -700}, new int[] {40, 0, -40},
                     new int[] {100, 10 - depth, 100});
-            int[][] frames = new int[2][];
-            for (int scale = 1; scale <= 2; scale++) {
-                prepare(viewport);
-                Model.mouseX = -1;
-                Model.mouseY = -1;
-                draw(viewport, scale, () -> model.render(0, 0, 65536, 0, 65536, offsetX, 0, depth, MODEL_ID));
-                frames[scale - 1] = viewport.pixels.clone();
-            }
+            int[] reference = frame(viewport, model, offsetX, 0, depth, 1);
             int covered = 0;
-            int different = 0;
-            for (int index = 0; index < frames[0].length; index++) {
-                int nativeValue = frames[0][index] & 0xff;
-                if (nativeValue != 0) covered++;
-                if (Math.abs(nativeValue - (frames[1][index] & 0xff)) > 128) different++;
-            }
+            for (int pixel : reference) if ((pixel & 0xff) != 0) covered++;
             String name = "a near plane face reaching " + (offsetX + reach) + " units to the side";
             check(offsetX == 700 ? covered > WIDTH * HEIGHT / 10 : covered == 0,
                     name + " covers the expected native area: " + covered);
-            check(different <= 2 * (WIDTH + HEIGHT),
-                    name + " has no stretched triangles at 2x: " + different + " pixels differ");
+            for (int scale : FACTORS) {
+                int different = strongDifferences(reference, frame(viewport, model, offsetX, 0, depth, scale));
+                check(different <= 2 * (WIDTH + HEIGHT),
+                        name + " has no stretched triangles at " + scale + "x: " + different + " pixels differ");
+            }
         }
+    }
+
+    /**
+     * Draws a large face beside the camera whose screen area at 4x is too big for an int cross product, which the model
+     * back face test computes, and checks it covers what it covers natively. Two vertices are 1400 units to the side at
+     * depth 50 and one is 400 units to the side at depth 500, so twice its area is about 1.43e8 at 1x and 2.28e9 at 4x,
+     * above the 2.147e9 int limit. Only a strip near the right edge of the 1210x833 viewport is visible.
+     */
+    private static void backfaceOverflow() {
+        int width = 1210;
+        int height = 833;
+        JagImageProducer viewport = new JagImageProducer(width, height, null);
+        Model model = triangle(new int[] {500, -500, 500}, new int[] {-500, 500, 500}, new int[] {-225, 225, -225});
+        int[] reference = frame(viewport, model, 900, -400, 275, 1);
+        int covered = 0;
+        for (int pixel : reference) if ((pixel & 0xff) != 0) covered++;
+        check(covered > 5000, "the face beside the camera is visible natively: " + covered);
+        for (int scale : FACTORS) {
+            int different = strongDifferences(reference, frame(viewport, model, 900, -400, 275, scale));
+            check(different <= covered / 10, "the face beside the camera keeps its facing at " + scale + "x: "
+                    + different + " of " + covered + " pixels differ");
+        }
+    }
+
+    private static int[] frame(JagImageProducer viewport, Model model, int offsetX, int offsetY, int depth, int scale) {
+        prepare(viewport);
+        Model.mouseX = -1;
+        Model.mouseY = -1;
+        draw(viewport, scale, () -> model.render(0, 0, 65536, 0, 65536, offsetX, offsetY, depth, MODEL_ID));
+        return viewport.pixels.clone();
+    }
+
+    private static int strongDifferences(int[] reference, int[] frame) {
+        int different = 0;
+        for (int index = 0; index < reference.length; index++)
+            if (Math.abs((reference[index] & 0xff) - (frame[index] & 0xff)) > 128) different++;
+        return different;
     }
 
     /**
@@ -534,21 +602,24 @@ public final class SceneSupersamplerTest {
     private static void resolveCost() {
         int width = 1280;
         int height = 720;
-        int[] source = new int[width * height * 4];
-        Random random = new Random(1);
-        for (int index = 0; index < source.length; index++) source[index] = random.nextInt();
         int[] target = new int[width * height];
-        for (int warmup = 0; warmup < 50; warmup++) SceneSupersampler.resolve(source, target, width, height, 2);
+        Random random = new Random(1);
         int previousThreads = ParallelRasterizer.getThreadCount();
         try {
-            for (int threads : new int[] {1, previousThreads}) {
-                ParallelRasterizer.setThreadCount(threads);
-                int runs = 100;
-                long started = System.nanoTime();
-                for (int run = 0; run < runs; run++) SceneSupersampler.resolve(source, target, width, height, 2);
-                double milliseconds = (System.nanoTime() - started) / 1_000_000.0 / runs;
-                System.out.printf("SceneSupersamplerTest: 2x resolve of 1280x720 with %d lanes takes %.3f ms%n",
-                        threads, milliseconds);
+            for (int scale : FACTORS) {
+                int[] source = new int[width * height * scale * scale];
+                for (int index = 0; index < source.length; index++) source[index] = random.nextInt();
+                for (int threads : new int[] {1, previousThreads}) {
+                    ParallelRasterizer.setThreadCount(threads);
+                    for (int warmup = 0; warmup < 20; warmup++)
+                        SceneSupersampler.resolve(source, target, width, height, scale);
+                    int runs = 50;
+                    long started = System.nanoTime();
+                    for (int run = 0; run < runs; run++) SceneSupersampler.resolve(source, target, width, height, scale);
+                    double milliseconds = (System.nanoTime() - started) / 1_000_000.0 / runs;
+                    System.out.printf("SceneSupersamplerTest: %dx resolve of 1280x720 with %d lanes takes %.3f ms%n",
+                            scale, threads, milliseconds);
+                }
             }
         } finally {
             ParallelRasterizer.setThreadCount(previousThreads);

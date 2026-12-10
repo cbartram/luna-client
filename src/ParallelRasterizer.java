@@ -16,6 +16,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class ParallelRasterizer {
 
     static final int MAX_THREADS = 16;
+    /**
+     * Largest world supersampling factor this renderer draws: the full range of the {@code supersample} setting.
+     */
+    static final int MAX_SUPERSAMPLE_FACTOR = luna.ClientConfiguration.MAX_SUPERSAMPLE;
     public static final int DEFAULT_THREAD_COUNT = resolveDefaultThreadCount();
     public static final int MIN_PARALLEL_PIXELS = 900 * 600;
     private static final int TYPE_GOURAUD_SPAN = 1;

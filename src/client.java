@@ -893,7 +893,9 @@ public class client extends JagApplet {
                 int factor = Integer.parseInt(input.substring("::supersample".length()).trim());
                 SceneSupersampler.setFactor(factor);
                 saveClientPreference("supersample", factor);
-                pushMessage("", (byte) -123, "World supersampling: " + (factor == 1 ? "off" : factor + "x") + ".", 0);
+                int drawn = SceneSupersampler.factorFor(viewportWidth(), viewportHeight());
+                pushMessage("", (byte) -123, "World supersampling: " + supersampleLabel(factor)
+                        + (drawn == factor ? "" : " (" + supersampleLabel(drawn) + " at this window size)") + ".", 0);
             } catch (IllegalArgumentException exception) {
                 pushMessage("", (byte) -123, "Usage: ::supersample 1.." + SceneSupersampler.MAX_FACTOR, 0);
             }
@@ -926,6 +928,10 @@ public class client extends JagApplet {
             return true;
         }
         return false;
+    }
+
+    private static String supersampleLabel(int factor) {
+        return factor == 1 ? "off" : factor + "x";
     }
 
     /**

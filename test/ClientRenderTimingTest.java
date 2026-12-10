@@ -350,12 +350,19 @@ public final class ClientRenderTimingTest {
                         "invalid worker counts preserve the existing choice");
             }
             check(game.outBuffer.position == 0, "render-worker commands send no server packets");
-            for (int factor : new int[] {2, 1, 2}) {
+            for (int factor : new int[] {2, 4, 3, 1, 2}) {
                 check(game.handleClientCommand("::supersample " + factor), "supersampling is handled locally");
                 check(SceneSupersampler.factor() == factor, "supersampling applies at once");
                 check(game.aStringArray1298[0].equals("World supersampling: " + (factor == 1 ? "off" : factor + "x") + "."),
                         "supersampling feedback names the selected factor");
             }
+            ClientLayout previousLayout = game.layout;
+            game.layout = ClientLayout.create(true, 2560, 1369);
+            check(game.handleClientCommand("::supersample 4") && SceneSupersampler.factor() == 4
+                            && game.aStringArray1298[0].equals("World supersampling: 4x (2x at this window size)."),
+                    "supersampling feedback names the factor a large window falls back to");
+            game.layout = previousLayout;
+            game.handleClientCommand("::supersample 2");
             for (String invalid : new String[] {"", "0", String.valueOf(SceneSupersampler.MAX_FACTOR + 1), "word"}) {
                 check(game.handleClientCommand(("::supersample " + invalid).trim()),
                         "invalid supersampling factors are handled locally");

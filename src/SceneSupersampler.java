@@ -8,16 +8,19 @@ import luna.ClientConfiguration;
 public final class SceneSupersampler {
 
     /**
-     * Largest factor the {@code supersample} setting and {@link #setFactor(int)} accept.
+     * Largest factor this platform draws and {@link #setFactor(int)} accepts. The browser allows less than the
+     * {@code supersample} setting does, and a larger saved value is lowered to it.
      */
-    static final int MAX_FACTOR = ClientConfiguration.MAX_SUPERSAMPLE;
+    static final int MAX_FACTOR = ParallelRasterizer.MAX_SUPERSAMPLE_FACTOR;
 
     /**
-     * Largest high resolution buffer, in pixels. A viewport whose scaled size exceeds it is drawn at factor one.
+     * Largest high resolution buffer, in pixels. A viewport whose scaled size exceeds it is drawn at the largest
+     * smaller factor that fits.
      */
     static final long MAX_PIXELS = 4096L * 4096L;
 
-    private static int factor = ClientConfiguration.get().integer("supersample", 1, MAX_FACTOR);
+    private static int factor = Math.min(MAX_FACTOR,
+            ClientConfiguration.get().integer("supersample", 1, ClientConfiguration.MAX_SUPERSAMPLE));
     private static int[] pixels;
     private static int[] lineOffsets;
     private static int bufferWidth;
@@ -48,21 +51,23 @@ public final class SceneSupersampler {
     }
 
     /**
-     * Returns the factor to draw a viewport of this size with: the selected factor, or one when the scaled buffer would
-     * exceed {@link #MAX_PIXELS}. The first fallback after each factor change is logged.
+     * Returns the factor to draw a viewport of this size with: the selected factor, or the largest smaller one whose
+     * buffer stays within {@link #MAX_PIXELS}, down to one. The first fallback after each factor change is logged.
      */
     static int factorFor(int width, int height) {
-        if (factor == 1)
-            return 1;
-        if ((long) width * height * factor * factor <= MAX_PIXELS)
-            return factor;
-        release();
+        int fitted = factor;
+        while (fitted > 1 && (long) width * height * fitted * fitted > MAX_PIXELS)
+            fitted--;
+        if (fitted == factor)
+            return fitted;
+        if (fitted == 1)
+            release();
         if (!limitReported) {
             limitReported = true;
-            System.err.println("World supersampling is skipped for a " + width + "x" + height + " viewport: at "
-                    + factor + "x it would exceed " + MAX_PIXELS + " pixels.");
+            System.err.println("World supersampling at " + factor + "x would exceed " + MAX_PIXELS + " pixels for a "
+                    + width + "x" + height + " viewport; drawing at " + fitted + "x.");
         }
-        return 1;
+        return fitted;
     }
 
     /**
@@ -127,7 +132,8 @@ public final class SceneSupersampler {
     /**
      * Box filters {@code source}, which is {@code scale} times as wide and tall as {@code target}, into
      * {@code target}, splitting the rows across the raster lanes. Each channel of a {@code 0xRRGGBB} pixel is averaged
-     * separately and rounded to nearest. The top byte of the source is ignored and written as zero.
+     * separately and rounded to nearest. The top byte of the source is ignored and written as zero. Channel sums are
+     * packed two to an int, which holds up to 16 x 16 samples.
      */
     static void resolve(int[] source, int[] target, int width, int height, int scale) {
         ParallelRasterizer.forEachRowRange(height, (startRow, endRow) ->
@@ -155,21 +161,26 @@ public final class SceneSupersampler {
         }
         int samples = scale * scale;
         int half = samples / 2;
+        int shift = Integer.bitCount(scale) == 1 ? Integer.numberOfTrailingZeros(samples) : -1;
         for (int y = startRow; y < endRow; y++) {
             int row = y * scale * sourceWidth;
             for (int x = 0; x < width; x++) {
-                int red = 0;
+                int redBlue = 0;
                 int green = 0;
-                int blue = 0;
                 for (int line = 0, at = row + x * scale; line < scale; line++, at += sourceWidth) {
                     for (int column = 0; column < scale; column++) {
                         int pixel = source[at + column];
-                        red += pixel >> 16 & 0xff;
-                        green += pixel >> 8 & 0xff;
-                        blue += pixel & 0xff;
+                        redBlue += pixel & 0xff00ff;
+                        green += pixel & 0xff00;
                     }
                 }
-                target[out++] = (red + half) / samples << 16 | (green + half) / samples << 8 | (blue + half) / samples;
+                if (shift >= 0) {
+                    target[out++] = (redBlue + (half << 16 | half)) >>> shift & 0xff00ff
+                            | (green + (half << 8)) >>> shift & 0xff00;
+                } else {
+                    target[out++] = ((redBlue >>> 16) + half) / samples << 16
+                            | ((green >>> 8) + half) / samples << 8 | ((redBlue & 0xffff) + half) / samples;
+                }
             }
         }
     }

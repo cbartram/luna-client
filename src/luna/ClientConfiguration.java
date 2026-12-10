@@ -29,7 +29,7 @@ public final class ClientConfiguration {
     /**
      * Largest world supersampling factor the {@code supersample} setting accepts.
      */
-    public static final int MAX_SUPERSAMPLE = 2;
+    public static final int MAX_SUPERSAMPLE = 4;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample");
