@@ -44,6 +44,14 @@ public final class ParallelRasterizer {
     public static void flushBeforeTextureChange() {
     }
 
+    interface RowTask {
+        void run(int startRow, int endRow);
+    }
+
+    static void forEachRowRange(int rows, RowTask task) {
+        task.run(0, rows);
+    }
+
     public static void shutdown() {
     }
 
