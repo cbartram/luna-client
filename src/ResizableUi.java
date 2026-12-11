@@ -20,18 +20,30 @@ public final class ResizableUi {
 
     public static final int NONE = -1;
     public static final int MINIMAP = 3;
+    public static final int ORBS = 4;
+
+    /**
+     * Marks a pixel that {@link #drawKeyedPixels} leaves see-through. Software drawing writes plain 24-bit colours
+     * and blending drops the top byte, so only pixels nothing has drawn over keep this value.
+     */
+    public static final int TRANSPARENT_PIXEL = 0x01000000;
 
     private static final int CORNER_RADIUS = 20;
 
     public final Rectangle inventoryBounds;
     public final Rectangle chatboxBounds;
     public final Rectangle minimapBounds;
+    public final Rectangle orbsBounds;
 
     private final Panel inventory;
     private final Panel chatbox;
     private final Panel minimap;
+    private final Panel orbs;
+    private final boolean statusOrbs;
     private final GameCanvasSize canvas;
     private final Map<Long, BufferedImage> pixelImages = new HashMap<>();
+    private final Map<Long, BufferedImage> keyedImages = new HashMap<>();
+    private boolean orbsDrawn;
 
     public ResizableUi(ClientLayout layout, int width, int height) {
         this(layout, GameCanvasSize.fit(width, height, 100));
@@ -45,9 +57,12 @@ public final class ResizableUi {
         inventoryBounds = canvas.displayArea(layout.inventoryBlock);
         chatboxBounds = canvas.displayArea(layout.chatboxBlock);
         minimapBounds = canvas.displayArea(layout.minimap);
+        orbsBounds = canvas.displayArea(layout.orbs);
+        statusOrbs = layout.statusOrbs;
         inventory = new Panel(layout.inventoryBlock, inventoryBounds, CORNER_RADIUS, false, ResizableSidebar.enabled());
         chatbox = new Panel(layout.chatboxBlock, chatboxBounds, CORNER_RADIUS);
         minimap = new Panel(layout.minimap, minimapBounds, 12, ResizableMinimap.enabled());
+        orbs = new Panel(layout.orbs, orbsBounds);
     }
 
     /**
@@ -64,6 +79,8 @@ public final class ResizableUi {
         inventory.clear();
         chatbox.clear();
         minimap.clear();
+        orbs.clear();
+        orbsDrawn = false;
     }
 
     /**
@@ -101,6 +118,32 @@ public final class ResizableUi {
     }
 
     /**
+     * Copies a native component into its panel like {@link #drawPixels}, except that pixels holding
+     * {@link #TRANSPARENT_PIXEL} stay see-through, so the game view shows between the drawn parts.
+     */
+    public void drawKeyedPixels(int[] pixels, int width, int height, Rectangle logicalArea, int panelCode, int alpha) {
+        if (width <= 0 || height <= 0 || (long) width * height > pixels.length
+                || logicalArea.width != width || logicalArea.height != height) {
+            throw new IllegalArgumentException("Pixel data does not match the component dimensions");
+        }
+        long key = (long) width << 32 | height & 0xffffffffL;
+        BufferedImage image = keyedImages.computeIfAbsent(key,
+                ignored -> new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB));
+        int[] stagingPixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        for (int index = 0; index < width * height; index++) {
+            int pixel = pixels[index];
+            stagingPixels[index] = pixel == TRANSPARENT_PIXEL ? 0 : 0xff000000 | pixel;
+        }
+        Graphics2D graphics = graphicsFor(panelCode, alpha);
+        try {
+            graphics.drawImage(image, logicalArea.x, logicalArea.y, null);
+        } finally {
+            graphics.dispose();
+        }
+        if (panelCode == ORBS) orbsDrawn = true;
+    }
+
+    /**
      * Presents each panel as a single image so its artwork, text and border scale together.
      */
     public void present(Graphics2D target) {
@@ -110,6 +153,7 @@ public final class ResizableUi {
             chatbox.present(graphics);
             inventory.present(graphics);
             minimap.present(graphics);
+            if (orbsDrawn) orbs.present(graphics);
         } finally {
             graphics.dispose();
         }
@@ -123,6 +167,8 @@ public final class ResizableUi {
         if (inventoryBounds.contains(screenX, screenY) && (!ResizableSidebar.enabled()
                 || ResizableSidebar.contains(x - inventory.source.x, y - inventory.source.y))) return ClientLayout.AREA_INVENTORY;
         if (chatboxBounds.contains(screenX, screenY)) return ClientLayout.AREA_CHATBOX;
+        if (statusOrbs && orbsBounds.contains(screenX, screenY)
+                && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y)) return ORBS;
         if (minimapBounds.contains(screenX, screenY)
                 && (!ResizableMinimap.enabled() || ResizableMinimap.contains(x - minimap.source.x, y - minimap.source.y))) return MINIMAP;
         return NONE;
@@ -157,6 +203,7 @@ public final class ResizableUi {
         if (code == ClientLayout.AREA_INVENTORY) return inventory;
         if (code == ClientLayout.AREA_CHATBOX) return chatbox;
         if (code == MINIMAP) return minimap;
+        if (code == ORBS) return orbs;
         throw new IllegalArgumentException("Unknown panel: " + code);
     }
 
@@ -181,11 +228,21 @@ public final class ResizableUi {
             this(source, destination, topLeftRadius, false);
         }
 
+        /** A panel without a mask: only the transparency of what is drawn into it shapes it. */
+        private Panel(Rectangle source, Rectangle destination) {
+            this(source, destination, 0, false, false, false);
+        }
+
         private Panel(Rectangle source, Rectangle destination, int topLeftRadius, boolean circularMinimap) {
             this(source, destination, topLeftRadius, circularMinimap, false);
         }
 
         private Panel(Rectangle source, Rectangle destination, int topLeftRadius, boolean circularMinimap, boolean cutSidebar) {
+            this(source, destination, topLeftRadius, circularMinimap, cutSidebar, true);
+        }
+
+        private Panel(Rectangle source, Rectangle destination, int topLeftRadius, boolean circularMinimap, boolean cutSidebar,
+                      boolean masked) {
             this.source = new Rectangle(source);
             this.destination = destination;
             this.circularMinimap = circularMinimap;
@@ -196,6 +253,16 @@ public final class ResizableUi {
             scaler = enlarged ? new InterfaceImageScaler(source.width, source.height, destination.width, destination.height, true) : null;
             imagePixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
             previousPixels = new int[imagePixels.length];
+            if (!masked) {
+                Graphics2D graphics = mask.createGraphics();
+                try {
+                    graphics.setColor(java.awt.Color.WHITE);
+                    graphics.fillRect(0, 0, source.width, source.height);
+                } finally {
+                    graphics.dispose();
+                }
+                return;
+            }
             Graphics2D graphics = mask.createGraphics();
             try {
                 if (!cutSidebar) {

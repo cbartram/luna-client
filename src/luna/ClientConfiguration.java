@@ -32,7 +32,7 @@ public final class ClientConfiguration {
     public static final int MAX_SUPERSAMPLE = 4;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
-            "loginMusicEnabled", "resizableScale", "supersample");
+            "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox");
     private static String selectedFile;
     private static ClientConfiguration current;
 
@@ -49,6 +49,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("loginMusicEnabled", "true");
         values.putIfAbsent("renderThreads", "auto");
         values.putIfAbsent("supersample", "1");
+        values.putIfAbsent("statusOrbs", "false");
+        values.putIfAbsent("transparentChatbox", "false");
         validate();
     }
 
@@ -341,7 +343,7 @@ public final class ClientConfiguration {
         integer("world", 0, 65535);
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
-                "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw")) bool(key);
+                "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox")) bool(key);
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();
             BigInteger exponent = rsaExponent();
