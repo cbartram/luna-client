@@ -6918,6 +6918,7 @@ public class client extends JagApplet {
             if (returnCode == 6) {
                 statusLineOne = "RuneScape has been updated!";
                 statusLineTwo = "Please reload this page.";
+                clientUpdateRequired();
                 return;
             }
             if (returnCode == 7) {

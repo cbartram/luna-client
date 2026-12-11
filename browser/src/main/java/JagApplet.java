@@ -399,6 +399,10 @@ public class JagApplet extends Applet implements Runnable {
         }
     }
 
+    protected void clientUpdateRequired() {
+        BrowserClientMain.clientUpdateRequired();
+    }
+
     public void drawLoadingText(int percent, String text) {
         ensureBackBuffer();
         Font font = new Font("Helvetica", 1, 13);
