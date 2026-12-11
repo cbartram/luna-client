@@ -89,6 +89,7 @@ public class client extends JagApplet {
     private int cameraShakeCycle = Integer.MIN_VALUE;
     private final int[] cameraShakeOffsets = new int[5];
     private JagImageProducer contextMenuImage;
+    private final PanelArtwork panelArtwork = new PanelArtwork();
     private boolean contextMenuOverlayDrawn;
 
     private static int PROCESS_PACKET_COUNT = 100;//5
@@ -623,6 +624,8 @@ public class client extends JagApplet {
     private final StatusOrbs statusOrbs = new StatusOrbs();
     private JagImageProducer statusOrbsImage;
     private int[] chatButtonsPixels;
+    /** Which chat buttons pixels show parchment, from the source sprite, so sharpened artwork is matched too. */
+    private boolean[] chatButtonsParchment;
     /** Special attack energy last read from its varp or a weapon's special bar, from 0 to 100. */
     private int specialEnergy = 100;
     /** True once the server has sent the special energy varp, which is then preferred over the bar. */
@@ -6515,7 +6518,7 @@ public class client extends JagApplet {
             }
             aBoolean950 = false;
             aClass18_1110.pushPixels();
-            aClass50_Sub1_Sub1_Sub3_967.drawSprite(0, 0);
+            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_967, 0, 0, false);
             if (anInt1089 == -1) {
                 if (anIntArray1081[tabId] != -1) {
                     if (tabId == 0)
@@ -6534,23 +6537,23 @@ public class client extends JagApplet {
                         aClass50_Sub1_Sub1_Sub3_883.drawSprite(209, 9);
                 }
                 if (anIntArray1081[0] != -1 && (anInt1213 != 0 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[0].drawSprite(29, 13);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[0], 29, 13, false);
                 if (anIntArray1081[1] != -1 && (anInt1213 != 1 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[1].drawSprite(53, 11);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[1], 53, 11, false);
                 if (anIntArray1081[2] != -1 && (anInt1213 != 2 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[2].drawSprite(82, 11);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[2], 82, 11, false);
                 if (anIntArray1081[3] != -1 && (anInt1213 != 3 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[3].drawSprite(115, 12);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[3], 115, 12, false);
                 if (anIntArray1081[4] != -1 && (anInt1213 != 4 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[4].drawSprite(153, 13);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[4], 153, 13, false);
                 if (anIntArray1081[5] != -1 && (anInt1213 != 5 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[5].drawSprite(180, 11);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[5], 180, 11, false);
                 if (anIntArray1081[6] != -1 && (anInt1213 != 6 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[6].drawSprite(208, 13);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[6], 208, 13, false);
             }
             drawPanel(aClass18_1110, layout.tabIconsTop, ClientLayout.INVENTORY_ALPHA);
             aClass18_1109.pushPixels();
-            aClass50_Sub1_Sub1_Sub3_966.drawSprite(0, 0);
+            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_966, 0, 0, false);
             if (anInt1089 == -1) {
                 if (anIntArray1081[tabId] != -1) {
                     if (tabId == 7)
@@ -6569,17 +6572,17 @@ public class client extends JagApplet {
                         aClass50_Sub1_Sub1_Sub3_986.drawSprite(229, 0);
                 }
                 if (anIntArray1081[8] != -1 && (anInt1213 != 8 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[7].drawSprite(74, 2);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[7], 74, 2, false);
                 if (anIntArray1081[9] != -1 && (anInt1213 != 9 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[8].drawSprite(102, 3);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[8], 102, 3, false);
                 if (anIntArray1081[10] != -1 && (anInt1213 != 10 || pulseCycle % 20 < 10))
                     aClass50_Sub1_Sub1_Sub3Array976[9].drawSprite(137, 4);
                 if (anIntArray1081[11] != -1 && (anInt1213 != 11 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[10].drawSprite(174, 2);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[10], 174, 2, false);
                 if (anIntArray1081[12] != -1 && (anInt1213 != 12 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[11].drawSprite(201, 2);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[11], 201, 2, false);
                 if (anIntArray1081[13] != -1 && (anInt1213 != 13 || pulseCycle % 20 < 10))
-                    aClass50_Sub1_Sub1_Sub3Array976[12].drawSprite(226, 2);
+                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[12], 226, 2, false);
             }
             if (layout.resizable) {
                 // the left part of the image is the chatbox corner, the rest is the inventory block
@@ -6600,7 +6603,7 @@ public class client extends JagApplet {
         if (aBoolean1212) {
             aBoolean1212 = false;
             chatboxButtons.pushPixels();
-            aClass50_Sub1_Sub1_Sub3_965.drawSprite(0, 0);
+            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_965, 0, 0, false);
             fontChatboxButtons.drawString("Public chat", 55, 28, true, 0xffffff);
             if (publicChatMode == 0)
                 fontChatboxButtons.drawString("On", 55, 41, true, 65280);
@@ -6658,21 +6661,41 @@ public class client extends JagApplet {
         Graphics2D g;
         if (!isChatboxTransparent()) {
             g = resizableUi.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
-            uiSideChatboxTop.drawImageRegion(layout.frameChatboxTop.x, layout.frameChatboxTop.y, 0, 0, chatboxFrameWidth, uiSideChatboxTop.height, g);
-            uiSideChatboxLeft.drawImage(layout.frameChatboxLeft, g);
-            uiSideChatboxRight.drawImageRegion(layout.frameChatboxRight.x, layout.frameChatboxRight.y, 0, 0, cornerWidth, uiSideChatboxRight.height, g);
+            drawPanelFrameRegion(g, uiSideChatboxTop, layout.frameChatboxTop.x, layout.frameChatboxTop.y, 0, chatboxFrameWidth);
+            drawPanelFrameRegion(g, uiSideChatboxLeft, layout.frameChatboxLeft.x, layout.frameChatboxLeft.y, 0, uiSideChatboxLeft.width);
+            drawPanelFrameRegion(g, uiSideChatboxRight, layout.frameChatboxRight.x, layout.frameChatboxRight.y, 0, cornerWidth);
             g.dispose();
         }
 
         // inventory block: left side (three pieces, the lower two are cut from the chatbox pieces) and right side
         g = resizableUi.graphicsFor(ClientLayout.AREA_INVENTORY, ClientLayout.INVENTORY_ALPHA);
-        uiSideRockLeft1.drawImage(layout.frameRockLeft, g);
-        uiSideChatboxTop.drawImageRegion(inventoryLeft, layout.frameChatboxTop.y, chatboxFrameWidth, 0,
-                uiSideChatboxTop.width - chatboxFrameWidth, uiSideChatboxTop.height, g);
-        uiSideChatboxRight.drawImageRegion(inventoryLeft, layout.frameChatboxRight.y, cornerWidth, 0,
-                uiSideChatboxRight.width - cornerWidth, uiSideChatboxRight.height, g);
-        uiSideRockRight1.drawImage(layout.frameRockRight, g);
+        drawPanelFrameRegion(g, uiSideRockLeft1, inventoryLeft, layout.frameRockLeft.y, 0, uiSideRockLeft1.width);
+        drawPanelFrameRegion(g, uiSideChatboxTop, inventoryLeft, layout.frameChatboxTop.y,
+                chatboxFrameWidth, uiSideChatboxTop.width - chatboxFrameWidth);
+        drawPanelFrameRegion(g, uiSideChatboxRight, inventoryLeft, layout.frameChatboxRight.y,
+                cornerWidth, uiSideChatboxRight.width - cornerWidth);
+        drawPanelFrameRegion(g, uiSideRockRight1, layout.frameRockRight.x, layout.frameRockRight.y, 0, uiSideRockRight1.width);
         g.dispose();
+    }
+
+    private void drawPanelFrameRegion(Graphics2D graphics, JagImageProducer piece, int x, int y, int left, int width) {
+        if (sharpenPanelArtwork()) {
+            panelArtwork.drawFrameRegion(graphics, piece, x, y, left, width);
+        } else {
+            piece.drawImageRegion(x, y, left, 0, width, piece.height, graphics);
+        }
+    }
+
+    boolean sharpenPanelArtwork() {
+        return resizableUi != null && resizableScale > 100 && canvasSize.scaled();
+    }
+
+    private void drawPanelSprite(IndexedSprite sprite, int x, int y, boolean parchment) {
+        if (sharpenPanelArtwork()) {
+            panelArtwork.drawIndexed(sprite, x, y, parchment);
+        } else {
+            sprite.drawSprite(x, y);
+        }
     }
 
     /**
@@ -6693,22 +6716,40 @@ public class client extends JagApplet {
 
     /**
      * Draws the chat buttons without the strip of chatbox parchment along their top edge, which would otherwise
-     * float on its own under a transparent chatbox.
+     * float on its own under a transparent chatbox. The parchment is found in the source sprite's palette, because
+     * enlarged interface scales draw a sharpened copy whose colours differ.
      */
     private void drawChatButtonsWithoutParchment() {
         int width = chatboxButtons.width, height = chatboxButtons.height;
         if (chatButtonsPixels == null || chatButtonsPixels.length != width * height) {
             chatButtonsPixels = new int[width * height];
+            chatButtonsParchment = parchmentMask(aClass50_Sub1_Sub1_Sub3_965, width, height);
         }
         System.arraycopy(chatboxButtons.pixels, 0, chatButtonsPixels, 0, width * height);
-        for (int index = 0; index < width * Math.min(height, CHAT_BUTTONS_PARCHMENT_ROWS); index++) {
-            int pixel = chatButtonsPixels[index];
-            if (pixel == CHAT_BUTTONS_PARCHMENT_LIGHT || pixel == CHAT_BUTTONS_PARCHMENT_DARK) {
-                chatButtonsPixels[index] = ResizableUi.TRANSPARENT_PIXEL;
-            }
+        for (int index = 0; index < chatButtonsPixels.length; index++) {
+            if (chatButtonsParchment[index]) chatButtonsPixels[index] = ResizableUi.TRANSPARENT_PIXEL;
         }
         resizableUi.drawKeyedPixels(chatButtonsPixels, width, height, layout.chatButtons, ClientLayout.AREA_CHATBOX,
                 ClientLayout.CHATBOX_ALPHA);
+    }
+
+    /**
+     * Marks the pixels of the top rows that an indexed sprite drawn at (0, 0) covers with chat parchment colours.
+     */
+    private static boolean[] parchmentMask(IndexedSprite sprite, int width, int height) {
+        boolean[] mask = new boolean[width * height];
+        for (int y = 0; y < sprite.height_1519; y++) {
+            int targetY = y + sprite.offsetY_1521;
+            if (targetY < 0 || targetY >= Math.min(height, CHAT_BUTTONS_PARCHMENT_ROWS)) continue;
+            for (int x = 0; x < sprite.width_1518; x++) {
+                int targetX = x + sprite.offsetX_1520;
+                int index = sprite.pixels_1516[x + y * sprite.width_1518] & 0xff;
+                if (targetX < 0 || targetX >= width || index == 0) continue;
+                int colour = sprite.pixelColours_1517[index];
+                mask[targetX + targetY * width] = colour == CHAT_BUTTONS_PARCHMENT_LIGHT || colour == CHAT_BUTTONS_PARCHMENT_DARK;
+            }
+        }
+        return mask;
     }
 
     /**
@@ -7232,6 +7273,7 @@ public class client extends JagApplet {
             if (returnCode == 6) {
                 statusLineOne = "RuneScape has been updated!";
                 statusLineTwo = "Please reload this page.";
+                clientUpdateRequired();
                 return;
             }
             if (returnCode == 7) {
@@ -7618,7 +7660,7 @@ public class client extends JagApplet {
         if (transparent) {
             Arrays.fill(chatboxImage_1159.pixels, ResizableUi.TRANSPARENT_PIXEL);
         } else {
-            aClass50_Sub1_Sub1_Sub3_1187.drawSprite(0, 0);
+            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1187, 0, 0, true);
         }
         if (aBoolean866) {
             loginScreenFont.drawHorizontallyCenteredString(239, 40, 0, aString937);
@@ -7873,6 +7915,7 @@ public class client extends JagApplet {
     public void method87(int i) {
         aClass18_1157.pushPixels();
         boolean circularMinimap = layout.resizable && ResizableMinimap.enabled();
+        boolean sharpen = sharpenPanelArtwork();
         if (circularMinimap) Drawable.clearScreen();
         if (minimapState == 2) {
             byte abyte0[] = mapback_1186.pixels_1516;
@@ -7900,7 +7943,9 @@ public class client extends JagApplet {
         for (int k5 = 0; k5 < anInt1076; k5++) {
             int l = (anIntArray1077[k5] * 4 + 2) - ((Actor) (thisPlayer)).unitX / 32;
             int j3 = (anIntArray1078[k5] * 4 + 2) - ((Actor) (thisPlayer)).unitY / 32;
-            method130(j3, true, aClass50_Sub1_Sub1_Sub1Array1278[k5], l);
+            RgbSprite marker = aClass50_Sub1_Sub1_Sub1Array1278[k5];
+            if (sharpen && marker != null) marker = panelArtwork.sharpenedSprite(marker);
+            method130(j3, true, marker, l);
         }
 
         for (int l5 = 0; l5 < 104; l5++) {
@@ -11821,7 +11866,7 @@ public class client extends JagApplet {
     public void method134(byte byte0) {
         inventoryImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = tabsOffsets;
-        aClass50_Sub1_Sub1_Sub3_1185.drawSprite(0, 0);
+        drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1185, 0, 0, false);
         if (anInt1089 != -1)
             drawInterface(0, 0, JagInterface.forId(anInt1089), 0, 8);
         else if (anIntArray1081[tabId] != -1)
@@ -12123,6 +12168,10 @@ public class client extends JagApplet {
                                     RgbSprite class50_sub1_sub1_sub1_2 = ItemDefinition.method221(
                                             (byte) -33, k11, class13_1.itemAmounts[i3], l10);
                                     if (class50_sub1_sub1_sub1_2 != null) {
+                                        if (sharpenPanelArtwork() && inventoryImage != null
+                                                && Drawable.pixels == inventoryImage.pixels) {
+                                            class50_sub1_sub1_sub1_2 = panelArtwork.sharpenedSprite(class50_sub1_sub1_sub1_2);
+                                        }
                                         if (anInt1113 != 0 && anInt1112 == i3 && anInt1111 == class13_1.id) {
                                             i7 = super.mouseX - anInt1114;
                                             j8 = super.mouseY - anInt1115;
