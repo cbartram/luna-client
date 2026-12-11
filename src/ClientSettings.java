@@ -23,6 +23,10 @@ public final class ClientSettings {
     public int width = clampWidth(ClientConfiguration.get().integer("width", 765, 32768));
     public int height = clampHeight(ClientConfiguration.get().integer("height", 503, 32768));
     public boolean coloredGameMessages = ClientConfiguration.get().bool("coloredGameMessages");
+    /** Draws the hitpoints, prayer, run energy and special attack orbs beside the minimap. */
+    public boolean statusOrbs = ClientConfiguration.get().bool("statusOrbs");
+    /** Draws the resizable chatbox without its background while it shows chat messages. */
+    public boolean transparentChatbox = ClientConfiguration.get().bool("transparentChatbox");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -44,6 +48,8 @@ public final class ClientSettings {
         settings.width = clampWidth(configuration.integer("width", 765, 32768));
         settings.height = clampHeight(configuration.integer("height", 503, 32768));
         settings.coloredGameMessages = configuration.bool("coloredGameMessages");
+        settings.statusOrbs = configuration.bool("statusOrbs");
+        settings.transparentChatbox = configuration.bool("transparentChatbox");
         return settings;
     }
 
@@ -51,7 +57,8 @@ public final class ClientSettings {
         try {
             ClientConfiguration.get().savePreferences(Map.of(
                     "clientSize", String.valueOf(clientSize), "width", String.valueOf(width),
-                    "height", String.valueOf(height), "coloredGameMessages", String.valueOf(coloredGameMessages)));
+                    "height", String.valueOf(height), "coloredGameMessages", String.valueOf(coloredGameMessages),
+                    "statusOrbs", String.valueOf(statusOrbs), "transparentChatbox", String.valueOf(transparentChatbox)));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }

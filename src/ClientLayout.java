@@ -37,9 +37,14 @@ public final class ClientLayout {
     /** True for the resizable layout. */
     public final boolean resizable;
 
+    /** True when the status orbs are drawn beside the minimap. */
+    public final boolean statusOrbs;
+
     /** The 3D game view. */
     public final Rectangle viewport;
     public final Rectangle minimap;
+    /** The area the status orbs are drawn in, on the left of the minimap. See {@link StatusOrbs#BOUNDS}. */
+    public final Rectangle orbs;
     /** The inventory / selected tab contents. */
     public final Rectangle inventory;
     public final Rectangle chatbox;
@@ -101,8 +106,9 @@ public final class ClientLayout {
     /** The area codes used by the context menu: which panel it was opened in. */
     public static final int AREA_VIEWPORT = 0, AREA_INVENTORY = 1, AREA_CHATBOX = 2;
 
-    private ClientLayout(boolean resizable, int clientWidth, int clientHeight) {
+    private ClientLayout(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs) {
         this.resizable = resizable;
+        this.statusOrbs = statusOrbs;
         // how far the right (inventory) and bottom (chatbox, inventory) panels move from their classic positions
         int dx = resizable ? Math.max(0, clientWidth - FIXED_WIDTH) : 0;
         int dy = resizable ? Math.max(0, clientHeight - FIXED_HEIGHT) : 0;
@@ -117,6 +123,8 @@ public final class ClientLayout {
             viewport = new Rectangle(4, 4, 512, 334);
             minimap = new Rectangle(550, 4, MINIMAP_WIDTH, MINIMAP_HEIGHT);
         }
+        orbs = new Rectangle(minimap.x + StatusOrbs.BOUNDS.x, minimap.y + StatusOrbs.BOUNDS.y,
+                StatusOrbs.BOUNDS.width, StatusOrbs.BOUNDS.height);
         // inventory block, bottom right
         tabIconsTop = new Rectangle(516 + dx, 160 + dy, 249, 45);
         inventory = new Rectangle(553 + dx, 205 + dy, INVENTORY_WIDTH, INVENTORY_HEIGHT);
@@ -175,9 +183,20 @@ public final class ClientLayout {
     public boolean isOverPanel(int x, int y) {
         return resizable && ((minimap.contains(x, y) && (!ResizableMinimap.enabled()
                 || ResizableMinimap.contains(x - minimap.x, y - minimap.y)))
+                || isOverStatusOrb(x, y)
                 || (inventoryBlock.contains(x, y) && (!ResizableSidebar.enabled()
                     || ResizableSidebar.contains(x - inventoryBlock.x, y - inventoryBlock.y)))
                 || chatboxBlock.contains(x, y));
+    }
+
+    /** True if the status orbs are shown and the point is over one of them or its badge. */
+    public boolean isOverStatusOrb(int x, int y) {
+        return statusOrbOver(x, y) != -1;
+    }
+
+    /** The status orb under a point, one of the {@link StatusOrbs} constants, or -1 when none is shown there. */
+    public int statusOrbOver(int x, int y) {
+        return statusOrbs ? StatusOrbs.orbAt(x - minimap.x, y - minimap.y) : -1;
     }
 
     /** True if the point is over the game view and not hidden by a panel. */
@@ -214,6 +233,13 @@ public final class ClientLayout {
      * @param clientHeight height of the window content
      */
     public static ClientLayout create(boolean resizable, int clientWidth, int clientHeight) {
-        return new ClientLayout(resizable, clientWidth, clientHeight);
+        return create(resizable, clientWidth, clientHeight, false);
+    }
+
+    /**
+     * @param statusOrbs true to draw the status orbs beside the minimap
+     */
+    public static ClientLayout create(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs) {
+        return new ClientLayout(resizable, clientWidth, clientHeight, statusOrbs);
     }
 }

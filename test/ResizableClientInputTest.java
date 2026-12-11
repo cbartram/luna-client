@@ -31,6 +31,7 @@ public final class ResizableClientInputTest {
                 resizedTabs();
                 resizedChatButtons();
                 minimapDestination();
+                statusOrbInput();
                 loginAndFullscreenInput();
                 dragOwnership();
                 scrollbarOwnership();
@@ -126,6 +127,115 @@ public final class ResizableClientInputTest {
         fixture.assertRaw(physical, physical);
     }
 
+    private static void statusOrbInput() throws Exception {
+        for (boolean resizable : new boolean[] {false, true}) {
+            Fixture fixture = new Fixture(resizable, true);
+            ClientLayout layout = fixture.game.layout;
+            client.thisPlayer = new Player();
+            client.thisPlayer.unitX = 50 * 128 + 64;
+            client.thisPlayer.unitY = 50 * 128 + 64;
+            client.thisPlayer.walkingQueueX[0] = 50;
+            client.thisPlayer.walkingQueueY[0] = 50;
+            fixture.game.minimapState = 0;
+
+            // the special orb lies inside the rectangle the fixed minimap accepts clicks in
+            Point special = new Point(layout.minimap.x + 30, layout.minimap.y + 141);
+            check(layout.statusOrbOver(special.x, special.y) == StatusOrbs.SPECIAL, "the special orb is where expected");
+            Point physical = fixture.ui == null ? special : fixture.ui.toScreen(special.x, special.y, ResizableUi.ORBS);
+            fixture.sample(physical, physical);
+            fixture.game.anInt28 = 1;
+            fixture.game.updateMinimapClick();
+            check(fixture.game.walkCalls == 0, "clicking an orb never walks through the minimap");
+            if (!resizable) {
+                Fixture plain = new Fixture(false, false);
+                plain.game.minimapState = 0;
+                plain.sample(special, special);
+                plain.game.anInt28 = 1;
+                plain.game.updateMinimapClick();
+                check(plain.game.walkCalls == 1, "without orbs the same fixed click walks, so the guard matters");
+            }
+
+            Point run = new Point(layout.minimap.x + 15, layout.minimap.y + 117);
+            physical = fixture.ui == null ? run : fixture.ui.toScreen(run.x, run.y, ResizableUi.ORBS);
+            check(fixture.ui == null || fixture.ui.panelAt(physical.x, physical.y) == ResizableUi.ORBS,
+                    "the resizable run orb is its own input panel");
+            fixture.sample(physical, physical);
+            fixture.game.localVarps[173] = 0;
+            fixture.game.anInt1146 = 1;
+            fixture.game.generateContextOptions(-521);
+            check(fixture.game.anInt1183 == 2
+                            && fixture.game.rightClickOptions[1].equals("Toggle Run"),
+                    "hovering the run orb offers only its own option");
+            int position = fixture.game.outBuffer.position;
+            fixture.game.anInt28 = 1;
+            fixture.game.updateMouseClicks();
+            byte[] sent = fixture.game.outBuffer.buffer;
+            check(fixture.game.outBuffer.position == position + 3 && sent[position + 1] == 0
+                            && (sent[position + 2] & 0xff) == 153,
+                    "clicking the run orb sends the options tab's run on button");
+            check(fixture.game.anInt1146 == 0, "an orb action clears a selected item like other actions");
+        }
+
+        specialEnergySources();
+    }
+
+    /**
+     * Reads the special energy from a combat tab built like the cache's: a bar holding the "Use Special Attack" button,
+     * the full bar model and ten meter segments, then from the server's energy varp once it arrives.
+     */
+    private static void specialEnergySources() throws Exception {
+        JagInterface[] previousInterfaces = JagInterface.interfaces;
+        Varp[] previousVarps = Varp.varpTable;
+        try {
+            JagInterface.interfaces = new JagInterface[920];
+            Varp.varpTable = new Varp[725];
+            Varp.varpTable[300] = new Varp();
+            fakeInterface(900, 0).anIntArray258 = new int[] {901};
+            JagInterface bar = fakeInterface(901, 0);
+            bar.anIntArray258 = new int[] {902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913};
+            JagInterface button = fakeInterface(902, 3);
+            button.anInt289 = 1;
+            button.tooltip = "Use @gre@Special Attack";
+            for (int id = 903; id <= 913; id++) fakeInterface(id, 6);
+            for (int id = 904; id < 910; id++) JagInterface.interfaces[id].anInt228 = 500;
+
+            Fixture fixture = new Fixture(false, true);
+            Field energy = client.class.getDeclaredField("specialEnergy");
+            Field specialButton = client.class.getDeclaredField("specialAttackButton");
+            energy.setAccessible(true);
+            specialButton.setAccessible(true);
+            fixture.game.anIntArray1081[0] = 900;
+            fixture.game.updateSpecialAttackBar();
+            check(specialButton.getInt(fixture.game) == 902 && energy.getInt(fixture.game) == 60,
+                    "without the energy varp the energy is counted from the moved bar segments");
+
+            fixture.game.receiveVarp(300, 750);
+            fixture.game.updateSpecialAttackBar();
+            check(energy.getInt(fixture.game) == 75, "once the server sends the energy varp it wins over the bar");
+
+            bar.aBoolean219 = true;
+            fixture.game.receiveVarp(300, 400);
+            fixture.game.updateSpecialAttackBar();
+            check(energy.getInt(fixture.game) == 40 && specialButton.getInt(fixture.game) == -1,
+                    "the energy varp stays current while the weapon shows no special bar");
+
+            fixture.game.receiveVarp(300, 5000);
+            fixture.game.updateSpecialAttackBar();
+            check(energy.getInt(fixture.game) == 100, "an out of range energy varp is clamped");
+        } finally {
+            JagInterface.interfaces = previousInterfaces;
+            Varp.varpTable = previousVarps;
+        }
+    }
+
+    private static JagInterface fakeInterface(int id, int type) {
+        JagInterface inter = new JagInterface();
+        inter.id = id;
+        inter.type = type;
+        JagInterface.interfaces[id] = inter;
+        return inter;
+    }
+
     private static void loginAndFullscreenInput() throws Exception {
         Fixture fixture = new Fixture(true);
         Point physical = new Point(fixture.ui.inventoryBounds.x + 60, fixture.ui.inventoryBounds.y + 70);
@@ -213,11 +323,14 @@ public final class ResizableClientInputTest {
 
                 fixture.game.anInt28 = 2;
                 fixture.game.updateMouseClicks();
+                int rows = resizable ? 3 : 2;
                 check(fixture.game.isContextMenuActive && fixture.game.anInt1304 == ClientLayout.AREA_CHATBOX
-                                && fixture.game.anInt1183 == 2
-                                && fixture.game.rightClickOptions[1].equals("Colored game messages: On"),
+                                && fixture.game.anInt1183 == rows
+                                && fixture.game.rightClickOptions[rows - 1].equals("Colored game messages: On"),
                         "right-clicking the normal chatbox opens the colour control in either layout");
-                int action = fixture.game.anIntArray981[1];
+                check(!resizable || fixture.game.rightClickOptions[1].equals("Transparent chatbox: Off"),
+                        "the resizable chatbox menu also offers the transparent chatbox");
+                int action = fixture.game.anIntArray981[rows - 1];
                 int menuX = fixture.game.layout.chatbox.x + fixture.game.anInt1305 + 4;
                 int menuY = fixture.game.layout.chatbox.y + fixture.game.anInt1306 + 27;
                 Point menuLogical = new Point(menuX, menuY);
@@ -233,11 +346,32 @@ public final class ResizableClientInputTest {
                                 && fixture.game.outBuffer.position == outputPosition,
                         "selecting the real menu row persists and redraws locally without sending a packet");
 
-                fixture.game.anIntArray981[1] = action;
+                fixture.game.anIntArray981[rows - 1] = action;
                 fixture.game.anInt28 = 1;
                 fixture.game.updateMouseClicks();
                 check(!client.settings.coloredGameMessages,
                         "a stale menu action cannot toggle on a later ordinary left-click");
+
+                if (resizable) {
+                    fixture.sample(physical, physical);
+                    fixture.game.rightClickOptions[0] = "Cancel";
+                    fixture.game.anIntArray981[0] = 1016;
+                    fixture.game.anInt1183 = 1;
+                    fixture.game.anInt28 = 2;
+                    fixture.game.updateMouseClicks();
+                    int rowX = fixture.game.layout.chatbox.x + fixture.game.anInt1305 + 4;
+                    int rowY = fixture.game.layout.chatbox.y + fixture.game.anInt1306 + 42;
+                    Point transparentRow = fixture.ui.toScreen(rowX, rowY, ClientLayout.AREA_CHATBOX);
+                    fixture.sample(transparentRow, transparentRow);
+                    int position = fixture.game.outBuffer.position;
+                    fixture.game.anInt28 = 1;
+                    fixture.game.updateMouseClicks();
+                    check(client.settings.transparentChatbox && ClientSettings.load().transparentChatbox
+                                    && !fixture.game.isContextMenuActive && fixture.game.outBuffer.position == position,
+                            "the transparent chatbox row persists locally without sending a packet");
+                    client.settings.transparentChatbox = false;
+                    client.settings.save();
+                }
 
                 for (int overlay = 0; overlay < 6; overlay++) {
                     fixture.game.isContextMenuActive = false;
@@ -422,11 +556,15 @@ public final class ResizableClientInputTest {
         private final ResizableUi ui;
 
         private Fixture(boolean resizable) throws Exception {
+            this(resizable, false);
+        }
+
+        private Fixture(boolean resizable, boolean statusOrbs) throws Exception {
             client.clientWidth = resizable ? 1366 : client.REGULAR_WIDTH;
             client.clientHeight = resizable ? 768 : client.REGULAR_HEIGHT;
             game = new InputClient();
             game.clientSize = resizable ? 1 : 0;
-            game.layout = ClientLayout.create(resizable, client.clientWidth, client.clientHeight);
+            game.layout = ClientLayout.create(resizable, client.clientWidth, client.clientHeight, statusOrbs);
             ui = resizable ? new ResizableUi(game.layout, client.clientWidth, client.clientHeight) : null;
             Field presentation = client.class.getDeclaredField("resizableUi");
             presentation.setAccessible(true);

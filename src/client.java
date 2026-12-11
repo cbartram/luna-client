@@ -45,6 +45,21 @@ public class client extends JagApplet {
      * Client-only menu action, handled before legacy server-action normalization.
      */
     private static final int GAME_MESSAGE_COLORS_ACTION = 10000;
+    private static final int TRANSPARENT_CHATBOX_ACTION = 10001;
+    /** Menu actions of the status orbs: this value plus one of the {@link StatusOrbs} constants. */
+    private static final int STATUS_ORB_ACTION = 10010;
+    private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
+    private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
+    /** Special attack energy in tenths of a percent, which the cache's special bar segments also read. */
+    private static final int SPECIAL_ENERGY_VARP = 300;
+    /** The options tab buttons that turn running off and on. */
+    private static final int RUN_OFF_BUTTON = 152, RUN_ON_BUTTON = 153;
+    /** How far the server moves a special bar meter segment to the right to show it as filled. */
+    private static final int SPECIAL_SEGMENT_FILLED = 500;
+    private static final int SPECIAL_SEGMENTS = 10;
+    /** The parchment colours along the top of the chat buttons artwork, left out below a transparent chatbox. */
+    private static final int CHAT_BUTTONS_PARCHMENT_LIGHT = 0xb9a17c, CHAT_BUTTONS_PARCHMENT_DARK = 0xaa8e69;
+    private static final int CHAT_BUTTONS_PARCHMENT_ROWS = 12;
     private static final int TRADE_MESSAGE_COLOR = 0x800080;
     private static final int SPECIAL_TRADE_MESSAGE_COLOR = 0xffffff;
 
@@ -600,12 +615,25 @@ public class client extends JagApplet {
     /**
      * Where each part of the client is drawn, rebuilt whenever the mode or window size changes
      */
-    public ClientLayout layout = ClientLayout.create(false, REGULAR_WIDTH, REGULAR_HEIGHT);
+    public ClientLayout layout = ClientLayout.create(false, REGULAR_WIDTH, REGULAR_HEIGHT, settings.statusOrbs);
 
     /**
      * Separate presentation buffers for the rounded resizable panels.
      */
     private ResizableUi resizableUi;
+    private final StatusOrbs statusOrbs = new StatusOrbs();
+    private JagImageProducer statusOrbsImage;
+    private int[] chatButtonsPixels;
+    /** Which chat buttons pixels show parchment, from the source sprite, so sharpened artwork is matched too. */
+    private boolean[] chatButtonsParchment;
+    /** Special attack energy last read from its varp or a weapon's special bar, from 0 to 100. */
+    private int specialEnergy = 100;
+    /** True once the server has sent the special energy varp, which is then preferred over the bar. */
+    private boolean specialEnergyFromServer;
+    /** The "Use Special Attack" button of the special bar shown in the combat tab, or -1 when none is shown. */
+    private int specialAttackButton = -1;
+    /** The combat tab interface last searched for a special bar, and the bar found in it or -1. */
+    private int specialBarTab = -2, specialBarId = -1;
 
     /**
      * Coordinate space retained while a scrollbar thumb is held outside its panel.
@@ -720,7 +748,8 @@ public class client extends JagApplet {
         canvasSize = browserResizable
                 ? GameCanvasSize.fit(clientWidth, clientHeight, browserLayoutWidth, browserLayoutHeight, resizableScale)
                 : GameCanvasSize.fit(clientWidth, clientHeight, clientSize == 1 ? resizableScale : 100);
-        layout = ClientLayout.create(clientSize == 1, canvasSize.renderWidth(), canvasSize.renderHeight());
+        layout = ClientLayout.create(clientSize == 1, canvasSize.renderWidth(), canvasSize.renderHeight(),
+                settings.statusOrbs);
         resizableUi = layout.resizable ? new ResizableUi(layout, canvasSize) : null;
         viewportInterfaceRaster = canvasSize.scaled() ? new InterfaceRaster(canvasSize) : null;
         // the line offsets must match the width of the image that is drawn into
@@ -902,6 +931,39 @@ public class client extends JagApplet {
             }
             return true;
         }
+        if (input.equals("::orbs") || input.startsWith("::orbs ")) {
+            Boolean enabled = parseToggle(input.substring("::orbs".length()), settings.statusOrbs);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::orbs [on|off]", 0);
+            } else {
+                setStatusOrbs(enabled);
+                pushMessage("", (byte) -123, "Status orbs: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
+        if (input.equals("::transparentchat") || input.startsWith("::transparentchat ")) {
+            Boolean enabled = parseToggle(input.substring("::transparentchat".length()), settings.transparentChatbox);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::transparentchat [on|off]", 0);
+            } else {
+                setTransparentChatbox(enabled);
+                pushMessage("", (byte) -123, "Transparent chatbox: " + (enabled ? "on" : "off")
+                        + (layout.resizable ? "." : " (shown in resizable mode, ::resize)."), 0);
+            }
+            return true;
+        }
+        if (input.equals("::modernui") || input.startsWith("::modernui ")) {
+            Boolean enabled = parseToggle(input.substring("::modernui".length()),
+                    settings.statusOrbs && settings.transparentChatbox);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::modernui [on|off]", 0);
+            } else {
+                setTransparentChatbox(enabled);
+                setStatusOrbs(enabled);
+                pushMessage("", (byte) -123, "Status orbs and transparent chatbox: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
         if (input.equals("::fpslimit") || input.startsWith("::fpslimit ")) {
             try {
                 int target = Integer.parseInt(input.substring("::fpslimit".length()).trim());
@@ -929,6 +991,72 @@ public class client extends JagApplet {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Reads an optional on or off argument. No argument flips the current value.
+     *
+     * @return the chosen value, or null when the argument is neither
+     */
+    private static Boolean parseToggle(String argument, boolean current) {
+        return switch (argument.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "" -> !current;
+            case "on" -> true;
+            case "off" -> false;
+            default -> null;
+        };
+    }
+
+    /**
+     * Stores a varp the server sent, in its small (byte) or large (int) packet, and applies its client effects.
+     */
+    void receiveVarp(int varpId, int value) {
+        defaultLocalVarps[varpId] = value;
+        if (varpId == SPECIAL_ENERGY_VARP)
+            specialEnergyFromServer = true;
+        if (localVarps[varpId] != value) {
+            localVarps[varpId] = value;
+            handleVarp(varpId);
+            aBoolean1181 = true;
+            if (anInt1191 != -1)
+                aBoolean1240 = true;
+        }
+    }
+
+    /**
+     * Clicks the button an orb stands for, then clears a selected item or spell and any text entry, as the server
+     * actions do.
+     */
+    private void useStatusOrb(int orb) {
+        int button = orb == StatusOrbs.RUN
+                ? localVarps[RUNNING_VARP] == 1 ? RUN_OFF_BUTTON : RUN_ON_BUTTON
+                : specialAttackButton;
+        if (button != -1) {
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(button);
+        }
+        if (chatboxInterfaceType != 0) {
+            chatboxInterfaceType = 0;
+            aBoolean1240 = true;
+        }
+        anInt1146 = 0;
+        anInt1171 = 0;
+        aBoolean1181 = true;
+    }
+
+    private void setStatusOrbs(boolean enabled) {
+        if (settings.statusOrbs == enabled) return;
+        settings.statusOrbs = enabled;
+        settings.save();
+        // the orbs belong to the layout, and turning them off in the fixed layout needs the frame drawn again
+        updateGameArea();
+    }
+
+    private void setTransparentChatbox(boolean enabled) {
+        if (settings.transparentChatbox == enabled) return;
+        settings.transparentChatbox = enabled;
+        settings.save();
+        aBoolean1240 = true;
     }
 
     private static String supersampleLabel(int factor) {
@@ -2425,14 +2553,7 @@ public class client extends JagApplet {
             if (opcode == 182) {
                 int varpId = buffer.getShortAdded();
                 byte value = buffer.getSignedByteSubtracted();
-                defaultLocalVarps[varpId] = value;
-                if (localVarps[varpId] != value) {
-                    localVarps[varpId] = value;
-                    handleVarp(varpId);
-                    aBoolean1181 = true;
-                    if (anInt1191 != -1)
-                        aBoolean1240 = true;
-                }
+                receiveVarp(varpId, value);
                 opcode = -1;
                 return true;
             }
@@ -2627,14 +2748,7 @@ public class client extends JagApplet {
             if (opcode == 115) {
                 int value = buffer.getIMInt();
                 int varpId = buffer.getLEShort();
-                defaultLocalVarps[varpId] = value;
-                if (localVarps[varpId] != value) {
-                    localVarps[varpId] = value;
-                    handleVarp(varpId);
-                    aBoolean1181 = true;
-                    if (anInt1191 != -1)
-                        aBoolean1240 = true;
-                }
+                receiveVarp(varpId, value);
                 opcode = -1;
                 return true;
             }
@@ -4656,6 +4770,7 @@ public class client extends JagApplet {
                 sendOutgoingPackets(anInt1183 - 1, 8);
             }
             if (j == 2 && anInt1183 > 0) {
+                addTransparentChatboxOption();
                 addGameMessageColorOption();
                 method108(811);
             }
@@ -4680,6 +4795,60 @@ public class client extends JagApplet {
         rightClickOptions[anInt1183] = "Colored game messages: " + (settings.coloredGameMessages ? "On" : "Off");
         anIntArray981[anInt1183] = GAME_MESSAGE_COLORS_ACTION;
         anInt1183++;
+    }
+
+    /**
+     * Adds an option that only the client handles to the menu being built.
+     */
+    private void addClientOption(String text, int action) {
+        if (anInt1183 >= rightClickOptions.length) return;
+        rightClickOptions[anInt1183] = text;
+        anIntArray981[anInt1183] = action;
+        anInt1183++;
+    }
+
+    /**
+     * Adds the transparent chatbox setting to a right-click menu opened over the resizable chatbox.
+     */
+    private void addTransparentChatboxOption() {
+        if (super.anInt28 != 2 || !layout.resizable || !canToggleGameMessageColors()
+                || !layout.isInChatbox(super.anInt29, super.anInt30)
+                || anInt1183 >= rightClickOptions.length) return;
+        rightClickOptions[anInt1183] = "Transparent chatbox: " + (settings.transparentChatbox ? "On" : "Off");
+        anIntArray981[anInt1183] = TRANSPARENT_CHATBOX_ACTION;
+        anInt1183++;
+    }
+
+    /**
+     * True while the chatbox shows chat messages without its background: the resizable layout with the setting on,
+     * and no dialogue, search or text entry in the chatbox.
+     */
+    private boolean isChatboxTransparent() {
+        return layout.resizable && settings.transparentChatbox && canToggleGameMessageColors();
+    }
+
+    /**
+     * Draws chat text. A transparent chatbox lightens the colours meant for the parchment background and adds a
+     * shadow, so the text stays readable over the game view.
+     */
+    private void drawChatText(JagFont font, String text, int x, int colour, int y, boolean transparent) {
+        if (transparent) {
+            font.drawString_474(text, 2245, x + 1, 0, y + 1);
+            font.drawString_474(text, 2245, x, transparentChatColour(colour), y);
+        } else {
+            font.drawString_474(text, 2245, x, colour, y);
+        }
+    }
+
+    private static int transparentChatColour(int colour) {
+        return switch (colour) {
+            case 0 -> 0xffffff;
+            case 255 -> 0x9090ff;
+            case 0x800000 -> 0xff6060;
+            case TRADE_MESSAGE_COLOR -> 0xff80ff;
+            case 0x7e3200 -> 0xffa040;
+            default -> colour;
+        };
     }
 
     public void method55(int i, RgbSprite class50_sub1_sub1_sub1, int j, int k) {
@@ -6336,6 +6505,9 @@ public class client extends JagApplet {
             method87(503);
             drawPanel(aClass18_1157, layout.minimap, ClientLayout.MINIMAP_ALPHA);
         }
+        if (layout.statusOrbs) {
+            drawStatusOrbs();
+        }
         if (anInt1213 != -1)
             aBoolean950 = true;
         if (aBoolean950) {
@@ -6456,7 +6628,11 @@ public class client extends JagApplet {
             if (tradeMode == 2)
                 fontChatboxButtons.drawString("Off", 324, 41, true, 0xff0000);
             fontChatboxButtons.drawString("Report abuse", 458, 33, true, 0xffffff);
-            drawPanel(chatboxButtons, layout.chatButtons, ClientLayout.CHATBOX_ALPHA);
+            if (isChatboxTransparent()) {
+                drawChatButtonsWithoutParchment();
+            } else {
+                drawPanel(chatboxButtons, layout.chatButtons, ClientLayout.CHATBOX_ALPHA);
+            }
             gameViewportImage.pushPixels();
             ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
         }
@@ -6481,12 +6657,15 @@ public class client extends JagApplet {
         int inventoryLeft = layout.frameRockLeft.x; // the left side of the inventory block, 516 + dx
         int chatboxFrameWidth = inventoryLeft - layout.inventoryDx; // 516, the width of the chatbox block
 
-        // chatbox block: top strip, left side and the right side
-        Graphics2D g = resizableUi.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
-        drawPanelFrameRegion(g, uiSideChatboxTop, layout.frameChatboxTop.x, layout.frameChatboxTop.y, 0, chatboxFrameWidth);
-        drawPanelFrameRegion(g, uiSideChatboxLeft, layout.frameChatboxLeft.x, layout.frameChatboxLeft.y, 0, uiSideChatboxLeft.width);
-        drawPanelFrameRegion(g, uiSideChatboxRight, layout.frameChatboxRight.x, layout.frameChatboxRight.y, 0, cornerWidth);
-        g.dispose();
+        // chatbox block: top strip, left side and the right side, left out while the chatbox is transparent
+        Graphics2D g;
+        if (!isChatboxTransparent()) {
+            g = resizableUi.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
+            drawPanelFrameRegion(g, uiSideChatboxTop, layout.frameChatboxTop.x, layout.frameChatboxTop.y, 0, chatboxFrameWidth);
+            drawPanelFrameRegion(g, uiSideChatboxLeft, layout.frameChatboxLeft.x, layout.frameChatboxLeft.y, 0, uiSideChatboxLeft.width);
+            drawPanelFrameRegion(g, uiSideChatboxRight, layout.frameChatboxRight.x, layout.frameChatboxRight.y, 0, cornerWidth);
+            g.dispose();
+        }
 
         // inventory block: left side (three pieces, the lower two are cut from the chatbox pieces) and right side
         g = resizableUi.graphicsFor(ClientLayout.AREA_INVENTORY, ClientLayout.INVENTORY_ALPHA);
@@ -6533,6 +6712,161 @@ public class client extends JagApplet {
         setPanelAlpha(alpha);
         panel.drawImage(area, super.graphics);
         setPanelAlpha(ClientLayout.OPAQUE);
+    }
+
+    /**
+     * Draws the chat buttons without the strip of chatbox parchment along their top edge, which would otherwise
+     * float on its own under a transparent chatbox. The parchment is found in the source sprite's palette, because
+     * enlarged interface scales draw a sharpened copy whose colours differ.
+     */
+    private void drawChatButtonsWithoutParchment() {
+        int width = chatboxButtons.width, height = chatboxButtons.height;
+        if (chatButtonsPixels == null || chatButtonsPixels.length != width * height) {
+            chatButtonsPixels = new int[width * height];
+            chatButtonsParchment = parchmentMask(aClass50_Sub1_Sub1_Sub3_965, width, height);
+        }
+        System.arraycopy(chatboxButtons.pixels, 0, chatButtonsPixels, 0, width * height);
+        for (int index = 0; index < chatButtonsPixels.length; index++) {
+            if (chatButtonsParchment[index]) chatButtonsPixels[index] = ResizableUi.TRANSPARENT_PIXEL;
+        }
+        resizableUi.drawKeyedPixels(chatButtonsPixels, width, height, layout.chatButtons, ClientLayout.AREA_CHATBOX,
+                ClientLayout.CHATBOX_ALPHA);
+    }
+
+    /**
+     * Marks the pixels of the top rows that an indexed sprite drawn at (0, 0) covers with chat parchment colours.
+     */
+    private static boolean[] parchmentMask(IndexedSprite sprite, int width, int height) {
+        boolean[] mask = new boolean[width * height];
+        for (int y = 0; y < sprite.height_1519; y++) {
+            int targetY = y + sprite.offsetY_1521;
+            if (targetY < 0 || targetY >= Math.min(height, CHAT_BUTTONS_PARCHMENT_ROWS)) continue;
+            for (int x = 0; x < sprite.width_1518; x++) {
+                int targetX = x + sprite.offsetX_1520;
+                int index = sprite.pixels_1516[x + y * sprite.width_1518] & 0xff;
+                if (targetX < 0 || targetX >= width || index == 0) continue;
+                int colour = sprite.pixelColours_1517[index];
+                mask[targetX + targetY * width] = colour == CHAT_BUTTONS_PARCHMENT_LIGHT || colour == CHAT_BUTTONS_PARCHMENT_DARK;
+            }
+        }
+        return mask;
+    }
+
+    /**
+     * Draws the status orbs beside the minimap: into their own see-through panel in the resizable layout, and over
+     * the stone frame and the left edge of the minimap in the fixed layout.
+     */
+    private void drawStatusOrbs() {
+        updateStatusOrbs();
+        Rectangle area = layout.orbs;
+        if (statusOrbsImage == null || statusOrbsImage.width != area.width || statusOrbsImage.height != area.height) {
+            statusOrbsImage = new JagImageProducer(area.width, area.height, getParentComponent());
+        }
+        int[] pixels = statusOrbsImage.pixels;
+        if (resizableUi != null) {
+            Arrays.fill(pixels, 0, area.width * area.height, ResizableUi.TRANSPARENT_PIXEL);
+        } else {
+            copyFixedFrame(pixels, area);
+        }
+        int hovered = isContextMenuActive ? -1 : layout.statusOrbOver(super.mouseX, super.mouseY);
+        statusOrbs.draw(pixels, area.width, area.height, layout.minimap.x - area.x, layout.minimap.y - area.y,
+                hovered, font_p11_full);
+        if (resizableUi != null) {
+            resizableUi.drawKeyedPixels(pixels, area.width, area.height, area, ResizableUi.ORBS, ClientLayout.OPAQUE);
+        } else {
+            statusOrbsImage.drawImage(area, super.graphics);
+        }
+        gameViewportImage.pushPixels();
+        ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
+    }
+
+    /**
+     * Copies what the fixed layout shows under the orbs, the stone frame left of the minimap and the minimap itself,
+     * so the orbs can be drawn over it every frame.
+     */
+    private void copyFixedFrame(int[] pixels, Rectangle area) {
+        for (int y = 0; y < area.height; y++) {
+            for (int x = 0; x < area.width; x++) {
+                int clientX = area.x + x, clientY = area.y + y;
+                int pixel = pixelAt(aClass18_1157, layout.minimap.x, layout.minimap.y, clientX, clientY);
+                if (pixel == -1) {
+                    pixel = pixelAt(uiSideMinimapLeft, layout.frameMinimapLeft.x, layout.frameMinimapLeft.y, clientX, clientY);
+                }
+                pixels[x + y * area.width] = pixel == -1 ? 0 : pixel;
+            }
+        }
+    }
+
+    /** The pixel of an image drawn at (left, top) under a client position, or -1 when the image does not cover it. */
+    private static int pixelAt(JagImageProducer image, int left, int top, int x, int y) {
+        if (image == null || x < left || y < top || x >= left + image.width || y >= top + image.height) return -1;
+        return image.pixels[(x - left) + (y - top) * image.width];
+    }
+
+    private void updateStatusOrbs() {
+        updateSpecialAttackBar();
+        statusOrbs.update(StatusOrbs.HITPOINTS, anIntArray1029[HITPOINTS_SKILL], anIntArray1054[HITPOINTS_SKILL],
+                false, true);
+        statusOrbs.update(StatusOrbs.PRAYER, anIntArray1029[PRAYER_SKILL], anIntArray1054[PRAYER_SKILL], false, true);
+        statusOrbs.update(StatusOrbs.RUN, anInt1324, 100, localVarps[RUNNING_VARP] == 1, true);
+        statusOrbs.update(StatusOrbs.SPECIAL, specialEnergy, 100, localVarps[SPECIAL_ATTACK_VARP] == 1,
+                specialAttackButton != -1);
+    }
+
+    /**
+     * Finds the special attack button of the combat tab and reads the special energy. The server shows the special
+     * bar only while the weapon has a special attack. A server that sends the energy varp gives the exact energy for
+     * any weapon. Otherwise the energy comes from the visible bar, where the server shows each tenth by moving one of
+     * the ten meter segments to the right, and is kept while no bar is shown.
+     */
+    void updateSpecialAttackBar() {
+        specialAttackButton = -1;
+        if (specialEnergyFromServer) {
+            specialEnergy = Math.max(0, Math.min(100, localVarps[SPECIAL_ENERGY_VARP] / 10));
+        }
+        int tab = anIntArray1081[0];
+        if (tab != specialBarTab) {
+            specialBarTab = tab;
+            specialBarId = tab < 0 ? -1 : findSpecialAttackBar(tab, 0);
+        }
+        if (specialBarId == -1) return;
+        JagInterface bar = JagInterface.forId(specialBarId);
+        if (bar.aBoolean219) return;
+        int segments = 0, filled = 0;
+        for (int index = bar.anIntArray258.length - 1; index >= 0; index--) {
+            JagInterface child = JagInterface.forId(bar.anIntArray258[index]);
+            if (isSpecialAttackButton(child)) {
+                specialAttackButton = child.id;
+            } else if (child.type == 6 && segments < SPECIAL_SEGMENTS) {
+                // the meter segments are the last ten models of the bar
+                segments++;
+                if (child.anInt228 == SPECIAL_SEGMENT_FILLED) filled++;
+            }
+        }
+        if (!specialEnergyFromServer && segments == SPECIAL_SEGMENTS) specialEnergy = filled * 100 / SPECIAL_SEGMENTS;
+    }
+
+    /**
+     * Searches an interface for the container holding a "Use Special Attack" button.
+     *
+     * @return the container, or -1 when there is none
+     */
+    private static int findSpecialAttackBar(int id, int depth) {
+        JagInterface container = JagInterface.forId(id);
+        if (container.type != 0 || container.anIntArray258 == null || depth > 3) return -1;
+        for (int childId : container.anIntArray258) {
+            JagInterface child = JagInterface.forId(childId);
+            if (isSpecialAttackButton(child)) return id;
+            if (child.type == 0) {
+                int bar = findSpecialAttackBar(childId, depth + 1);
+                if (bar != -1) return bar;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isSpecialAttackButton(JagInterface inter) {
+        return inter.anInt289 == 1 && inter.tooltip != null && inter.tooltip.endsWith("Special Attack");
     }
 
     private void drawInterfaceImage(JagImageProducer image, int x, int y, Graphics graphics) {
@@ -6823,6 +7157,10 @@ public class client extends JagApplet {
 
                 anInt1146 = 0;
                 anInt1171 = 0;
+                // the special energy is read again for the new account, from the server or its special bar
+                specialEnergy = 100;
+                specialEnergyFromServer = false;
+                specialBarTab = -2;
                 loadingStage = 0;
                 anInt1035 = 0;
                 anInt853 = (int) (Math.random() * 100D) - 50;
@@ -7318,7 +7656,12 @@ public class client extends JagApplet {
     public void drawChatbox() {
         chatboxImage_1159.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = chatBoxOffsets;
-        drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1187, 0, 0, true);
+        boolean transparent = isChatboxTransparent();
+        if (transparent) {
+            Arrays.fill(chatboxImage_1159.pixels, ResizableUi.TRANSPARENT_PIXEL);
+        } else {
+            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1187, 0, 0, true);
+        }
         if (aBoolean866) {
             loginScreenFont.drawHorizontallyCenteredString(239, 40, 0, aString937);
             loginScreenFont.drawHorizontallyCenteredString(239, 60, 128, userInputString + "*");
@@ -7380,8 +7723,8 @@ public class client extends JagApplet {
                     }
                     if (j1 == 0) {
                         if (k1 > 0 && k1 < 110)
-                            class50_sub1_sub1_sub2_1.drawString(aStringArray1298[i1], 0, 4, k1, false,
-                                    settings.coloredGameMessages);
+                            class50_sub1_sub1_sub2_1.drawString(aStringArray1298[i1], transparent ? 0xffffff : 0, 4, k1,
+                                    transparent, settings.coloredGameMessages);
                         k++;
                     }
                     if ((j1 == 1 || j1 == 2) && passesChatFilters(j1, s1)) {
@@ -7395,9 +7738,9 @@ public class client extends JagApplet {
                                 aClass50_Sub1_Sub1_Sub3Array1142[1].drawSprite(l1, k1 - 12);
                                 l1 += 14;
                             }
-                            class50_sub1_sub1_sub2_1.drawString_474(s1 + ":", 2245, l1, 0, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, s1 + ":", l1, 0, k1, transparent);
                             l1 += class50_sub1_sub1_sub2_1.method472((byte) 35, s1) + 8;
-                            class50_sub1_sub1_sub2_1.drawString_474(aStringArray1298[i1], 2245, l1, 255, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, aStringArray1298[i1], l1, 255, k1, transparent);
                         }
                         k++;
                     }
@@ -7405,7 +7748,7 @@ public class client extends JagApplet {
                             && passesChatFilters(j1, s1)) {
                         if (k1 > 0 && k1 < 110) {
                             int i2 = 4;
-                            class50_sub1_sub1_sub2_1.drawString_474("From", 2245, i2, 0, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, "From", i2, 0, k1, transparent);
                             i2 += class50_sub1_sub1_sub2_1.method472((byte) 35, "From ");
                             if (byte0 == 1) {
                                 aClass50_Sub1_Sub1_Sub3Array1142[0].drawSprite(i2, k1 - 12);
@@ -7415,33 +7758,33 @@ public class client extends JagApplet {
                                 aClass50_Sub1_Sub1_Sub3Array1142[1].drawSprite(i2, k1 - 12);
                                 i2 += 14;
                             }
-                            class50_sub1_sub1_sub2_1.drawString_474(s1 + ":", 2245, i2, 0, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, s1 + ":", i2, 0, k1, transparent);
                             i2 += class50_sub1_sub1_sub2_1.method472((byte) 35, s1) + 8;
-                            class50_sub1_sub1_sub2_1.drawString_474(aStringArray1298[i1], 2245, i2, 0x800000, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, aStringArray1298[i1], i2, 0x800000, k1, transparent);
                         }
                         k++;
                     }
                     if (j1 == 4 && isTradeMessageVisible(s1)) {
                         if (k1 > 0 && k1 < 110)
-                            class50_sub1_sub1_sub2_1.drawString_474(s1 + " " + aStringArray1298[i1], 2245, 4, TRADE_MESSAGE_COLOR, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, s1 + " " + aStringArray1298[i1], 4, TRADE_MESSAGE_COLOR, k1, transparent);
                         k++;
                     }
                     if (j1 == 5 && splitPrivateChat == 0 && privateChatMode < 2) {
                         if (k1 > 0 && k1 < 110)
-                            class50_sub1_sub1_sub2_1.drawString_474(aStringArray1298[i1], 2245, 4, 0x800000, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, aStringArray1298[i1], 4, 0x800000, k1, transparent);
                         k++;
                     }
                     if (j1 == 6 && splitPrivateChat == 0 && privateChatMode < 2) {
                         if (k1 > 0 && k1 < 110) {
-                            class50_sub1_sub1_sub2_1.drawString_474("To " + s1 + ":", 2245, 4, 0, k1);
-                            class50_sub1_sub1_sub2_1.drawString_474(aStringArray1298[i1], 2245, 12 + class50_sub1_sub1_sub2_1.method472((byte) 35,
-                                    "To " + s1), 0x800000, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, "To " + s1 + ":", 4, 0, k1, transparent);
+                            drawChatText(class50_sub1_sub1_sub2_1, aStringArray1298[i1], 12 + class50_sub1_sub1_sub2_1.method472((byte) 35,
+                                    "To " + s1), 0x800000, k1, transparent);
                         }
                         k++;
                     }
                     if (j1 == 8 && isTradeMessageVisible(s1)) {
                         if (k1 > 0 && k1 < 110)
-                            class50_sub1_sub1_sub2_1.drawString_474(s1 + " " + aStringArray1298[i1], 2245, 4, 0x7e3200, k1);
+                            drawChatText(class50_sub1_sub1_sub2_1, s1 + " " + aStringArray1298[i1], 4, 0x7e3200, k1, transparent);
                         k++;
                     }
                     if (j1 == 9 && !layout.resizable && isTradeMessageVisible(s1)) {
@@ -7462,14 +7805,19 @@ public class client extends JagApplet {
                 s = thisPlayer.username;
             else
                 s = StringUtils.formatPlayerName(thisPlayerName);
-            class50_sub1_sub1_sub2_1.drawString_474(s + ":", 2245, 4, 0, 90);
+            drawChatText(class50_sub1_sub1_sub2_1, s + ":", 4, 0, 90, transparent);
             // typed text is blue, the placeholder uses the same black as the player name and chat messages
             String line = chatActive ? chatInput + "*" : "<press enter to chat>";
-            class50_sub1_sub1_sub2_1.drawString_474(line, 2245, 6 + class50_sub1_sub1_sub2_1.method472((byte) 35, s + ": "),
-                    chatActive ? 255 : 0, 90);
+            drawChatText(class50_sub1_sub1_sub2_1, line, 6 + class50_sub1_sub1_sub2_1.method472((byte) 35, s + ": "),
+                    chatActive ? 255 : 0, 90, transparent);
             Drawable.drawHorizontalLine(0, 0, 77, 479);
         }
-        drawPanel(chatboxImage_1159, layout.chatbox, ClientLayout.CHATBOX_ALPHA);
+        if (transparent) {
+            resizableUi.drawKeyedPixels(chatboxImage_1159.pixels, chatboxImage_1159.width, chatboxImage_1159.height,
+                    layout.chatbox, ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
+        } else {
+            drawPanel(chatboxImage_1159, layout.chatbox, ClientLayout.CHATBOX_ALPHA);
+        }
         gameViewportImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
     }
@@ -7900,6 +8248,12 @@ public class client extends JagApplet {
         if ((anInt988 != -1 || anInt1191 != -1) && anInt1315 != anInt1284) {
             aBoolean1240 = true;
             anInt1284 = anInt1315;
+        }
+        int orb = layout.statusOrbOver(super.mouseX, super.mouseY);
+        if (orb == StatusOrbs.RUN) {
+            addClientOption("Toggle Run", STATUS_ORB_ACTION + orb);
+        } else if (orb == StatusOrbs.SPECIAL && specialAttackButton != -1) {
+            addClientOption("Use @gre@Special Attack", STATUS_ORB_ACTION + orb);
         }
         for (boolean flag = false; !flag; ) {
             flag = true;
@@ -8921,6 +9275,18 @@ public class client extends JagApplet {
             anInt1307 = j;
             anInt1308 = 15 * anInt1183 + 22;
         }
+        if (layout.isOverStatusOrb(super.anInt29, super.anInt30)) {
+            // the menu floats beside the orbs, placed from the viewport's origin but kept inside the whole client
+            int clientRight = layout.resizable ? layout.viewport.width : ClientLayout.FIXED_WIDTH;
+            int clientBottom = layout.resizable ? layout.viewport.height : ClientLayout.FIXED_HEIGHT;
+            int menuHeight = 15 * anInt1183 + 22;
+            isContextMenuActive = true;
+            anInt1304 = ClientLayout.AREA_VIEWPORT;
+            anInt1305 = Math.max(0, Math.min(super.anInt29 - j / 2, clientRight - j)) - layout.viewport.x;
+            anInt1306 = Math.max(0, Math.min(super.anInt30, clientBottom - menuHeight)) - layout.viewport.y;
+            anInt1307 = j;
+            anInt1308 = menuHeight;
+        }
     }
 
     public void draw3dScreen() {
@@ -9493,6 +9859,16 @@ public class client extends JagApplet {
                 aBoolean1240 = true;
                 settings.save();
             }
+            return;
+        }
+        if (i1 == TRANSPARENT_CHATBOX_ACTION) {
+            if (isContextMenuActive && anInt1304 == ClientLayout.AREA_CHATBOX && canToggleGameMessageColors()) {
+                setTransparentChatbox(!settings.transparentChatbox);
+            }
+            return;
+        }
+        if (i1 == STATUS_ORB_ACTION + StatusOrbs.RUN || i1 == STATUS_ORB_ACTION + StatusOrbs.SPECIAL) {
+            useStatusOrb(i1 - STATUS_ORB_ACTION);
             return;
         }
         if (j < anInt921 || j > anInt921)
@@ -12170,7 +12546,7 @@ public class client extends JagApplet {
     }
 
     public void updateMinimapClick() {
-        if (minimapState != 0) {
+        if (minimapState != 0 || layout.isOverStatusOrb(super.anInt29, super.anInt30)) {
             return;
         }
         if (super.anInt28 == 1 && (!layout.resizable || !ResizableMinimap.enabled()
