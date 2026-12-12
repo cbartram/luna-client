@@ -50,15 +50,16 @@ and a generated `client-config.json`. The build and browser startup check that
 these files match. Do not edit generated descriptors or use them as another
 configuration source.
 
-Public CI only compiles source. Downstream packaging supplies a profile and
-explicit local `-PcacheZip` archive; see [deployment](DEPLOYMENT.md).
+Public CI only compiles source. Downstream packaging supplies a profile and,
+optionally, a local `-PcacheZip` archive; see [deployment](DEPLOYMENT.md).
 
-The build requires your explicit local `-PcacheZip` archive, validates its six
-core stores and generates the ignored shared cache seed and SHA-256 manifest
-under `data/bootstrap/`. To update assets, supply a new compatible cache ZIP and
-rebuild instead of editing the generated seed or manifest. No game cache is
-downloaded automatically. Changing an endpoint does not require a different cache
-or game client implementation.
+The build takes its cache from your local `-PcacheZip` archive. Without that
+argument, the `downloadCache` task downloads the cache the Luna server tests
+against and checks its SHA-256. Either way the build validates the six core
+stores and generates the ignored shared cache seed and SHA-256 manifest under
+`data/bootstrap/`. To update assets, supply a new compatible cache ZIP and
+rebuild instead of editing the generated seed or manifest. Changing an endpoint
+does not require a different cache or game client implementation.
 
 ## Verification
 
@@ -68,10 +69,11 @@ With Java 21, compile both source targets without a cache:
 ./gradlew compileJava :browser:compileJava
 ```
 
-Build the desktop and browser packages using your own cache:
+Build the desktop and browser packages. Add `-PcacheZip=/path/to/cache.zip` to
+use your own cache instead of the default download:
 
 ```sh
-./gradlew allClientBuilds verifyClientJar -PcacheZip=/path/to/cache.zip
+./gradlew allClientBuilds verifyClientJar
 ```
 
 On Windows PowerShell, use `.\gradlew.bat` with the same tasks. Browser preview and

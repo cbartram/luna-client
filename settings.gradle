@@ -5,5 +5,10 @@ pluginManagement {
     }
 }
 
+plugins {
+    // Supplies the JDK download locations that `./gradlew updateDaemonJvm` writes to gradle/gradle-daemon-jvm.properties.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'luna-client'
 include 'browser'

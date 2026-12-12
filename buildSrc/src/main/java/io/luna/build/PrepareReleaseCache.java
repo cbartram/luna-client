@@ -19,7 +19,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 /**
- * Validates an explicitly supplied local cache before packaging a development client.
+ * Validates the cache ZIP, supplied with {@code -PcacheZip} or downloaded, before packaging a development client.
  *
  * @author lare96
  */
@@ -41,7 +41,7 @@ public abstract class PrepareReleaseCache extends DefaultTask {
     @TaskAction
     public void prepareCache() {
         if (!getLocalCacheZip().isPresent()) {
-            throw new GradleException("Supply your own cache ZIP with -PcacheZip=<path>. No game release is downloaded automatically.");
+            throw new GradleException("No cache ZIP was configured. Supply one with -PcacheZip=<path>.");
         }
         Path archive = getLocalCacheZip().get().getAsFile().toPath().toAbsolutePath().normalize();
         Path output = getOutputDirectory().get().getAsFile().toPath();
@@ -51,7 +51,7 @@ public abstract class PrepareReleaseCache extends DefaultTask {
                 throw new IOException("Invalid local cache archive type or size.");
             }
             ReleaseCache.prepare(archive, output, ReleaseCache.hash(archive), Files.size(archive), Map.of("mode", "local"));
-            getLogger().lifecycle("Prepared six cache stores from the explicit local ZIP.");
+            getLogger().lifecycle("Prepared six cache stores from {}.", archive.getFileName());
         } catch (IOException failure) {
             throw new GradleException("Cache preparation failed: " + failure.getMessage());
         }
