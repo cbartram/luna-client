@@ -44,10 +44,11 @@ integrity checks keep those outputs together. Rebuild after changing properties.
 There is no manually maintained browser endpoint JSON or workflow endpoint override.
 The local packaging command records development provenance from the current Git commit.
 
-Every packaging build requires an explicit local `-PcacheZip=<path>` archive.
-It must contain one copy each of `main_file_cache.dat` and
+A packaging build uses the cache ZIP passed with `-PcacheZip=<path>`. Without
+that argument it downloads the cache the Luna server tests against and checks its
+SHA-256. A supplied ZIP must contain one copy each of `main_file_cache.dat` and
 `main_file_cache.idx0` through `main_file_cache.idx4`. These stores may be nested
-inside folders; unrelated files are ignored. No cache is downloaded automatically.
+inside folders; unrelated files are ignored.
 
 The build validates this input and generates the ignored `data/bootstrap/cache.zip`
 and `cache.sha256` manifest. It extracts the six core stores, verifies their hashes
@@ -78,8 +79,8 @@ Alternatively, set `websocketUrl` to a local native listener such as
 A public endpoint used from a local preview also needs to accept the local origin;
 client settings do not silently change its server policy.
 
-On Linux/macOS use `./gradlew` instead of `.\gradlew.bat`. Supply your own
-compatible cache with `-PcacheZip=/path/to/cache.zip` for packaging builds.
+On Linux/macOS use `./gradlew` instead of `.\gradlew.bat`. The `-PcacheZip`
+argument is optional. Leave it out to build with the default cache download.
 
 To select another complete browser profile, build with:
 
@@ -321,7 +322,7 @@ then deploy the packaged website through your own hosting process.
 
 This public source repository does not currently publish client binaries, player
 launchers, game caches or browser ZIPs through GitHub Releases. Build your own
-packages using the commands above and the [desktop setup](../README.md#desktop-client).
+packages using the commands above and the [desktop setup](../README.md#share-a-client).
 The **Compile development clients** workflow performs source compilation only,
 including when run manually; it does not create a release or download artifact.
 
