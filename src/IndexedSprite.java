@@ -14,6 +14,26 @@ public class IndexedSprite extends Drawable {
 	public int height_1523;
 
 	/**
+	 * Builds a sprite from palette indices, where index 0 is see-through.
+	 *
+	 * @param maxWidth  the width of the box the sprite is placed in
+	 * @param maxHeight the height of the box the sprite is placed in
+	 * @param offsetX   where the pixels start inside the box
+	 * @param offsetY   where the pixels start inside the box
+	 */
+	IndexedSprite(int maxWidth, int maxHeight, int offsetX, int offsetY, int width, int height, byte[] pixels,
+				  int[] palette) {
+		width_1522 = maxWidth;
+		height_1523 = maxHeight;
+		offsetX_1520 = offsetX;
+		offsetY_1521 = offsetY;
+		width_1518 = width;
+		height_1519 = height;
+		pixels_1516 = pixels;
+		pixelColours_1517 = palette;
+	}
+
+	/**
 	 *
 	 * @param archive
 	 * @param name				name of the sprite

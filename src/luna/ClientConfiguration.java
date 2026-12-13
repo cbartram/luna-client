@@ -32,7 +32,8 @@ public final class ClientConfiguration {
     public static final int MAX_SUPERSAMPLE = 4;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
-            "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox");
+            "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites");
+    private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
 
@@ -51,6 +52,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("supersample", "1");
         values.putIfAbsent("statusOrbs", "false");
         values.putIfAbsent("transparentChatbox", "false");
+        values.putIfAbsent("modernSprites", "false");
         validate();
     }
 
@@ -247,6 +249,24 @@ public final class ClientConfiguration {
     }
 
     /**
+     * The folder of a newer game cache ({@code main_file_cache.dat2} and its {@code .idx} files) whose interface art
+     * the client can draw instead of its own. Only read, never written. A relative path is resolved against the
+     * folder of this configuration file.
+     */
+    public Path modernSpriteCache() {
+        String configured = optionalString("modernSpriteCache", "").trim();
+        if (configured.isEmpty()) configured = DEFAULT_MODERN_SPRITE_CACHE;
+        configured = configured.replace("${user.home}", System.getProperty("user.home", ""));
+        try {
+            Path cache = Path.of(configured);
+            if (!cache.isAbsolute()) cache = path.getParent().resolve(cache);
+            return cache.toAbsolutePath().normalize();
+        } catch (InvalidPathException exception) {
+            throw invalid("modernSpriteCache", "must contain a valid filesystem path");
+        }
+    }
+
+    /**
      * Updates only mutable preferences, preserving connection keys, RSA values, comments and unrelated entries.
      */
     public synchronized void savePreferences(Map<String, String> preferences) throws IOException {
@@ -343,7 +363,8 @@ public final class ClientConfiguration {
         integer("world", 0, 65535);
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
-                "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox")) bool(key);
+                "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites"))
+            bool(key);
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();
             BigInteger exponent = rsaExponent();

@@ -17,6 +17,9 @@ public class RgbSprite extends Drawable {
 	public int attrib_1493;
 	public int width_1494;
 	public int height_1495;
+	/** The media sheet and index this sprite was read from, or null when it was not read from an archive. */
+	String archiveName;
+	int archiveIndex;
 
 	public RgbSprite(int width, int height) {
 		pixels_1489 = new int[width * height];
@@ -26,6 +29,8 @@ public class RgbSprite extends Drawable {
 	}
 
 	public RgbSprite(Archive archive, String name, int page) {
+		archiveName = name;
+		archiveIndex = page;
 		JagBuffer dataBuf = new JagBuffer(archive.get(name + ".dat"));
 		JagBuffer idxBuf = new JagBuffer(archive.get("index.dat"));
 		idxBuf.position = dataBuf.getShort();

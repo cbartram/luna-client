@@ -80,6 +80,13 @@ public final class ClientLayout {
     /** How far the chatbox block is moved down from its classic position. */
     public final int chatboxDy;
 
+    /**
+     * How far the chat messages, the frame piece on their left and the chat buttons sit below their classic
+     * places inside the chatbox block. Newer interface art has a shorter button strip and gives the rows to the chat.
+     */
+    public final int chatShift;
+    private final int clientWidth, clientHeight;
+
     /** Where the first private chat message line is drawn and picked, relative to the viewport. */
     public final int privateChatY;
 
@@ -106,9 +113,12 @@ public final class ClientLayout {
     /** The area codes used by the context menu: which panel it was opened in. */
     public static final int AREA_VIEWPORT = 0, AREA_INVENTORY = 1, AREA_CHATBOX = 2;
 
-    private ClientLayout(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs) {
+    private ClientLayout(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs, int chatShift) {
         this.resizable = resizable;
         this.statusOrbs = statusOrbs;
+        this.chatShift = chatShift;
+        this.clientWidth = clientWidth;
+        this.clientHeight = clientHeight;
         // how far the right (inventory) and bottom (chatbox, inventory) panels move from their classic positions
         int dx = resizable ? Math.max(0, clientWidth - FIXED_WIDTH) : 0;
         int dy = resizable ? Math.max(0, clientHeight - FIXED_HEIGHT) : 0;
@@ -133,12 +143,12 @@ public final class ClientLayout {
         tabIconsBottomCrop = resizable ? CHAT_CORNER_WIDTH : 0;
         tabIconsBottom = new Rectangle(496 + dx + tabIconsBottomCrop, 466 + dy, 269 - tabIconsBottomCrop, 37);
         // chatbox block, bottom left
-        chatbox = new Rectangle(17, 357 + dy, CHATBOX_WIDTH, CHATBOX_HEIGHT);
-        chatButtons = new Rectangle(0, 453 + dy, 496, 50);
+        chatbox = new Rectangle(17, 357 + dy + chatShift, CHATBOX_WIDTH, CHATBOX_HEIGHT);
+        chatButtons = new Rectangle(0, 453 + dy + chatShift, 496, 50);
 
         // stone frame pieces that belong to the two blocks
         frameChatboxTop = new Point(0, 338 + dy);
-        frameChatboxLeft = new Point(0, 357 + dy);
+        frameChatboxLeft = new Point(0, 357 + dy + chatShift);
         frameChatboxRight = new Point(496, 357 + dy);
         frameRockLeft = new Point(516 + dx, 205 + dy);
         frameRockRight = new Point(743 + dx, 205 + dy);
@@ -147,7 +157,7 @@ public final class ClientLayout {
         inventoryBlock = new Rectangle(516 + dx, 160 + dy, 249, 343);
         chatboxBlock = new Rectangle(0, 338 + dy, 516, 165);
 
-        privateChatY = resizable ? chatbox.y - 28 : 329;
+        privateChatY = resizable ? chatbox.y - chatShift - 28 : 329;
         fullscreenInterfaceX = resizable ? Math.max(0, (clientWidth - FIXED_WIDTH) / 2) : 0;
         fullscreenInterfaceY = resizable ? Math.max(0, (clientHeight - FIXED_HEIGHT) / 2) : 0;
         usableGameArea = new Rectangle(0, 0,
@@ -240,6 +250,20 @@ public final class ClientLayout {
      * @param statusOrbs true to draw the status orbs beside the minimap
      */
     public static ClientLayout create(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs) {
-        return new ClientLayout(resizable, clientWidth, clientHeight, statusOrbs);
+        return create(resizable, clientWidth, clientHeight, statusOrbs, 0);
+    }
+
+    /**
+     * @param chatShift how far the chat messages and buttons move down inside the chatbox block, see
+     *                  {@link #chatShift}
+     */
+    public static ClientLayout create(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs,
+                                      int chatShift) {
+        return new ClientLayout(resizable, clientWidth, clientHeight, statusOrbs, chatShift);
+    }
+
+    /** The same layout with the chat moved by another amount. */
+    public ClientLayout withChatShift(int shift) {
+        return shift == chatShift ? this : create(resizable, clientWidth, clientHeight, statusOrbs, shift);
     }
 }

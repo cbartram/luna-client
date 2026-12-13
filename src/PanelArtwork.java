@@ -17,6 +17,13 @@ final class PanelArtwork {
     private final Map<JagImageProducer, BufferedImage> framePieces = new HashMap<>();
     private final Map<RgbSprite, RgbSprite> sprites = new LinkedHashMap<>();
 
+    /** Forgets every prepared variant, for when the artwork they were made from changes. */
+    void clear() {
+        backdrops.clear();
+        framePieces.clear();
+        sprites.clear();
+    }
+
     void drawIndexed(IndexedSprite original, int x, int y, boolean parchment) {
         RgbSprite variant = backdrops.computeIfAbsent(original, sprite -> createBackdrop(sprite, parchment));
         variant.method461(y, x, -488);

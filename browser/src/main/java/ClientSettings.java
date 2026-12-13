@@ -19,6 +19,7 @@ public final class ClientSettings {
     public boolean coloredGameMessages = ClientConfiguration.get().bool("coloredGameMessages");
     public boolean statusOrbs = ClientConfiguration.get().bool("statusOrbs");
     public boolean transparentChatbox = ClientConfiguration.get().bool("transparentChatbox");
+    public boolean modernSprites = ClientConfiguration.get().bool("modernSprites");
 
     public ClientSettings() {
         resetResizableSize();
@@ -34,7 +35,8 @@ public final class ClientSettings {
                     "width", String.valueOf(width), "height", String.valueOf(height),
                     "coloredGameMessages", Boolean.toString(coloredGameMessages),
                     "statusOrbs", Boolean.toString(statusOrbs),
-                    "transparentChatbox", Boolean.toString(transparentChatbox)));
+                    "transparentChatbox", Boolean.toString(transparentChatbox),
+                    "modernSprites", Boolean.toString(modernSprites)));
         } catch (IOException exception) {
             System.err.println("Unable to save browser client preferences.");
         }

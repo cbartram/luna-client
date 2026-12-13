@@ -622,6 +622,8 @@ public class client extends JagApplet {
      */
     private ResizableUi resizableUi;
     private final StatusOrbs statusOrbs = new StatusOrbs();
+    /** The interface art of a newer game cache, drawn instead of the 377 art while switched on. */
+    private final ModernSprites modernSprites = new ModernSprites();
     private JagImageProducer statusOrbsImage;
     private int[] chatButtonsPixels;
     /** Which chat buttons pixels show parchment, from the source sprite, so sharpened artwork is matched too. */
@@ -749,7 +751,8 @@ public class client extends JagApplet {
                 ? GameCanvasSize.fit(clientWidth, clientHeight, browserLayoutWidth, browserLayoutHeight, resizableScale)
                 : GameCanvasSize.fit(clientWidth, clientHeight, clientSize == 1 ? resizableScale : 100);
         layout = ClientLayout.create(clientSize == 1, canvasSize.renderWidth(), canvasSize.renderHeight(),
-                settings.statusOrbs);
+                settings.statusOrbs, modernSprites.chatShift());
+        if (modernSprites.useLayout(this, layout.resizable)) panelArtwork.clear();
         resizableUi = layout.resizable ? new ResizableUi(layout, canvasSize) : null;
         viewportInterfaceRaster = canvasSize.scaled() ? new InterfaceRaster(canvasSize) : null;
         // the line offsets must match the width of the image that is drawn into
@@ -952,15 +955,27 @@ public class client extends JagApplet {
             }
             return true;
         }
+        if (input.equals("::modernsprites") || input.startsWith("::modernsprites ")) {
+            Boolean enabled = parseToggle(input.substring("::modernsprites".length()), settings.modernSprites);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::modernsprites [on|off]", 0);
+            } else if (setModernSprites(enabled)) {
+                pushMessage("", (byte) -123, "Newer sprites: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
         if (input.equals("::modernui") || input.startsWith("::modernui ")) {
+            // the toggle follows the orbs and the chatbox, so it still switches off when no newer cache is set up
             Boolean enabled = parseToggle(input.substring("::modernui".length()),
                     settings.statusOrbs && settings.transparentChatbox);
             if (enabled == null) {
                 pushMessage("", (byte) -123, "Usage: ::modernui [on|off]", 0);
             } else {
+                boolean sprites = setModernSprites(enabled);
                 setTransparentChatbox(enabled);
                 setStatusOrbs(enabled);
-                pushMessage("", (byte) -123, "Status orbs and transparent chatbox: " + (enabled ? "on" : "off") + ".", 0);
+                pushMessage("", (byte) -123, "Status orbs, transparent chatbox" + (sprites ? " and newer sprites" : "")
+                        + ": " + (enabled ? "on" : "off") + ".", 0);
             }
             return true;
         }
@@ -1057,6 +1072,65 @@ public class client extends JagApplet {
         settings.transparentChatbox = enabled;
         settings.save();
         aBoolean1240 = true;
+    }
+
+    /**
+     * Switches between the 377 interface art and the art of the newer cache in {@code modernSpriteCache}, saves the
+     * choice and draws everything again. Tells the player in the chatbox when the newer cache cannot be read.
+     *
+     * @return true when the requested art is now drawn
+     */
+    private boolean setModernSprites(boolean enabled) {
+        String failure = applyModernSprites(enabled);
+        if (failure != null) {
+            System.err.println(failure);
+            pushMessage("", (byte) -123, "Newer sprites need a newer cache in modernSpriteCache (client.properties).", 0);
+            return false;
+        }
+        if (settings.modernSprites != enabled) {
+            settings.modernSprites = enabled;
+            settings.save();
+        }
+        if (aClass18_1157 != null && gameViewportImage != null) {
+            // the minimap frame is drawn into its panel once, and the map is then drawn inside it every frame
+            aClass18_1157.pushPixels();
+            Drawable.clearScreen();
+            mapback_1186.drawSprite(0, 0);
+            gameViewportImage.pushPixels();
+            ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
+        }
+        updateGameArea();
+        return true;
+    }
+
+    /**
+     * Swaps the art without saving or drawing anything, so it also works while the client starts.
+     *
+     * @return null when the requested art is now in place, otherwise why the newer art could not be read
+     */
+    private String applyModernSprites(boolean enabled) {
+        String failure = null;
+        if (enabled) {
+            try {
+                failure = modernSprites.enable(this, ClientConfiguration.get().modernSpriteCache(), layout.resizable);
+            } catch (IllegalArgumentException exception) {
+                failure = exception.getMessage();
+            }
+        } else {
+            modernSprites.disable(this);
+        }
+        // the newer chat sits lower and the newer resizable side panel has its own outline
+        layout = layout.withChatShift(modernSprites.chatShift());
+        ResizableSidebar.useRows(modernSprites.sidebarRows());
+        ResizableUi.useSquareChatbox(modernSprites.active());
+        if (resizableUi != null) resizableUi = new ResizableUi(layout, canvasSize);
+        StatusOrbs.Artwork orbArtwork = modernSprites.orbArtwork();
+        statusOrbs.setArtwork(orbArtwork);
+        StatusOrbs.useArtworkLayout(orbArtwork != null);
+        computeMinimapMasks();
+        panelArtwork.clear();
+        chatButtonsPixels = null;
+        return failure;
     }
 
     private static String supersampleLabel(int factor) {
@@ -1431,7 +1505,15 @@ public class client extends JagApplet {
     public void processMouseClickOnTabs21() {
         int tabClickX = super.anInt29 - layout.inventoryDx; // compared with the classic tab positions
         int tabClickY = super.anInt30 - layout.inventoryDy;
-        if (super.anInt28 == 1) {
+        if (super.anInt28 == 1 && modernSprites.active()) {
+            // the newer tab stones are evenly spaced, so they are picked by where they are drawn
+            int tab = ModernSprites.tabAt(tabClickX, tabClickY);
+            if (tab != -1 && anIntArray1081[tab] != -1) {
+                aBoolean1181 = true;
+                tabId = tab;
+                aBoolean950 = true;
+            }
+        } else if (super.anInt28 == 1) {
             if (tabClickX >= 539 && tabClickX <= 573 && tabClickY >= 169 && tabClickY < 205
                     && anIntArray1081[0] != -1) {
                 aBoolean1181 = true;
@@ -4022,8 +4104,11 @@ public class client extends JagApplet {
         if (!flag)
             groundItems = null;
         int chatClickY = super.anInt30 - layout.chatboxDy; // compared with the classic button positions
+        // the newer buttons sit lower, on the stone strip under the chatbox
+        int buttonTop = modernSprites.active() ? ModernSprites.CHAT_BUTTON_TOP : 467;
+        int buttonBottom = modernSprites.active() ? ModernSprites.CHAT_BUTTON_BOTTOM : 499;
         if (super.anInt28 == 1) {
-            if (super.anInt29 >= 6 && super.anInt29 <= 106 && chatClickY >= 467 && chatClickY <= 499) {
+            if (super.anInt29 >= 6 && super.anInt29 <= 106 && chatClickY >= buttonTop && chatClickY <= buttonBottom) {
                 publicChatMode = (publicChatMode + 1) % 4;
                 anInt851 = 0;
                 aBoolean1212 = true;
@@ -4033,7 +4118,7 @@ public class client extends JagApplet {
                 outBuffer.putByte(privateChatMode);
                 outBuffer.putByte(tradeMode);
             }
-            if (super.anInt29 >= 135 && super.anInt29 <= 235 && chatClickY >= 467 && chatClickY <= 499) {
+            if (super.anInt29 >= 135 && super.anInt29 <= 235 && chatClickY >= buttonTop && chatClickY <= buttonBottom) {
                 privateChatMode = (privateChatMode + 1) % 3;
                 anInt851 = 0;
                 aBoolean1212 = true;
@@ -4043,7 +4128,7 @@ public class client extends JagApplet {
                 outBuffer.putByte(privateChatMode);
                 outBuffer.putByte(tradeMode);
             }
-            if (super.anInt29 >= 273 && super.anInt29 <= 373 && chatClickY >= 467 && chatClickY <= 499) {
+            if (super.anInt29 >= 273 && super.anInt29 <= 373 && chatClickY >= buttonTop && chatClickY <= buttonBottom) {
                 tradeMode = (tradeMode + 1) % 3;
                 anInt851 = 0;
                 aBoolean1212 = true;
@@ -4053,7 +4138,7 @@ public class client extends JagApplet {
                 outBuffer.putByte(privateChatMode);
                 outBuffer.putByte(tradeMode);
             }
-            if (super.anInt29 >= 412 && super.anInt29 <= 512 && chatClickY >= 467 && chatClickY <= 499)
+            if (super.anInt29 >= 412 && super.anInt29 <= 512 && chatClickY >= buttonTop && chatClickY <= buttonBottom)
                 if (anInt1169 == -1) {
                     method15(false);
                     aString839 = "";
@@ -5733,44 +5818,7 @@ public class client extends JagApplet {
                     fontChatboxButtons, loginScreenFont, font_q9_full};
             JagInterface.unpack(-845, aclass50_sub1_sub1_sub2, interfaceArchive, mediaArchive);
             drawLoadingText(100, "Preparing game engine");
-            for (int i7 = 0; i7 < 33; i7++) {
-                int j7 = 999;
-                int l7 = 0;
-                for (int j8 = 0; j8 < 34; j8++) {
-                    if (mapback_1186.pixels_1516[j8 + i7 * mapback_1186.width_1518] == 0) {
-                        if (j7 == 999)
-                            j7 = j8;
-                        continue;
-                    }
-                    if (j7 == 999)
-                        continue;
-                    l7 = j8;
-                    break;
-                }
-
-                anIntArray1180[i7] = j7;
-                anIntArray1286[i7] = l7 - j7;
-            }
-
-            for (int k7 = 5; k7 < 156; k7++) {
-                int i8 = 999;
-                int k8 = 0;
-                for (int i9 = 25; i9 < 172; i9++) {
-                    if (mapback_1186.pixels_1516[i9 + k7 * mapback_1186.width_1518] == 0
-                            && (i9 > 34 || k7 > 34)) {
-                        if (i8 == 999)
-                            i8 = i9;
-                        continue;
-                    }
-                    if (i8 == 999)
-                        continue;
-                    k8 = i9;
-                    break;
-                }
-
-                anIntArray1019[k7 - 5] = i8 - 25;
-                anIntArray920[k7 - 5] = k8 - i8;
-            }
+            computeMinimapMasks();
 
             ThreeDimensionalCanvas.init3D(765, 503);
             clientEntireOffsets = ThreeDimensionalCanvas.lineOffsets;
@@ -5795,12 +5843,60 @@ public class client extends JagApplet {
             GameObject.aClient1723 = this;
             ObjectDefinition.aClient770 = this;
             NpcDefinition.aClient629 = this;
+            if (settings.modernSprites) {
+                String failure = applyModernSprites(true);
+                if (failure != null) System.err.println(failure);
+            }
             startupLoaded = true;
             return;
         } catch (Exception exception) {
             aBoolean1283 = true;
             reportStartupFailure();
             signlink.reporterror("loaderror " + aString1027 + " " + anInt1322);
+        }
+    }
+
+    /**
+     * Finds, row by row, the see-through run of the minimap frame where the compass and the map are drawn.
+     */
+    private void computeMinimapMasks() {
+        for (int i7 = 0; i7 < 33; i7++) {
+            int j7 = 999;
+            int l7 = 0;
+            for (int j8 = 0; j8 < 34; j8++) {
+                if (mapback_1186.pixels_1516[j8 + i7 * mapback_1186.width_1518] == 0) {
+                    if (j7 == 999)
+                        j7 = j8;
+                    continue;
+                }
+                if (j7 == 999)
+                    continue;
+                l7 = j8;
+                break;
+            }
+
+            anIntArray1180[i7] = j7;
+            anIntArray1286[i7] = l7 - j7;
+        }
+
+        for (int k7 = 5; k7 < 156; k7++) {
+            int i8 = 999;
+            int k8 = 0;
+            for (int i9 = 25; i9 < 172; i9++) {
+                if (mapback_1186.pixels_1516[i9 + k7 * mapback_1186.width_1518] == 0
+                        && (i9 > 34 || k7 > 34)) {
+                    if (i8 == 999)
+                        i8 = i9;
+                    continue;
+                }
+                if (i8 == 999)
+                    continue;
+                k8 = i9;
+                break;
+            }
+
+            anIntArray1019[k7 - 5] = i8 - 25;
+            anIntArray920[k7 - 5] = k8 - i8;
         }
     }
 
@@ -6457,7 +6553,7 @@ public class client extends JagApplet {
         }
         if (anInt988 == -1 && chatboxInterfaceType == 0) {
             aClass13_1249.anInt231 = anInt1107 - anInt851 - 77;
-            if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy)
+            if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
                 method42(anInt1107, 0, aClass13_1249, (byte) 102, super.mouseY - layout.chatbox.y, -1, super.mouseX - layout.chatbox.x, 77, 463);
             int j = anInt1107 - 77 - aClass13_1249.anInt231;
             if (j < 0)
@@ -6472,7 +6568,7 @@ public class client extends JagApplet {
         if (anInt988 == -1 && chatboxInterfaceType == 3) {
             int k = anInt862 * 14 + 7;
             aClass13_1249.anInt231 = anInt865;
-            if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy)
+            if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
                 method42(k, 0, aClass13_1249, (byte) 102, super.mouseY - layout.chatbox.y, -1, super.mouseX - layout.chatbox.x, 77, 463);
             int i1 = aClass13_1249.anInt231;
             if (i1 < 0)
@@ -6519,7 +6615,9 @@ public class client extends JagApplet {
             aBoolean950 = false;
             aClass18_1110.pushPixels();
             drawPanelSprite(aClass50_Sub1_Sub1_Sub3_967, 0, 0, false);
-            if (anInt1089 == -1) {
+            if (anInt1089 == -1 && modernSprites.active()) {
+                drawModernTabRow(0);
+            } else if (anInt1089 == -1) {
                 if (anIntArray1081[tabId] != -1) {
                     if (tabId == 0)
                         aClass50_Sub1_Sub1_Sub3_880.drawSprite(22, 10);
@@ -6554,7 +6652,9 @@ public class client extends JagApplet {
             drawPanel(aClass18_1110, layout.tabIconsTop, ClientLayout.INVENTORY_ALPHA);
             aClass18_1109.pushPixels();
             drawPanelSprite(aClass50_Sub1_Sub1_Sub3_966, 0, 0, false);
-            if (anInt1089 == -1) {
+            if (anInt1089 == -1 && modernSprites.active()) {
+                drawModernTabRow(7);
+            } else if (anInt1089 == -1) {
                 if (anIntArray1081[tabId] != -1) {
                     if (tabId == 7)
                         aClass50_Sub1_Sub1_Sub3_983.drawSprite(42, 0);
@@ -6591,8 +6691,11 @@ public class client extends JagApplet {
                         layout.tabIconsBottomCrop, 0, layout.tabIconsBottom.width, layout.tabIconsBottom.height, inventoryGraphics);
                 inventoryGraphics.dispose();
                 Graphics2D chatGraphics = resizableUi.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
-                aClass18_1109.drawImageRegion(layout.frameChatboxRight.x, layout.tabIconsBottom.y, 0, 0,
-                        ClientLayout.CHAT_CORNER_WIDTH, layout.tabIconsBottom.height, chatGraphics);
+                // the newer corner starts with the chatbox border, which would float under a see-through chatbox
+                int cornerTop = isChatboxTransparent() && modernSprites.active()
+                        ? ModernSprites.CHAT_CORNER_BACKGROUND_ROWS : 0;
+                aClass18_1109.drawImageRegion(layout.frameChatboxRight.x, layout.tabIconsBottom.y + cornerTop, 0,
+                        cornerTop, ClientLayout.CHAT_CORNER_WIDTH, layout.tabIconsBottom.height - cornerTop, chatGraphics);
                 chatGraphics.dispose();
             } else {
                 aClass18_1109.drawImage(layout.tabIconsBottom, super.graphics);
@@ -6604,30 +6707,36 @@ public class client extends JagApplet {
             aBoolean1212 = false;
             chatboxButtons.pushPixels();
             drawPanelSprite(aClass50_Sub1_Sub1_Sub3_965, 0, 0, false);
-            fontChatboxButtons.drawString("Public chat", 55, 28, true, 0xffffff);
+            // the newer buttons are lower and thinner, so their labels use the smaller font
+            boolean modernButtons = modernSprites.active();
+            JagFont buttonFont = modernButtons ? font_p11_full : fontChatboxButtons;
+            int nameY = modernButtons ? ModernSprites.CHAT_NAME_Y : 28;
+            int modeY = modernButtons ? ModernSprites.CHAT_MODE_Y : 41;
+            int reportY = modernButtons ? ModernSprites.CHAT_REPORT_Y : 33;
+            buttonFont.drawString("Public chat", 55, nameY, true, 0xffffff);
             if (publicChatMode == 0)
-                fontChatboxButtons.drawString("On", 55, 41, true, 65280);
+                buttonFont.drawString("On", 55, modeY, true, 65280);
             if (publicChatMode == 1)
-                fontChatboxButtons.drawString("Friends", 55, 41, true, 0xffff00);
+                buttonFont.drawString("Friends", 55, modeY, true, 0xffff00);
             if (publicChatMode == 2)
-                fontChatboxButtons.drawString("Off", 55, 41, true, 0xff0000);
+                buttonFont.drawString("Off", 55, modeY, true, 0xff0000);
             if (publicChatMode == 3)
-                fontChatboxButtons.drawString("Hide", 55, 41, true, 65535);
-            fontChatboxButtons.drawString("Private chat", 184, 28, true, 0xffffff);
+                buttonFont.drawString("Hide", 55, modeY, true, 65535);
+            buttonFont.drawString("Private chat", 184, nameY, true, 0xffffff);
             if (privateChatMode == 0)
-                fontChatboxButtons.drawString("On", 184, 41, true, 65280);
+                buttonFont.drawString("On", 184, modeY, true, 65280);
             if (privateChatMode == 1)
-                fontChatboxButtons.drawString("Friends", 184, 41, true, 0xffff00);
+                buttonFont.drawString("Friends", 184, modeY, true, 0xffff00);
             if (privateChatMode == 2)
-                fontChatboxButtons.drawString("Off", 184, 41, true, 0xff0000);
-            fontChatboxButtons.drawString("Trade/compete", 324, 28, true, 0xffffff);
+                buttonFont.drawString("Off", 184, modeY, true, 0xff0000);
+            buttonFont.drawString("Trade/compete", 324, nameY, true, 0xffffff);
             if (tradeMode == 0)
-                fontChatboxButtons.drawString("On", 324, 41, true, 65280);
+                buttonFont.drawString("On", 324, modeY, true, 65280);
             if (tradeMode == 1)
-                fontChatboxButtons.drawString("Friends", 324, 41, true, 0xffff00);
+                buttonFont.drawString("Friends", 324, modeY, true, 0xffff00);
             if (tradeMode == 2)
-                fontChatboxButtons.drawString("Off", 324, 41, true, 0xff0000);
-            fontChatboxButtons.drawString("Report abuse", 458, 33, true, 0xffffff);
+                buttonFont.drawString("Off", 324, modeY, true, 0xff0000);
+            buttonFont.drawString("Report abuse", 458, reportY, true, 0xffffff);
             if (isChatboxTransparent()) {
                 drawChatButtonsWithoutParchment();
             } else {
@@ -6678,6 +6787,24 @@ public class client extends JagApplet {
         g.dispose();
     }
 
+    /**
+     * Draws one tab row with the newer art: the selected tab's stone, then the icons of the tabs that have an
+     * interface, flashing like the 377 icons.
+     *
+     * @param firstTab 0 for the top row, 7 for the bottom row
+     */
+    private void drawModernTabRow(int firstTab) {
+        if (tabId >= firstTab && tabId < firstTab + 7 && anIntArray1081[tabId] != -1) {
+            drawPanelSprite(modernSprites.tabStone(tabId), modernSprites.tabStoneX(tabId), modernSprites.tabY(tabId), false);
+        }
+        for (int tab = firstTab; tab < firstTab + 7; tab++) {
+            IndexedSprite icon = modernSprites.tabIcon(tab);
+            if (icon != null && anIntArray1081[tab] != -1 && (anInt1213 != tab || pulseCycle % 20 < 10)) {
+                drawPanelSprite(icon, modernSprites.tabIconX(tab), modernSprites.tabY(tab), false);
+            }
+        }
+    }
+
     private void drawPanelFrameRegion(Graphics2D graphics, JagImageProducer piece, int x, int y, int left, int width) {
         if (sharpenPanelArtwork()) {
             panelArtwork.drawFrameRegion(graphics, piece, x, y, left, width);
@@ -6723,7 +6850,8 @@ public class client extends JagApplet {
         int width = chatboxButtons.width, height = chatboxButtons.height;
         if (chatButtonsPixels == null || chatButtonsPixels.length != width * height) {
             chatButtonsPixels = new int[width * height];
-            chatButtonsParchment = parchmentMask(aClass50_Sub1_Sub1_Sub3_965, width, height);
+            chatButtonsParchment = modernSprites.active() ? ModernSprites.chatButtonsBackground(width, height)
+                    : parchmentMask(aClass50_Sub1_Sub1_Sub3_965, width, height);
         }
         System.arraycopy(chatboxButtons.pixels, 0, chatButtonsPixels, 0, width * height);
         for (int index = 0; index < chatButtonsPixels.length; index++) {
@@ -8238,7 +8366,7 @@ public class client extends JagApplet {
                 method66(layout.chatbox.y, JagInterface.forId(anInt988), 2, 0, layout.chatbox.x, super.mouseX, 23658, super.mouseY);
             } else if (anInt1191 != -1) {
                 method66(layout.chatbox.y, JagInterface.forId(anInt1191), 3, 0, layout.chatbox.x, super.mouseX, 23658, super.mouseY);
-            } else if (super.mouseY < 434 + layout.chatboxDy && super.mouseX < 426 && chatboxInterfaceType == 0) {
+            } else if (super.mouseY < 434 + layout.chatboxDy + layout.chatShift && super.mouseX < 426 && chatboxInterfaceType == 0) {
                 method113(466, super.mouseX - layout.chatbox.x, super.mouseY - layout.chatbox.y);
             }
         if ((anInt988 != -1 || anInt1191 != -1) && anInt915 != anInt1106) {
@@ -12217,7 +12345,8 @@ public class client extends JagApplet {
                                     }
                                 }
                             } else if (class13_1.aClass50_Sub1_Sub1_Sub1Array265 != null && i3 < 20) {
-                                RgbSprite class50_sub1_sub1_sub1_1 = class13_1.aClass50_Sub1_Sub1_Sub1Array265[i3];
+                                RgbSprite class50_sub1_sub1_sub1_1 =
+                                        modernSprites.interfaceSprite(class13_1.aClass50_Sub1_Sub1_Sub1Array265[i3]);
                                 if (class50_sub1_sub1_sub1_1 != null)
                                     class50_sub1_sub1_sub1_1.method461(l6, i6, -488);
                             }
@@ -12337,6 +12466,7 @@ public class client extends JagApplet {
                         class50_sub1_sub1_sub1 = class13_1.aClass50_Sub1_Sub1_Sub1_245;
                     else
                         class50_sub1_sub1_sub1 = class13_1.aClass50_Sub1_Sub1_Sub1_212;
+                    class50_sub1_sub1_sub1 = modernSprites.interfaceSprite(class50_sub1_sub1_sub1);
                     if (class50_sub1_sub1_sub1 != null)
                         class50_sub1_sub1_sub1.method461(l2, k2, -488);
                 } else if (class13_1.type == 6) {

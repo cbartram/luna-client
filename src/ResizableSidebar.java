@@ -134,6 +134,9 @@ public final class ResizableSidebar {
     };
     private static final int[][] ROWS = createRows();
     private static final Area OUTLINE = createOutline();
+    /** The outline of other sidebar art when it replaces the native media, see {@link #useRows(int[][])}. */
+    private static volatile int[][] replacementRows;
+    private static volatile Area replacementOutline;
 
     private static int[][] createRows() {
         int[][] rows = new int[343][];
@@ -156,11 +159,41 @@ public final class ResizableSidebar {
 
     public static boolean enabled() { return true; }
 
-    public static Area outline() { return new Area(OUTLINE); }
+    /**
+     * Cuts the sidebar along other art instead of the native media.
+     *
+     * @param rows for each row of the 249x343 inventory block the start and exclusive end of each drawn run, or
+     *             null rows where nothing is drawn; null to go back to the native outline
+     */
+    public static void useRows(int[][] rows) {
+        Area outline = null;
+        if (rows != null) {
+            outline = new Area();
+            for (int y = 0; y < rows.length; ) {
+                int end = y + 1;
+                while (end < rows.length && java.util.Arrays.equals(rows[end], rows[y])) end++;
+                if (rows[y] != null) {
+                    for (int i = 0; i < rows[y].length; i += 2) {
+                        outline.add(new Area(new Rectangle(rows[y][i], y, rows[y][i + 1] - rows[y][i], end - y)));
+                    }
+                }
+                y = end;
+            }
+        }
+        replacementOutline = outline;
+        replacementRows = rows;
+    }
+
+    public static Area outline() {
+        Area replacement = replacementOutline;
+        return new Area(replacement != null ? replacement : OUTLINE);
+    }
 
     public static boolean contains(int x, int y) {
-        if (x < 0 || x >= 249 || y < 0 || y >= ROWS.length || ROWS[y] == null) return false;
-        int[] columns = ROWS[y];
+        int[][] replacement = replacementRows;
+        int[][] rows = replacement != null ? replacement : ROWS;
+        if (x < 0 || x >= 249 || y < 0 || y >= rows.length || rows[y] == null) return false;
+        int[] columns = rows[y];
         for (int i = 0; i < columns.length; i += 2) {
             if (x >= columns[i] && x < columns[i + 1]) return true;
         }

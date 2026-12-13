@@ -29,6 +29,8 @@ public final class ResizableUi {
     public static final int TRANSPARENT_PIXEL = 0x01000000;
 
     private static final int CORNER_RADIUS = 20;
+    /** True to draw the chatbox block as a plain rectangle, for chatbox art whose corners are square. */
+    private static volatile boolean squareChatbox;
 
     public final Rectangle inventoryBounds;
     public final Rectangle chatboxBounds;
@@ -60,9 +62,17 @@ public final class ResizableUi {
         orbsBounds = canvas.displayArea(layout.orbs);
         statusOrbs = layout.statusOrbs;
         inventory = new Panel(layout.inventoryBlock, inventoryBounds, CORNER_RADIUS, false, ResizableSidebar.enabled());
-        chatbox = new Panel(layout.chatboxBlock, chatboxBounds, CORNER_RADIUS);
+        chatbox = squareChatbox ? new Panel(layout.chatboxBlock, chatboxBounds)
+                : new Panel(layout.chatboxBlock, chatboxBounds, CORNER_RADIUS);
         minimap = new Panel(layout.minimap, minimapBounds, 12, ResizableMinimap.enabled());
         orbs = new Panel(layout.orbs, orbsBounds);
+    }
+
+    /**
+     * Draws the chatbox block of later panels as a plain rectangle instead of rounding its corners.
+     */
+    static void useSquareChatbox(boolean square) {
+        squareChatbox = square;
     }
 
     /**

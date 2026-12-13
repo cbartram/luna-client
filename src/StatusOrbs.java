@@ -17,6 +17,25 @@ public final class StatusOrbs {
     private static final int[] CENTRE_X = {8, 10, 15, 30};
     private static final int[] CENTRE_Y = {52, 85, 117, 141};
 
+    /**
+     * Centre of each orb when it is drawn with artwork from a newer cache: the newer game's arrangement, raised a
+     * little so the lowest frame ends where the minimap panel does.
+     */
+    private static final int[] ARTWORK_CENTRE_X = {11, 11, 21, 43};
+    private static final int[] ARTWORK_CENTRE_Y = {50, 84, 116, 139};
+    /** An orb frame is a badge for the value with a ring on its right, around the filler. */
+    private static final int FRAME_WIDTH = 57, FRAME_HEIGHT = 34;
+    /** Where the centre of the ring is inside a frame, and its radius. */
+    private static final int FRAME_RING_X = 40, FRAME_RING_Y = 17, FRAME_RING_RADIUS = 17;
+    /** The rows of a frame that the badge covers. */
+    private static final int FRAME_BADGE_TOP = 10, FRAME_BADGE_BOTTOM = 32;
+    /** The value box inside a frame, and its text baseline. */
+    private static final int FRAME_TEXT_LEFT = 4, FRAME_TEXT_WIDTH = 23, FRAME_TEXT_BASELINE = 27;
+    private static final int FILLER_SIZE = 26;
+
+    /** True while the orbs sit where {@link Artwork} draws them; read by the hit tests. */
+    private static volatile boolean artworkLayout;
+
     private static final int RADIUS = 13;
     private static final int INNER_RADIUS = 10;
     /** Squared distances that separate the outline, the ring and the inside of an orb. */
@@ -88,6 +107,43 @@ public final class StatusOrbs {
     private final int[] maximums = new int[COUNT];
     private final boolean[] active = new boolean[COUNT];
     private final boolean[] available = {true, true, true, true};
+    private Artwork artwork;
+
+    /**
+     * Orb sprites read from a newer cache. A missing active sprite falls back to the plain one.
+     */
+    static final class Artwork {
+        RgbSprite frame;
+        RgbSprite hoveredFrame;
+        /** Drawn over the top of a filler for the share of the orb that is used up. */
+        RgbSprite empty;
+        final RgbSprite[] filler = new RgbSprite[COUNT];
+        final RgbSprite[] activeFiller = new RgbSprite[COUNT];
+        final RgbSprite[] icon = new RgbSprite[COUNT];
+        final RgbSprite[] activeIcon = new RgbSprite[COUNT];
+
+        /** True when every sprite the orbs need is present. */
+        boolean complete() {
+            if (frame == null || empty == null) return false;
+            for (int orb = 0; orb < COUNT; orb++) {
+                if (filler[orb] == null || icon[orb] == null) return false;
+            }
+            return true;
+        }
+    }
+
+    /**
+     * Draws the orbs with sprites from a newer cache, or with the built in drawing when null. The caller also moves
+     * the hit areas with {@link #useArtworkLayout(boolean)}.
+     */
+    void setArtwork(Artwork artwork) {
+        this.artwork = artwork;
+    }
+
+    /** Places the hit areas where {@link Artwork} orbs are drawn, or where the built in orbs are. */
+    static void useArtworkLayout(boolean artwork) {
+        artworkLayout = artwork;
+    }
 
     /**
      * Sets what an orb shows.
@@ -114,12 +170,25 @@ public final class StatusOrbs {
      * @return the orb, or -1 when the point is over neither
      */
     public static int orbAt(int x, int y) {
+        if (artworkLayout) return artworkOrbAt(x, y);
         for (int orb = 0; orb < COUNT; orb++) {
             int dx = x - CENTRE_X[orb];
             int dy = y - CENTRE_Y[orb];
             if (dx * dx + dy * dy <= OUTER_EDGE) return orb;
             int badgeX = badgeX(orb), badgeY = badgeY(orb);
             if (x >= badgeX && x < badgeX + BADGE_WIDTH && y >= badgeY && y < badgeY + BADGE_HEIGHT) return orb;
+        }
+        return -1;
+    }
+
+    /** Finds the orb frame under a point relative to the minimap origin; the last drawn frame wins. */
+    static int artworkOrbAt(int x, int y) {
+        for (int orb = COUNT - 1; orb >= 0; orb--) {
+            int frameX = x - frameLeft(orb), frameY = y - frameTop(orb);
+            if (frameX < 0 || frameX >= FRAME_WIDTH || frameY < 0 || frameY >= FRAME_HEIGHT) continue;
+            if (frameY >= FRAME_BADGE_TOP && frameY < FRAME_BADGE_BOTTOM) return orb;
+            int dx = frameX - FRAME_RING_X, dy = frameY - FRAME_RING_Y;
+            if (dx * dx + dy * dy <= FRAME_RING_RADIUS * FRAME_RING_RADIUS + FRAME_RING_RADIUS) return orb;
         }
         return -1;
     }
@@ -141,8 +210,78 @@ public final class StatusOrbs {
      * @param font    the font of the badge values
      */
     public void draw(int[] pixels, int width, int height, int originX, int originY, int hovered, JagFont font) {
+        if (artwork != null) {
+            drawArtwork(pixels, width, height, originX, originY, hovered, font);
+            return;
+        }
         drawOrbs(pixels, width, height, originX, originY, hovered);
         drawValues(pixels, width, height, originX, originY, font);
+    }
+
+    /**
+     * Draws each orb from the newer cache's sprites: the frame, the filler, the used up share in the empty filler
+     * from the top, the icon, and last the values over the badges.
+     */
+    void drawArtwork(int[] pixels, int width, int height, int originX, int originY, int hovered, JagFont font) {
+        for (int orb = 0; orb < COUNT; orb++) {
+            int frameX = originX + frameLeft(orb), frameY = originY + frameTop(orb);
+            RgbSprite frame = orb == hovered && artwork.hoveredFrame != null ? artwork.hoveredFrame : artwork.frame;
+            blit(pixels, width, height, frame, frameX, frameY, Integer.MAX_VALUE, false);
+            int fillerX = frameX + FRAME_RING_X - FILLER_SIZE / 2, fillerY = frameY + FRAME_RING_Y - FILLER_SIZE / 2;
+            RgbSprite filler = active[orb] && available[orb] && artwork.activeFiller[orb] != null
+                    ? artwork.activeFiller[orb] : artwork.filler[orb];
+            blit(pixels, width, height, filler, fillerX, fillerY, Integer.MAX_VALUE, !available[orb]);
+            int filled = (int) Math.round(fraction(orb) * FILLER_SIZE);
+            if (filled == 0 && values[orb] > 0) filled = 1;
+            blit(pixels, width, height, artwork.empty, fillerX, fillerY, FILLER_SIZE - filled, false);
+            RgbSprite icon = active[orb] && artwork.activeIcon[orb] != null ? artwork.activeIcon[orb] : artwork.icon[orb];
+            blit(pixels, width, height, icon, fillerX, fillerY, Integer.MAX_VALUE, !available[orb]);
+        }
+        if (font == null) return;
+        Drawable.putPixels(width, height, pixels);
+        for (int orb = 0; orb < COUNT; orb++) {
+            String text = String.valueOf(values[orb]);
+            int left = originX + frameLeft(orb) + FRAME_TEXT_LEFT;
+            int x = left + (FRAME_TEXT_WIDTH - font.method472((byte) 35, text)) / 2;
+            font.drawString(text, valueColour(fraction(orb)), x, originY + frameTop(orb) + FRAME_TEXT_BASELINE, true,
+                    false);
+        }
+    }
+
+    /**
+     * Copies a sprite's drawn pixels into a buffer, clipped to the buffer.
+     *
+     * @param rows  how many rows of the sprite's box to draw, from its top
+     * @param greyed true to draw in grey, for an orb that cannot be used
+     */
+    private static void blit(int[] pixels, int width, int height, RgbSprite sprite, int x, int y, int rows,
+                             boolean greyed) {
+        if (sprite == null) return;
+        int left = x + sprite.attrib_492, top = y + sprite.attrib_1493;
+        for (int row = 0; row < sprite.height_1491; row++) {
+            if (sprite.attrib_1493 + row >= rows) break;
+            int targetY = top + row;
+            if (targetY < 0 || targetY >= height) continue;
+            for (int column = 0; column < sprite.width_1490; column++) {
+                int colour = sprite.pixels_1489[column + row * sprite.width_1490];
+                int targetX = left + column;
+                if (colour == 0 || targetX < 0 || targetX >= width) continue;
+                pixels[targetX + targetY * width] = greyed ? grey(colour) : colour;
+            }
+        }
+    }
+
+    private static int grey(int rgb) {
+        int light = ((rgb >> 16 & 0xff) * 3 + (rgb >> 8 & 0xff) * 6 + (rgb & 0xff)) / 10;
+        return light << 16 | light << 8 | light;
+    }
+
+    private static int frameLeft(int orb) {
+        return ARTWORK_CENTRE_X[orb] - FRAME_RING_X;
+    }
+
+    private static int frameTop(int orb) {
+        return ARTWORK_CENTRE_Y[orb] - FRAME_RING_Y;
     }
 
     /**
@@ -248,6 +387,7 @@ public final class StatusOrbs {
         return CENTRE_Y[orb] - BADGE_HEIGHT / 2;
     }
 
+    /** The area both ways of drawing the orbs can cover, so switching between them keeps the layout. */
     private static Rectangle computeBounds() {
         int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE, right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
         for (int orb = 0; orb < COUNT; orb++) {
@@ -255,6 +395,10 @@ public final class StatusOrbs {
             top = Math.min(top, Math.min(badgeY(orb), CENTRE_Y[orb] - RADIUS));
             right = Math.max(right, Math.max(badgeX(orb) + BADGE_WIDTH, CENTRE_X[orb] + RADIUS + 1));
             bottom = Math.max(bottom, Math.max(badgeY(orb) + BADGE_HEIGHT, CENTRE_Y[orb] + RADIUS + 1));
+            left = Math.min(left, frameLeft(orb));
+            top = Math.min(top, frameTop(orb));
+            right = Math.max(right, frameLeft(orb) + FRAME_WIDTH);
+            bottom = Math.max(bottom, frameTop(orb) + FRAME_HEIGHT);
         }
         return new Rectangle(left, top, right - left, bottom - top);
     }
