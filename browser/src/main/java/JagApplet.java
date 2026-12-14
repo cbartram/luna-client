@@ -94,6 +94,10 @@ public class JagApplet extends Applet implements Runnable {
         needsUIRedraw();
     }
 
+    protected boolean supportsAsyncBufferSwap() {
+        return false;
+    }
+
     public void presentBackBuffer() {
         if (!rendering && buffer != null) {
             long started = ClientPerformance.begin(ClientPerformance.PRESENT);
