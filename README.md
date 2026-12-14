@@ -87,6 +87,8 @@ Several options can be switched while you play by typing a command into the chat
 | `::modernui` | Toggles the orbs and the transparent chatbox together |
 | `::xpdrops` | Toggles the experience drops in the top right corner of the game view |
 | `::xpdrops group` | Shows the experience of one tick as one drop with an icon per skill, or one drop per skill |
+| `::escclose` | Toggles Esc closing the open interface, dialogue or prompt (on by default) |
+| `::shiftdrop` | Toggles Shift click to drop inventory items (off by default) |
 | `::uiscale 100`, `125`, or `150` | Scales the interface in resizable mode |
 | `::renderthreads auto` or a number | Sets how many threads draw the world |
 | `::fpslimit <fps>` | Caps the frame rate |

@@ -33,7 +33,7 @@ public final class ClientConfiguration {
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
-            "xpDrops", "groupXpDrops");
+            "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -56,6 +56,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("modernSprites", "false");
         values.putIfAbsent("xpDrops", "true");
         values.putIfAbsent("groupXpDrops", "true");
+        values.putIfAbsent("escClosesInterface", "true");
+        values.putIfAbsent("shiftClickDrop", "false");
         validate();
     }
 
@@ -367,7 +369,7 @@ public final class ClientConfiguration {
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
-                "xpDrops", "groupXpDrops"))
+                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop"))
             bool(key);
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();

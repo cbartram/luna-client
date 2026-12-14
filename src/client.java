@@ -50,6 +50,11 @@ public class client extends JagApplet {
     private static final int STATUS_ORB_ACTION = 10010;
     /** Menu action of the compass, which turns the camera to face north. */
     private static final int COMPASS_ACTION = 10020;
+    /** Menu action of an item's Drop option. */
+    private static final int DROP_ITEM_ACTION = 891;
+    /** The item container of the inventory tab, the only container whose items Shift click drops. */
+    static final int INVENTORY_CONTAINER = 3214;
+    private static final int ESCAPE_KEY = 27;
     private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
     private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
     /** Special attack energy in tenths of a percent, which the cache's special bar segments also read. */
@@ -982,6 +987,26 @@ public class client extends JagApplet {
             }
             return true;
         }
+        if (input.equals("::escclose") || input.startsWith("::escclose ")) {
+            Boolean enabled = parseToggle(input.substring("::escclose".length()), settings.escClosesInterface);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::escclose [on|off]", 0);
+            } else {
+                setEscClosesInterface(enabled);
+                pushMessage("", (byte) -123, "Esc closes the current interface: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
+        if (input.equals("::shiftdrop") || input.startsWith("::shiftdrop ")) {
+            Boolean enabled = parseToggle(input.substring("::shiftdrop".length()), settings.shiftClickDrop);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::shiftdrop [on|off]", 0);
+            } else {
+                setShiftClickDrop(enabled);
+                pushMessage("", (byte) -123, "Shift click to drop items: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
         if (input.equals("::transparentchat") || input.startsWith("::transparentchat ")) {
             Boolean enabled = parseToggle(input.substring("::transparentchat".length()), settings.transparentChatbox);
             if (enabled == null) {
@@ -1150,6 +1175,18 @@ public class client extends JagApplet {
         xpDrops.setGrouped(grouped);
         if (settings.groupXpDrops == grouped) return;
         settings.groupXpDrops = grouped;
+        settings.save();
+    }
+
+    private void setEscClosesInterface(boolean enabled) {
+        if (settings.escClosesInterface == enabled) return;
+        settings.escClosesInterface = enabled;
+        settings.save();
+    }
+
+    private void setShiftClickDrop(boolean enabled) {
+        if (settings.shiftClickDrop == enabled) return;
+        settings.shiftClickDrop = enabled;
         settings.save();
     }
 
@@ -2277,11 +2314,108 @@ public class client extends JagApplet {
         return chatActive && anInt988 == -1 && anInt1053 == -1;
     }
 
+    /**
+     * Esc closes the innermost thing that is open: the report abuse screen, then a name or amount prompt, then the
+     * open interfaces and dialogue, which the server is told about. While the chat line takes the keys, Esc is left to
+     * the chat line, which it clears.
+     *
+     * @return true when Esc closed something
+     */
+    boolean closeWithEscape() {
+        if (anInt1169 != -1 && anInt1169 == anInt1231) {
+            method15(false);
+            return true;
+        }
+        if (aBoolean866 || chatboxInterfaceType != 0) {
+            aBoolean866 = false;
+            chatboxInterfaceType = 0;
+            aBoolean1240 = true;
+            return true;
+        }
+        if (chatActive && anInt988 == -1 && anInt1053 == -1)
+            return false;
+        if (anInt1169 == -1 && anInt1089 == -1 && anInt988 == -1 && anInt1053 == -1 && openInterfaceID == -1)
+            return false;
+        method15(false);
+        return true;
+    }
+
+    /**
+     * The number key that last answered an option dialogue, or 0. Its key repeats are ignored until it is released,
+     * so holding a key answers one dialogue and not the next one the server opens.
+     */
+    private int heldOptionKey;
+
+    /**
+     * Space dismisses a "Click to continue" message or presses the open dialogue's "Click here to continue" line, and
+     * the number keys pick the matching line of an option dialogue. Each sends what a left click on the line sends,
+     * and like a click it drops a selected item or spell. Keys that go into the chat line or a prompt are left alone.
+     *
+     * @return true when the key was used
+     */
+    boolean pressDialogueKey(int key) {
+        if (isTypingText())
+            return false;
+        if (aString1058 != null) {
+            if (key != DialogueKeys.SPACE)
+                return false;
+            aString1058 = null;
+            aBoolean1240 = true;
+            return true;
+        }
+        if (anInt988 == -1)
+            return false;
+        JagInterface dialogue = JagInterface.forId(anInt988);
+        if (key == DialogueKeys.SPACE) {
+            JagInterface line = DialogueKeys.continueLine(dialogue);
+            if (line == null)
+                return false;
+            continueDialogue(line.id);
+            aBoolean1240 = true;
+        } else {
+            if (key == heldOptionKey)
+                return true;
+            JagInterface option = DialogueKeys.optionLine(dialogue, key);
+            if (option == null)
+                return false;
+            sendButtonClick(option.id);
+            heldOptionKey = key;
+        }
+        anInt1146 = 0;
+        anInt1171 = 0;
+        aBoolean1181 = true;
+        return true;
+    }
+
+    /**
+     * Presses a dialogue's "Click here to continue" line. It is sent once, and the chatbox shows "Please wait..." until
+     * the server answers.
+     */
+    private void continueDialogue(int interfaceId) {
+        if (aBoolean1239)
+            return;
+        outBuffer.putOpcode(226);
+        outBuffer.putShort(interfaceId);
+        aBoolean1239 = true;
+    }
+
+    /** Sends a click on an interface button that needs nothing from the client but its id. */
+    private void sendButtonClick(int interfaceId) {
+        outBuffer.putOpcode(79);
+        outBuffer.putShort(interfaceId);
+    }
+
     public void updateChatbox() {
+        if (heldOptionKey != 0 && super.keyStatus[heldOptionKey] == 0)
+            heldOptionKey = 0;
         do {
             int key = readCharFromChatbox();
             if (key == -1)
                 break;
+            if (key == ESCAPE_KEY && settings.escClosesInterface && closeWithEscape())
+                continue;
+            if (pressDialogueKey(key))
+                continue;
             if (anInt1169 != -1 && anInt1169 == anInt1231) {
                 if (key == 8 && aString839.length() > 0)
                     aString839 = aString839.substring(0, aString839.length() - 1);
@@ -8502,6 +8636,45 @@ public class client extends JagApplet {
                 }
             }
         }
+        if (settings.shiftClickDrop && super.keyCodeHeld[KeyEvent.VK_SHIFT])
+            promoteDropOption();
+    }
+
+    /**
+     * Makes Drop the left click option when the left click option belongs to an item in the inventory tab, keeping the
+     * other options in their order. Items whose fifth option is not Drop, such as Destroy or Release, keep their left
+     * click, and so do items in the bank, shops, trades and the equipment tab, which use other containers.
+     */
+    void promoteDropOption() {
+        int top = anInt1183 - 1;
+        if (top < 2 || anIntArray980[top] != INVENTORY_CONTAINER || anIntArray981[top] == DROP_ITEM_ACTION)
+            return;
+        for (int row = top - 1; row >= 1; row--) {
+            if (anIntArray981[row] == DROP_ITEM_ACTION && anIntArray980[row] == INVENTORY_CONTAINER
+                    && anIntArray979[row] == anIntArray979[top] && rightClickOptions[row].startsWith("Drop ")) {
+                moveMenuRowToTop(row);
+                return;
+            }
+        }
+    }
+
+    /** Moves one menu option to the top of the menu, where the left click runs it, and the ones above it down one. */
+    private void moveMenuRowToTop(int row) {
+        int top = anInt1183 - 1;
+        String option = rightClickOptions[row];
+        int action = anIntArray981[row], slot = anIntArray979[row], container = anIntArray980[row];
+        int id = anIntArray982[row];
+        int count = top - row;
+        System.arraycopy(rightClickOptions, row + 1, rightClickOptions, row, count);
+        System.arraycopy(anIntArray981, row + 1, anIntArray981, row, count);
+        System.arraycopy(anIntArray979, row + 1, anIntArray979, row, count);
+        System.arraycopy(anIntArray980, row + 1, anIntArray980, row, count);
+        System.arraycopy(anIntArray982, row + 1, anIntArray982, row, count);
+        rightClickOptions[top] = option;
+        anIntArray981[top] = action;
+        anIntArray979[top] = slot;
+        anIntArray980[top] = container;
+        anIntArray982[top] = id;
     }
 
     public static String method92(int i, int j, int k) {
@@ -10636,10 +10809,8 @@ public class client extends JagApplet {
             boolean flag7 = true;
             if (class13_2.anInt242 > 0)
                 flag7 = method60(631, class13_2);
-            if (flag7) {
-                outBuffer.putOpcode(79);
-                outBuffer.putShort(interfaceId);
-            }
+            if (flag7)
+                sendButtonClick(interfaceId);
         }
         if (i1 == 1412) {
             int k1 = id >> 14 & 0x7fff;
@@ -10651,11 +10822,8 @@ public class client extends JagApplet {
                 s9 = "It's a " + class47.name + ".";
             pushMessage("", (byte) -123, s9, 0);
         }
-        if (i1 == 575 && !aBoolean1239) {
-            outBuffer.putOpcode(226);
-            outBuffer.putShort(interfaceId);
-            aBoolean1239 = true;
-        }
+        if (i1 == 575)
+            continueDialogue(interfaceId);
         if (i1 == 892) {
             method80(interfaceId, 0, slot, id);
             outBuffer.putOpcode(136);

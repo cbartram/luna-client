@@ -22,6 +22,8 @@ public final class ClientSettings {
     public boolean modernSprites = ClientConfiguration.get().bool("modernSprites");
     public boolean xpDrops = ClientConfiguration.get().bool("xpDrops");
     public boolean groupXpDrops = ClientConfiguration.get().bool("groupXpDrops");
+    public boolean escClosesInterface = ClientConfiguration.get().bool("escClosesInterface");
+    public boolean shiftClickDrop = ClientConfiguration.get().bool("shiftClickDrop");
 
     public ClientSettings() {
         resetResizableSize();
@@ -33,14 +35,17 @@ public final class ClientSettings {
 
     public void save() {
         try {
-            ClientConfiguration.get().savePreferences(Map.of("clientSize", String.valueOf(clientSize),
-                    "width", String.valueOf(width), "height", String.valueOf(height),
-                    "coloredGameMessages", Boolean.toString(coloredGameMessages),
-                    "statusOrbs", Boolean.toString(statusOrbs),
-                    "transparentChatbox", Boolean.toString(transparentChatbox),
-                    "modernSprites", Boolean.toString(modernSprites),
-                    "xpDrops", Boolean.toString(xpDrops),
-                    "groupXpDrops", Boolean.toString(groupXpDrops)));
+            ClientConfiguration.get().savePreferences(Map.ofEntries(
+                    Map.entry("clientSize", String.valueOf(clientSize)),
+                    Map.entry("width", String.valueOf(width)), Map.entry("height", String.valueOf(height)),
+                    Map.entry("coloredGameMessages", Boolean.toString(coloredGameMessages)),
+                    Map.entry("statusOrbs", Boolean.toString(statusOrbs)),
+                    Map.entry("transparentChatbox", Boolean.toString(transparentChatbox)),
+                    Map.entry("modernSprites", Boolean.toString(modernSprites)),
+                    Map.entry("xpDrops", Boolean.toString(xpDrops)),
+                    Map.entry("groupXpDrops", Boolean.toString(groupXpDrops)),
+                    Map.entry("escClosesInterface", Boolean.toString(escClosesInterface)),
+                    Map.entry("shiftClickDrop", Boolean.toString(shiftClickDrop))));
         } catch (IOException exception) {
             System.err.println("Unable to save browser client preferences.");
         }

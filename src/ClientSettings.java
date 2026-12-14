@@ -33,6 +33,10 @@ public final class ClientSettings {
     public boolean xpDrops = ClientConfiguration.get().bool("xpDrops");
     /** Draws the experience of all skills gained in one tick as one drop, instead of one drop per skill. */
     public boolean groupXpDrops = ClientConfiguration.get().bool("groupXpDrops");
+    /** Esc closes the open interface, dialogue or prompt once the chat line is closed. */
+    public boolean escClosesInterface = ClientConfiguration.get().bool("escClosesInterface");
+    /** Holding Shift makes Drop the left click option of inventory items. */
+    public boolean shiftClickDrop = ClientConfiguration.get().bool("shiftClickDrop");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -59,17 +63,24 @@ public final class ClientSettings {
         settings.modernSprites = configuration.bool("modernSprites");
         settings.xpDrops = configuration.bool("xpDrops");
         settings.groupXpDrops = configuration.bool("groupXpDrops");
+        settings.escClosesInterface = configuration.bool("escClosesInterface");
+        settings.shiftClickDrop = configuration.bool("shiftClickDrop");
         return settings;
     }
 
     public void save() {
         try {
-            ClientConfiguration.get().savePreferences(Map.of(
-                    "clientSize", String.valueOf(clientSize), "width", String.valueOf(width),
-                    "height", String.valueOf(height), "coloredGameMessages", String.valueOf(coloredGameMessages),
-                    "statusOrbs", String.valueOf(statusOrbs), "transparentChatbox", String.valueOf(transparentChatbox),
-                    "modernSprites", String.valueOf(modernSprites), "xpDrops", String.valueOf(xpDrops),
-                    "groupXpDrops", String.valueOf(groupXpDrops)));
+            ClientConfiguration.get().savePreferences(Map.ofEntries(
+                    Map.entry("clientSize", String.valueOf(clientSize)), Map.entry("width", String.valueOf(width)),
+                    Map.entry("height", String.valueOf(height)),
+                    Map.entry("coloredGameMessages", String.valueOf(coloredGameMessages)),
+                    Map.entry("statusOrbs", String.valueOf(statusOrbs)),
+                    Map.entry("transparentChatbox", String.valueOf(transparentChatbox)),
+                    Map.entry("modernSprites", String.valueOf(modernSprites)),
+                    Map.entry("xpDrops", String.valueOf(xpDrops)),
+                    Map.entry("groupXpDrops", String.valueOf(groupXpDrops)),
+                    Map.entry("escClosesInterface", String.valueOf(escClosesInterface)),
+                    Map.entry("shiftClickDrop", String.valueOf(shiftClickDrop))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }
