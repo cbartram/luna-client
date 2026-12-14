@@ -27,6 +27,18 @@ public class SceneGraph {
 	private static int visibilityWidth;
 	private static int visibilityHeight;
 	private static int viewportProjection = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+	/** Camera zoom limits, as the projection scale of the classic 334 pixel high view. Larger values zoom in. */
+	static final int MIN_CAMERA_ZOOM = 256;
+	static final int MAX_CAMERA_ZOOM = 1536;
+	private static int cameraZoom = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+	/**
+	 * The zoom the visibility tables are built for. A wider view sees every tile a narrower one does, so the first
+	 * time the camera zooms out this moves to the widest zoom, and later zoom changes never rebuild the tables.
+	 */
+	private static int visibilityZoom = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+	/** The viewport projection before zoom, and the projection the visibility tables were built with. */
+	private static int visibilityBaseProjection = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+	private static int visibilityProjection = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
 	private static int visibilityBelow;
 	private static int visibilityAbove;
 	private static boolean resizableVisibility;
@@ -989,6 +1001,29 @@ public class SceneGraph {
 		return viewportProjection;
 	}
 
+	/**
+	 * Zooms the camera by scaling the projection: the camera stays where it is and its view narrows or widens.
+	 */
+	static void setCameraZoom(int zoom) {
+		cameraZoom = Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, zoom));
+		viewportProjection = zoomedProjection(visibilityBaseProjection, cameraZoom);
+		if (cameraZoom >= visibilityZoom)
+			return;
+		visibilityZoom = MIN_CAMERA_ZOOM;
+		if (visibilityHeights != null)
+			configureVisibility(visibilityHeights, visibilityWidth, visibilityHeight, visibilityBelow,
+					visibilityAbove, terrainDrawRadius - CLASSIC_SCENE_RADIUS, resizableVisibility,
+					visibilityBaseProjection);
+	}
+
+	static int getCameraZoom() {
+		return cameraZoom;
+	}
+
+	private static int zoomedProjection(int projection, int zoom) {
+		return projection * zoom / ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+	}
+
 	static void preCalcFrustrumTable(int[] ai, int intArg0, int intArg1, int i, int j,
 			int terrainDistanceIncrease) {
 		configureVisibility(ai, intArg0, intArg1, i, j, terrainDistanceIncrease, terrainDistanceIncrease != 0,
@@ -1000,15 +1035,18 @@ public class SceneGraph {
 	 */
 	private static void configureVisibility(int[] ai, int width, int height, int below, int above,
 			int distanceIncrease, boolean resizable, int projection) {
+		int tableProjection = zoomedProjection(projection, visibilityZoom);
 		boolean viewportChanged = visibilityHeights == null || visibilityWidth != width
-				|| visibilityHeight != height || viewportProjection != projection
+				|| visibilityHeight != height || visibilityProjection != tableProjection
 				|| visibilityBelow != below || visibilityAbove != above
 				|| !Arrays.equals(visibilityHeights, ai);
+		visibilityBaseProjection = projection;
+		viewportProjection = zoomedProjection(projection, cameraZoom);
 		if (viewportChanged) {
 			visibilityHeights = ai.clone();
 			visibilityWidth = width;
 			visibilityHeight = height;
-			viewportProjection = projection;
+			visibilityProjection = tableProjection;
 			visibilityBelow = below;
 			visibilityAbove = above;
 			objectVisibilityTables = null;
@@ -1124,8 +1162,8 @@ public class SceneGraph {
 		int l1 = l * anInt474 - j1 * anInt473 >> 16;
 		if (k1 < 50 || k1 > farClip)
 			return false;
-		int i2 = anInt508 + i1 * viewportProjection / k1;
-		int j2 = anInt509 + l1 * viewportProjection / k1;
+		int i2 = anInt508 + i1 * visibilityProjection / k1;
+		int j2 = anInt509 + l1 * visibilityProjection / k1;
 		return i2 >= anInt510 && i2 <= anInt512 && j2 >= anInt511 && j2 <= anInt513;
 	}
 
@@ -1381,7 +1419,7 @@ public class SceneGraph {
 		if (visibilityHeights != null && resizableVisibility
 				&& terrainDrawRadius != CLASSIC_SCENE_RADIUS + resizableDrawDistanceIncrease)
 			configureVisibility(visibilityHeights, visibilityWidth, visibilityHeight, visibilityBelow,
-					visibilityAbove, resizableDrawDistanceIncrease, true, viewportProjection);
+					visibilityAbove, resizableDrawDistanceIncrease, true, visibilityBaseProjection);
 	}
 
 	/**

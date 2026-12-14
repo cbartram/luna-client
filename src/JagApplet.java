@@ -16,8 +16,8 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 
 @SuppressWarnings("serial")
-public class JagApplet extends Applet implements Runnable, MouseListener, MouseMotionListener, KeyListener,
-		FocusListener, WindowListener {
+public class JagApplet extends Applet implements Runnable, MouseListener, MouseMotionListener, MouseWheelListener,
+		KeyListener, FocusListener, WindowListener {
 
 	public JagFrame frame;
 
@@ -65,6 +65,10 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	public volatile int screenMouseY;
 	public int screenClickX;
 	public int screenClickY;
+	/** Wheel movement from AWT not yet applied by the game thread, in {@link MouseWheel} units. */
+	private final java.util.concurrent.atomic.AtomicInteger pendingWheelUnits = new java.util.concurrent.atomic.AtomicInteger();
+	/** Part of a wheel unit carried to the next wheel event, so fine trackpad movement adds up. AWT thread only. */
+	private double wheelFraction;
 	public int keyStatus[];
 	public int inputBuffer[];
 	/** Held state indexed by AWT key code, so it is not affected by shift or caps lock. */
@@ -291,6 +295,7 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		getParentComponent().setFocusTraversalKeysEnabled(false);
 		getParentComponent().addMouseListener(this);
 		getParentComponent().addMouseMotionListener(this);
+		getParentComponent().addMouseWheelListener(this);
 		getParentComponent().addKeyListener(this);
 		getParentComponent().addFocusListener(this);
 	}
@@ -394,6 +399,7 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 				aLong31 = aLong27;
 				anInt24 = 0;
 				updateMouseInput();
+				applyMouseWheel();
 				method7((byte) -111);
 				anInt34 = anInt35;
 			}
@@ -597,6 +603,24 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		anInt20 = 0;
 		screenMouseX = i;
 		screenMouseY = j;
+	}
+
+	public void mouseWheelMoved(MouseWheelEvent mouseevent) {
+		anInt20 = 0;
+		wheelFraction += mouseevent.getPreciseWheelRotation() * MouseWheel.UNITS_PER_NOTCH;
+		int units = (int) wheelFraction;
+		wheelFraction -= units;
+		if (units != 0)
+			pendingWheelUnits.addAndGet(units);
+	}
+
+	/**
+	 * Hands wheel movement from AWT to the game, on the game thread, after the mouse position has been sampled.
+	 */
+	private void applyMouseWheel() {
+		int units = pendingWheelUnits.getAndSet(0);
+		if (units != 0 && this instanceof client game)
+			game.mouseWheel.scroll(game, units);
 	}
 
 	/**

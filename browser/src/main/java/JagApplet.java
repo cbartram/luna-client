@@ -40,7 +40,8 @@ public class JagApplet extends Applet implements Runnable {
     private BufferedImage buffer;
     private int targetFps = TARGET_FPS;
     private long stopDeadline;
-    private int wheelX, wheelY, wheelDelta;
+    /** Browser wheel pixels not yet applied; {@link MouseWheel} treats 100 as one notch. */
+    private int wheelDelta;
     private boolean rendering;
     private int contentWidth = MIN_CONTENT_WIDTH, contentHeight = MIN_CONTENT_HEIGHT;
     private int pendingWidth = -1, pendingHeight = -1, pendingMode = -1;
@@ -254,66 +255,8 @@ public class JagApplet extends Applet implements Runnable {
         if (wheelDelta != 0) {
             int delta = wheelDelta;
             wheelDelta = 0;
-            scroll(game, wheelX, wheelY, delta);
+            game.mouseWheel.scroll(game, delta);
         }
-    }
-
-    private void scroll(client game, int x, int y, int delta) {
-        if (!game.isLoggedIn || game.layout == null) return;
-        GameCanvasSize size = game.canvasSize();
-        if (size != null && size.scaled()) {
-            x = size.renderX(x);
-            y = size.renderY(y);
-        }
-        ClientLayout layout = game.layout;
-        if (layout.chatbox.contains(x, y)) {
-            if (game.anInt988 == -1 && game.chatboxInterfaceType == 0) {
-                game.anInt851 = clamp(game.anInt851 - delta, Math.max(0, game.anInt1107 - 77));
-                game.aBoolean1240 = true;
-                return;
-            }
-            if (scrollInterface(game.anInt988, layout.chatbox.x, layout.chatbox.y, x, y, delta, 0)) {
-                game.aBoolean1240 = true;
-                return;
-            }
-        }
-        if (layout.inventoryBlock.contains(x, y)) {
-            int root = game.anInt1089 != -1 ? game.anInt1089 : game.anIntArray1081[game.tabId];
-            if (scrollInterface(root, layout.inventory.x, layout.inventory.y, x, y, delta, 0)) {
-                game.aBoolean1181 = true;
-                return;
-            }
-        }
-        int root = game.anInt1053 != -1 ? game.anInt1053 : game.anInt1169;
-        int originX = game.anInt1053 != -1 ? layout.fullscreenInterfaceX : layout.viewport.x;
-        int originY = game.anInt1053 != -1 ? layout.fullscreenInterfaceY : layout.viewport.y;
-        scrollInterface(root, originX, originY, x, y, delta, 0);
-    }
-
-    private boolean scrollInterface(int id, int x, int y, int mouseX, int mouseY, int delta, int depth) {
-        if (id < 0 || depth > 32 || JagInterface.interfaces == null || id >= JagInterface.interfaces.length) {
-            return false;
-        }
-        JagInterface widget = JagInterface.forId(id);
-        if (widget == null || widget.type != 0 || widget.aBoolean219 || mouseX < x || mouseY < y
-                || mouseX >= x + widget.width + 16 || mouseY >= y + widget.height) return false;
-        if (widget.anIntArray258 != null) {
-            for (int index = widget.anIntArray258.length - 1; index >= 0; index--) {
-                int childId = widget.anIntArray258[index];
-                if (childId < 0 || childId >= JagInterface.interfaces.length) continue;
-                JagInterface child = JagInterface.forId(childId);
-                int childX = x + widget.anIntArray232[index] + child.anInt228;
-                int childY = y + widget.anIntArray276[index] + child.anInt259 - widget.anInt231;
-                if (scrollInterface(childId, childX, childY, mouseX, mouseY, delta, depth + 1)) return true;
-            }
-        }
-        if (widget.anInt285 <= widget.height) return false;
-        widget.anInt231 = clamp(widget.anInt231 + delta, widget.anInt285 - widget.height);
-        return true;
-    }
-
-    private static int clamp(int value, int maximum) {
-        return Math.max(0, Math.min(value, maximum));
     }
 
     public void exit(boolean flag) {
@@ -362,7 +305,7 @@ public class JagApplet extends Applet implements Runnable {
         } else if (type == 8) {
             pendingMode = x == 1 ? 1 : 0;
         } else if (type == 9) {
-            wheelX = x; wheelY = y; wheelDelta += character;
+            wheelDelta += character;
         } else if (type == 10) {
             awtFocus = true;
             clearBackground = true;

@@ -618,6 +618,11 @@ public class client extends JagApplet {
     public ClientLayout layout = ClientLayout.create(false, REGULAR_WIDTH, REGULAR_HEIGHT, settings.statusOrbs);
 
     /**
+     * Scrolls and zooms with the mouse wheel, and holds the camera and minimap zoom it picked.
+     */
+    final MouseWheel mouseWheel = new MouseWheel();
+
+    /**
      * Separate presentation buffers for the rounded resizable panels.
      */
     private ResizableUi resizableUi;
@@ -4937,15 +4942,15 @@ public class client extends JagApplet {
     }
 
     public void method55(int i, RgbSprite class50_sub1_sub1_sub1, int j, int k) {
-        int l = k * k + i * i;
+        int l = MinimapZoom.distanceSquared(k, i, mouseWheel.minimapZoom());
         while (j >= 0)
             opcode = -1;
         if (l > 4225 && l < 0x15f90) {
             int i1 = anInt1252 + anInt916 & 0x7ff;
             int j1 = Model.sineTable[i1];
             int k1 = Model.cosineTable[i1];
-            j1 = (j1 * 256) / (anInt1233 + 256);
-            k1 = (k1 * 256) / (anInt1233 + 256);
+            j1 = (j1 * 256) / minimapScale();
+            k1 = (k1 * 256) / minimapScale();
             int l1 = i * j1 + k * k1 >> 16;
             int i2 = i * k1 - k * j1 >> 16;
             double d = Math.atan2(l1, i2);
@@ -8063,9 +8068,9 @@ public class client extends JagApplet {
         int k = 48 + ((Actor) (thisPlayer)).unitX / 32;
         i = 58 / i;
         int i3 = 464 - ((Actor) (thisPlayer)).unitY / 32;
-        rbgSprite_1122.method465(5, 567, 151, k, 146,
-                circularMinimap ? ResizableMinimap.rowLengths(anIntArray920) : anIntArray920, 25, j, 256 + anInt1233,
-                circularMinimap ? ResizableMinimap.rowOffsets(anIntArray1019) : anIntArray1019, i3);
+        MinimapZoom.drawRotated(rbgSprite_1122, 25, 5, 146, 151, k, i3, j, minimapScale(),
+                circularMinimap ? ResizableMinimap.rowLengths(anIntArray920) : anIntArray920,
+                circularMinimap ? ResizableMinimap.rowOffsets(anIntArray1019) : anIntArray1019);
         rbgSprite_compass_1116.method465(0, 567, 33, 25, 33, anIntArray1286, 0, anInt1252, 256, anIntArray1180,
                 25);
         for (int k5 = 0; k5 < anInt1076; k5++) {
@@ -11503,13 +11508,13 @@ public class client extends JagApplet {
         if (class50_sub1_sub1_sub1 == null)
             return;
         int k = anInt1252 + anInt916 & 0x7ff;
-        int l = j * j + i * i;
+        int l = MinimapZoom.distanceSquared(j, i, mouseWheel.minimapZoom());
         if (l > 6400)
             return;
         int i1 = Model.sineTable[k];
         int j1 = Model.cosineTable[k];
-        i1 = (i1 * 256) / (anInt1233 + 256);
-        j1 = (j1 * 256) / (anInt1233 + 256);
+        i1 = (i1 * 256) / minimapScale();
+        j1 = (j1 * 256) / minimapScale();
         if (!flag)
             opcode = buffer.getByte();
         int k1 = i * i1 + j * j1 >> 16;
@@ -12220,7 +12225,7 @@ public class client extends JagApplet {
                 && widget.type == 0 && widget.width == 512 && widget.height == 334;
     }
 
-    private int interfaceWidth(JagInterface widget) {
+    int interfaceWidth(JagInterface widget) {
         if (layout.resizable && widget.id == walkableInterfaceId
                 && (ViewportHudLayout.supports(widget.id) || widget.id == 11124)) {
             return layout.viewport.width;
@@ -12228,7 +12233,7 @@ public class client extends JagApplet {
         return hasFullscreenBounds(widget) ? REGULAR_WIDTH : widget.width;
     }
 
-    private int interfaceHeight(JagInterface widget) {
+    int interfaceHeight(JagInterface widget) {
         if (layout.resizable && widget.id == walkableInterfaceId
                 && (ViewportHudLayout.supports(widget.id) || widget.id == 11124)) {
             return layout.viewport.height;
@@ -12675,6 +12680,13 @@ public class client extends JagApplet {
         isLoggedIn &= flag;
     }
 
+    /**
+     * Map image pixels per minimap screen pixel, times 256, with the player's mouse wheel zoom applied.
+     */
+    private int minimapScale() {
+        return MinimapZoom.scale(anInt1233, mouseWheel.minimapZoom());
+    }
+
     public void updateMinimapClick() {
         if (minimapState != 0 || layout.isOverStatusOrb(super.anInt29, super.anInt30)) {
             return;
@@ -12689,8 +12701,8 @@ public class client extends JagApplet {
                 int k = anInt1252 + anInt916 & 0x7ff;
                 int l = ThreeDimensionalCanvas.sineTable[k];
                 int i1 = ThreeDimensionalCanvas.cosineTable[k];
-                l = l * (anInt1233 + 256) >> 8;
-                i1 = i1 * (anInt1233 + 256) >> 8;
+                l = l * minimapScale() >> 8;
+                i1 = i1 * minimapScale() >> 8;
                 int j1 = j * l + i * i1 >> 11;
                 int k1 = j * i1 - i * l >> 11;
                 int l1 = ((Actor) (thisPlayer)).unitX + j1 >> 7;
