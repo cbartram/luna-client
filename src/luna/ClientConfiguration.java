@@ -91,14 +91,6 @@ public final class ClientConfiguration {
     }
 
     /**
-     * Forgets the selected and loaded configuration so a regression fixture can select its own file.
-     */
-    static synchronized void reset() {
-        current = null;
-        selectedFile = null;
-    }
-
-    /**
      * Reads a complete configuration without changing the running client's selected profile.
      */
     public static ClientConfiguration load(Path file) {

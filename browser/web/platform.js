@@ -12,6 +12,7 @@
     let input;
     let bound = false;
     let latestPixels;
+    let firstFrame = true;
     let presentationPending = false;
     let presentationRequest = 0;
     let context;
@@ -175,6 +176,10 @@
         }
         const conversionEnd = profiling ? performance.now() : 0;
         context.putImageData(image, 0, 0);
+        if (firstFrame) {
+            firstFrame = false;
+            window.LunaClientScreen?.showCanvas();
+        }
         if (profiling) metrics.present(start, conversionEnd, performance.now());
     }
 

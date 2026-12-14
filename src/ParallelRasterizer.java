@@ -71,7 +71,7 @@ public final class ParallelRasterizer {
      * Resolves {@code renderThreads=auto} to available virtual cores, clamped to {@code 1..MAX_THREADS}.
      */
     static int autoThreadCount() {
-        return Math.clamp(Runtime.getRuntime().availableProcessors(), 1, MAX_THREADS);
+        return Math.max(1, Math.min(MAX_THREADS, Runtime.getRuntime().availableProcessors()));
     }
 
     private static int resolveDefaultThreadCount() {
@@ -113,7 +113,7 @@ public final class ParallelRasterizer {
     static void begin(boolean allowParallel, int[] pixels, int width, int height, boolean force) {
         end();
         int lanes = force ? threadCount
-                : Math.clamp(Runtime.getRuntime().availableProcessors(), 1, threadCount);
+                : Math.min(threadCount, Math.max(1, Runtime.getRuntime().availableProcessors()));
         if (!allowParallel || lanes < 2 || pixels == null || width <= 0 || height <= 0
                 || (long) width * height > pixels.length
                 || !force && (long) width * height < MIN_PARALLEL_PIXELS)
@@ -176,8 +176,8 @@ public final class ParallelRasterizer {
         int minY = Math.min(yA, Math.min(yB, yC));
         int maxY = Math.max(yA, Math.max(yB, yC));
         if (minY == maxY || minY >= current.endY || maxY <= 0) return true;
-        int startY = Math.max(minY, 0);
-        int stopY = Math.min(maxY, current.endY);
+        int startY = minY < 0 ? 0 : minY;
+        int stopY = maxY > current.endY ? current.endY : maxY;
         if (startY >= stopY) return true;
         int alpha = ThreeDimensionalCanvas.anInt1531;
         if (!ThreeDimensionalCanvas.hClip) {
@@ -216,8 +216,8 @@ public final class ParallelRasterizer {
         int minY = Math.min(yA, Math.min(yB, yC));
         int maxY = Math.max(yA, Math.max(yB, yC));
         if (minY == maxY || minY >= current.endY || maxY <= 0) return true;
-        int startY = Math.max(minY, 0);
-        int stopY = Math.min(maxY, current.endY);
+        int startY = minY < 0 ? 0 : minY;
+        int stopY = maxY > current.endY ? current.endY : maxY;
         if (startY >= stopY) return true;
         int alpha = ThreeDimensionalCanvas.anInt1531;
         if (!ThreeDimensionalCanvas.hClip) {
@@ -256,8 +256,8 @@ public final class ParallelRasterizer {
         int minY = Math.min(yA, Math.min(yB, yC));
         int maxY = Math.max(yA, Math.max(yB, yC));
         if (minY == maxY || minY >= current.endY || maxY <= 0) return true;
-        int startY = Math.max(minY, 0);
-        int stopY = Math.min(maxY, current.endY);
+        int startY = minY < 0 ? 0 : minY;
+        int stopY = maxY > current.endY ? current.endY : maxY;
         if (startY >= stopY) return true;
         if (!ThreeDimensionalCanvas.hClip) {
             int minX = Math.min(xA, Math.min(xB, xC));

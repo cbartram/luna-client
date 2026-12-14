@@ -4,6 +4,8 @@ import luna.ClientConfiguration;
  * Supersamples the world viewport: the world pass draws into a buffer {@code factor} times the viewport's width and
  * height, and each {@code factor} x {@code factor} block is then averaged into one viewport pixel. Overlays and
  * interfaces stay at native size. State is static and belongs to the game thread.
+ *
+ * @author lare96
  */
 public final class SceneSupersampler {
 
@@ -25,7 +27,6 @@ public final class SceneSupersampler {
     private static int[] lineOffsets;
     private static int bufferWidth;
     private static int bufferHeight;
-    private static boolean active;
     private static boolean limitReported;
 
     private SceneSupersampler() {
@@ -74,7 +75,7 @@ public final class SceneSupersampler {
      * Reports whether a high resolution world pass is running.
      */
     static boolean isActive() {
-        return active;
+        return ThreeDimensionalCanvas.supersampling;
     }
 
     /**
@@ -99,7 +100,7 @@ public final class SceneSupersampler {
         int mouseY = Model.mouseY;
         int clickX = SceneGraph.anInt483;
         int clickY = SceneGraph.anInt484;
-        active = true;
+        ThreeDimensionalCanvas.supersampling = true;
         try {
             Drawable.putPixels(scaledWidth, scaledHeight, pixels);
             ThreeDimensionalCanvas.lineOffsets = lineOffsets;
@@ -113,7 +114,7 @@ public final class SceneSupersampler {
             Drawable.clearScreen();
             worldPass.run();
         } finally {
-            active = false;
+            ThreeDimensionalCanvas.supersampling = false;
             ThreeDimensionalCanvas.lineOffsets = offsets;
             ThreeDimensionalCanvas.halfParentWidth = centreX;
             ThreeDimensionalCanvas.halfParentHeight = centreY;

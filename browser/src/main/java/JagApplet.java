@@ -93,6 +93,10 @@ public class JagApplet extends Applet implements Runnable {
         needsUIRedraw();
     }
 
+    protected boolean supportsAsyncBufferSwap() {
+        return false;
+    }
+
     public void presentBackBuffer() {
         if (!rendering && buffer != null) {
             long started = ClientPerformance.begin(ClientPerformance.PRESENT);
@@ -397,6 +401,10 @@ public class JagApplet extends Applet implements Runnable {
             if (value > 0 && value < keyStatus.length) keyStatus[value] = pressed ? 1 : 0;
             if (pressed && value > 4) { inputBuffer[anInt35] = value; anInt35 = anInt35 + 1 & 127; }
         }
+    }
+
+    protected void clientUpdateRequired() {
+        BrowserClientMain.clientUpdateRequired();
     }
 
     public void drawLoadingText(int percent, String text) {

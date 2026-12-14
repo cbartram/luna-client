@@ -13,6 +13,7 @@ public class ThreeDimensionalCanvas extends Drawable {
 	private static final int FITS = -1;
 	private static final int OUTSIDE = -2;
 	static int projectionScale = CLASSIC_PROJECTION_SCALE;
+	static boolean supersampling;
 	private static int splitDepth;
 
 	public static boolean lowMemory = true;
@@ -420,8 +421,12 @@ public class ThreeDimensionalCanvas extends Drawable {
 		return (int) ((long) a + b >> 1);
 	}
 
+	static boolean frontFacing(int ax, int by, int ay, int bx) {
+		return supersampling ? (long) ax * by - (long) ay * bx > 0 : ax * by - ay * bx > 0;
+	}
+
 	public static void gouraudTriangle(int i, int j, int k, int l, int i1, int j1, int k1, int l1, int i2) {
-		int oversized = oversizedEdge(i, j, k, l, i1, j1);
+		int oversized = supersampling ? oversizedEdge(i, j, k, l, i1, j1) : FITS;
 		if (oversized != FITS) {
 			if (oversized != OUTSIDE)
 				splitGouraudTriangle(oversized, i, j, k, l, i1, j1, k1, l1, i2);
@@ -923,7 +928,7 @@ public class ThreeDimensionalCanvas extends Drawable {
 	}
 
 	public static void flatTriangle(int i, int j, int k, int l, int i1, int j1, int k1) {
-		int oversized = oversizedEdge(i, j, k, l, i1, j1);
+		int oversized = supersampling ? oversizedEdge(i, j, k, l, i1, j1) : FITS;
 		if (oversized != FITS) {
 			if (oversized != OUTSIDE)
 				splitFlatTriangle(oversized, i, j, k, l, i1, j1, k1);
@@ -1273,7 +1278,7 @@ public class ThreeDimensionalCanvas extends Drawable {
 
 	public static void textureTriangle(int i, int j, int k, int l, int i1, int j1, int k1, int l1, int i2, int j2, int k2,
 									   int l2, int i3, int j3, int k3, int l3, int i4, int j4, int k4) {
-		int oversized = oversizedEdge(i, j, k, l, i1, j1);
+		int oversized = supersampling ? oversizedEdge(i, j, k, l, i1, j1) : FITS;
 		if (oversized != FITS) {
 			if (oversized != OUTSIDE)
 				splitTextureTriangle(oversized, i, j, k, l, i1, j1, k1, l1, i2, j2, k2, l2, i3, j3, k3, l3, i4, j4, k4);
