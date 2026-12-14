@@ -29,6 +29,10 @@ public final class ClientSettings {
     public boolean transparentChatbox = ClientConfiguration.get().bool("transparentChatbox");
     /** Draws the interface with the art of the newer cache in modernSpriteCache. */
     public boolean modernSprites = ClientConfiguration.get().bool("modernSprites");
+    /** Draws the experience gained each tick rising in the top right corner of the game view. */
+    public boolean xpDrops = ClientConfiguration.get().bool("xpDrops");
+    /** Draws the experience of all skills gained in one tick as one drop, instead of one drop per skill. */
+    public boolean groupXpDrops = ClientConfiguration.get().bool("groupXpDrops");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -53,6 +57,8 @@ public final class ClientSettings {
         settings.statusOrbs = configuration.bool("statusOrbs");
         settings.transparentChatbox = configuration.bool("transparentChatbox");
         settings.modernSprites = configuration.bool("modernSprites");
+        settings.xpDrops = configuration.bool("xpDrops");
+        settings.groupXpDrops = configuration.bool("groupXpDrops");
         return settings;
     }
 
@@ -62,7 +68,8 @@ public final class ClientSettings {
                     "clientSize", String.valueOf(clientSize), "width", String.valueOf(width),
                     "height", String.valueOf(height), "coloredGameMessages", String.valueOf(coloredGameMessages),
                     "statusOrbs", String.valueOf(statusOrbs), "transparentChatbox", String.valueOf(transparentChatbox),
-                    "modernSprites", String.valueOf(modernSprites)));
+                    "modernSprites", String.valueOf(modernSprites), "xpDrops", String.valueOf(xpDrops),
+                    "groupXpDrops", String.valueOf(groupXpDrops)));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }

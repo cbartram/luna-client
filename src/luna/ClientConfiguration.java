@@ -32,7 +32,8 @@ public final class ClientConfiguration {
     public static final int MAX_SUPERSAMPLE = 4;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
-            "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites");
+            "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
+            "xpDrops", "groupXpDrops");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -53,6 +54,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("statusOrbs", "false");
         values.putIfAbsent("transparentChatbox", "false");
         values.putIfAbsent("modernSprites", "false");
+        values.putIfAbsent("xpDrops", "true");
+        values.putIfAbsent("groupXpDrops", "true");
         validate();
     }
 
@@ -363,7 +366,8 @@ public final class ClientConfiguration {
         integer("world", 0, 65535);
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
-                "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites"))
+                "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
+                "xpDrops", "groupXpDrops"))
             bool(key);
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();

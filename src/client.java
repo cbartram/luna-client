@@ -629,6 +629,15 @@ public class client extends JagApplet {
     private final StatusOrbs statusOrbs = new StatusOrbs();
     /** The interface art of a newer game cache, drawn instead of the 377 art while switched on. */
     private final ModernSprites modernSprites = new ModernSprites();
+    /** The experience gained each tick, drawn rising in the top right corner of the game view. */
+    final XpDrops xpDrops = new XpDrops(Skills.anInt700, settings.xpDrops, settings.groupXpDrops);
+    /** The skills tab icon of each skill id, drawn beside its experience drops. */
+    private RgbSprite[] xpDropIcons;
+    private final java.util.function.IntFunction<RgbSprite> xpDropIconLookup = this::xpDropIcon;
+    /** Space between the experience drops and the right edge of the game view, or the minimap and orbs. */
+    private static final int XP_DROPS_MARGIN = 8;
+    /** Top of the area the experience drops rise in, relative to the game view. */
+    private static final int XP_DROPS_TOP = 4;
     private JagImageProducer statusOrbsImage;
     private int[] chatButtonsPixels;
     /** Which chat buttons pixels show parchment, from the source sprite, so sharpened artwork is matched too. */
@@ -949,6 +958,28 @@ public class client extends JagApplet {
             }
             return true;
         }
+        if (input.equals("::xpdrops") || input.startsWith("::xpdrops ")) {
+            String argument = input.substring("::xpdrops".length()).trim();
+            if (argument.equals("group") || argument.startsWith("group ")) {
+                Boolean grouped = parseToggle(argument.substring("group".length()), settings.groupXpDrops);
+                if (grouped == null) {
+                    pushMessage("", (byte) -123, "Usage: ::xpdrops group [on|off]", 0);
+                } else {
+                    setGroupXpDrops(grouped);
+                    pushMessage("", (byte) -123, "Experience drops: " + (grouped ? "one per tick" : "one per skill")
+                            + ".", 0);
+                }
+                return true;
+            }
+            Boolean enabled = parseToggle(argument, settings.xpDrops);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::xpdrops [on|off], ::xpdrops group [on|off]", 0);
+            } else {
+                setXpDrops(enabled);
+                pushMessage("", (byte) -123, "Experience drops: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
         if (input.equals("::transparentchat") || input.startsWith("::transparentchat ")) {
             Boolean enabled = parseToggle(input.substring("::transparentchat".length()), settings.transparentChatbox);
             if (enabled == null) {
@@ -1070,6 +1101,35 @@ public class client extends JagApplet {
         settings.save();
         // the orbs belong to the layout, and turning them off in the fixed layout needs the frame drawn again
         updateGameArea();
+    }
+
+    /** The icon drawn beside a skill's experience drops: the newer art while it is switched on. */
+    private RgbSprite xpDropIcon(int skill) {
+        if (xpDropIcons == null || skill < 0 || skill >= xpDropIcons.length) return null;
+        return modernSprites.interfaceSprite(xpDropIcons[skill]);
+    }
+
+    /**
+     * The right edge of the experience drops, relative to the game view: its right edge in the fixed layout, and the
+     * left of the minimap and the status orbs in the resizable layout, where both cover the game view.
+     */
+    int xpDropsRight() {
+        if (!layout.resizable) return layout.viewport.width - XP_DROPS_MARGIN;
+        return (layout.statusOrbs ? layout.orbs.x : layout.minimap.x) - layout.viewport.x - XP_DROPS_MARGIN;
+    }
+
+    private void setXpDrops(boolean enabled) {
+        xpDrops.setEnabled(enabled);
+        if (settings.xpDrops == enabled) return;
+        settings.xpDrops = enabled;
+        settings.save();
+    }
+
+    private void setGroupXpDrops(boolean grouped) {
+        xpDrops.setGrouped(grouped);
+        if (settings.groupXpDrops == grouped) return;
+        settings.groupXpDrops = grouped;
+        settings.save();
     }
 
     private void setTransparentChatbox(boolean enabled) {
@@ -3284,6 +3344,7 @@ public class client extends JagApplet {
                 int j7 = buffer.getByteNegated();
                 int j14 = buffer.getByte();
                 int j19 = buffer.getInt();
+                xpDrops.experienceChanged(j7, j19, System.nanoTime());
                 anIntArray843[j7] = j19;
                 anIntArray1029[j7] = j14;
                 anIntArray1054[j7] = 1;
@@ -3701,6 +3762,8 @@ public class client extends JagApplet {
             if (opcode == 90) { // player update
                 updatePlayers(size, 69, buffer);
                 mapLoading = false;
+                // every skill packet of a tick comes before its player update
+                xpDrops.tickEnded();
                 opcode = -1;
                 return true;
             }
@@ -5724,6 +5787,7 @@ public class client extends JagApplet {
                 aClass50_Sub1_Sub1_Sub1Array954[i5] = new RgbSprite(mediaArchive, "headicons_hint", i5);
 
             aClass50_Sub1_Sub1_Sub1_1086 = new RgbSprite(mediaArchive, "overlay_multiway", 0);
+            xpDropIcons = XpDrops.loadIcons(mediaArchive, Skills.anInt700);
             aClass50_Sub1_Sub1_Sub1_1036 = new RgbSprite(mediaArchive, "mapmarker", 0);
             aClass50_Sub1_Sub1_Sub1_1037 = new RgbSprite(mediaArchive, "mapmarker", 1);
             for (int j5 = 0; j5 < 8; j5++)
@@ -7294,6 +7358,8 @@ public class client extends JagApplet {
                 specialEnergy = 100;
                 specialEnergyFromServer = false;
                 specialBarTab = -2;
+                // the skill totals sent next only set the baselines of the experience drops
+                xpDrops.reset();
                 loadingStage = 0;
                 anInt1035 = 0;
                 anInt853 = (int) (Math.random() * 100D) - 50;
@@ -7458,6 +7524,8 @@ public class client extends JagApplet {
                 anInt1183 = 0;
                 isContextMenuActive = false;
                 aLong1229 = System.currentTimeMillis();
+                // the server sends every skill again after a reconnect, which must not show as drops
+                xpDrops.reset();
                 accepted = true;
                 return;
             }
@@ -9443,6 +9511,7 @@ public class client extends JagApplet {
             JagInterface overlay = JagInterface.forId(walkableInterfaceId);
             drawInterface(0, 0, overlay, 0, 8);
         }
+        xpDrops.draw(loginScreenFont, xpDropIconLookup, xpDropsRight(), XP_DROPS_TOP, System.nanoTime());
         if (anInt1169 != -1) {
             updateInterfaceAnimations(anInt951, anInt1169);
             JagInterface modal = JagInterface.forId(anInt1169);
