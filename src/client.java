@@ -889,6 +889,19 @@ public class client extends JagApplet {
             }
             return true;
         }
+        if (input.equals("::supersample") || input.startsWith("::supersample ")) {
+            try {
+                int factor = Integer.parseInt(input.substring("::supersample".length()).trim());
+                SceneSupersampler.setFactor(factor);
+                saveClientPreference("supersample", factor);
+                int drawn = SceneSupersampler.factorFor(viewportWidth(), viewportHeight());
+                pushMessage("", (byte) -123, "World supersampling: " + supersampleLabel(factor)
+                        + (drawn == factor ? "" : " (" + supersampleLabel(drawn) + " at this window size)") + ".", 0);
+            } catch (IllegalArgumentException exception) {
+                pushMessage("", (byte) -123, "Usage: ::supersample 1.." + SceneSupersampler.MAX_FACTOR, 0);
+            }
+            return true;
+        }
         if (input.equals("::fpslimit") || input.startsWith("::fpslimit ")) {
             try {
                 int target = Integer.parseInt(input.substring("::fpslimit".length()).trim());
@@ -916,6 +929,10 @@ public class client extends JagApplet {
             return true;
         }
         return false;
+    }
+
+    private static String supersampleLabel(int factor) {
+        return factor == 1 ? "off" : factor + "x";
     }
 
     /**
@@ -12522,12 +12539,17 @@ public class client extends JagApplet {
         Model.hoveredCount = 0;
         Model.mouseX = super.screenMouseX - layout.viewport.x;
         Model.mouseY = super.screenMouseY - layout.viewport.y;
-        Drawable.clearScreen();
+        int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
+        if (supersample == 1)
+            Drawable.clearScreen();
         ClientPerformance.end(ClientPerformance.SCENE_PREP, preparationStarted);
         long sceneStarted = ClientPerformance.begin(ClientPerformance.SCENE);
         ThreeDimensionalCanvas.projectionScale = SceneGraph.viewportProjectionScale();
         try {
-            renderWorldScene(k);
+            if (supersample == 1)
+                renderWorldScene(k);
+            else
+                SceneSupersampler.render(gameViewportImage, supersample, () -> renderWorldScene(k));
         } finally {
             ThreeDimensionalCanvas.projectionScale = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
         }
@@ -12556,9 +12578,11 @@ public class client extends JagApplet {
 
     /**
      * Completes world pixels before overlays and retries cache rendering failures with the serial renderer.
+     * Fixed mode draws serially unless the world is supersampled.
      */
     private void renderWorldScene(int renderPlane) {
-        ParallelRasterizer.begin(layout.resizable, Drawable.pixels, Drawable.width, Drawable.height);
+        ParallelRasterizer.begin(layout.resizable || SceneSupersampler.isActive(), Drawable.pixels, Drawable.width,
+                Drawable.height);
         boolean parallel = ParallelRasterizer.isActive();
         try {
             try {

@@ -16,6 +16,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class ParallelRasterizer {
 
     static final int MAX_THREADS = 16;
+    /**
+     * Largest world supersampling factor this renderer draws: the full range of the {@code supersample} setting.
+     */
+    static final int MAX_SUPERSAMPLE_FACTOR = luna.ClientConfiguration.MAX_SUPERSAMPLE;
     public static final int DEFAULT_THREAD_COUNT = resolveDefaultThreadCount();
     public static final int MIN_PARALLEL_PIXELS = 900 * 600;
     private static final int TYPE_GOURAUD_SPAN = 1;
@@ -47,6 +51,7 @@ public final class ParallelRasterizer {
     private static final Worker[] workers = new Worker[MAX_THREADS];
     private static int threadCount = Math.min(DEFAULT_THREAD_COUNT,
             Math.max(1, Runtime.getRuntime().availableProcessors()));
+    private static final Future<?>[] rowFutures = new Future<?>[MAX_THREADS - 1];
     private static ExecutorService executor;
     private static Frame frame;
 
@@ -456,6 +461,44 @@ public final class ParallelRasterizer {
                     new int[ThreeDimensionalCanvas.lowMemory ? 16384 : 65536];
             allocated++;
         }
+    }
+
+    /**
+     * Work over a range of rows that is independent of every other row.
+     */
+    interface RowTask {
+        void run(int startRow, int endRow);
+    }
+
+    /**
+     * Splits {@code rows} into contiguous ranges, one per raster lane, runs them on the raster workers and the game
+     * thread, and returns once all are done. Runs one serial call when parallel drawing is off, only one processor is
+     * available, or a world frame is still recording. Game thread only.
+     */
+    static void forEachRowRange(int rows, RowTask task) {
+        int lanes = Math.min(Math.min(threadCount, Runtime.getRuntime().availableProcessors()), rows);
+        if (lanes < 2 || frame != null) {
+            task.run(0, rows);
+            return;
+        }
+        Throwable failure = null;
+        int submitted = 0;
+        try {
+            for (int lane = 1; lane < lanes; lane++) {
+                int start = rows * lane / lanes;
+                int end = rows * (lane + 1) / lanes;
+                rowFutures[lane - 1] = executor().submit(() -> task.run(start, end));
+                submitted++;
+            }
+        } catch (Throwable exception) {
+            failure = exception;
+        }
+        try {
+            task.run(0, rows / lanes);
+        } catch (Throwable exception) {
+            if (failure == null) failure = exception;
+        }
+        throwIfFailed(awaitFutures(rowFutures, submitted, failure));
     }
 
     private static ExecutorService executor() {

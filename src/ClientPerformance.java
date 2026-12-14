@@ -8,10 +8,10 @@ import java.util.Arrays;
 public final class ClientPerformance {
     public static final int UPDATE = 0, SCENE_PREP = 1, SCENE = 2, TEXTURES = 3, OVERLAYS = 4, UI = 5;
     public static final int FRAMEBUFFER_COPY = 6, PRESENT = 7, CONVERSION = 8, UPLOAD = 9;
-    public static final int RASTER = 10, MODEL = 11, VISIBILITY = 12;
+    public static final int RASTER = 10, MODEL = 11, VISIBILITY = 12, SUPERSAMPLE_RESOLVE = 13;
     private static final String[] STAGES = {"updates", "scenePreparation", "sceneAndModels", "textures", "overlays",
             "interfaces", "framebufferCopy", "presentationSubmission", "pixelConversion", "canvasUpload",
-            "rasterization", "modelProcessing", "visibility"};
+            "rasterization", "modelProcessing", "visibility", "supersampleResolve"};
     private static final long SECOND = 1_000_000_000L;
     private static final int MAX_SECONDS = 120;
     private static final Object LOCK = new Object();
