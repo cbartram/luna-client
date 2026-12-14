@@ -48,6 +48,8 @@ public class client extends JagApplet {
     private static final int TRANSPARENT_CHATBOX_ACTION = 10001;
     /** Menu actions of the status orbs: this value plus one of the {@link StatusOrbs} constants. */
     private static final int STATUS_ORB_ACTION = 10010;
+    /** Menu action of the compass, which turns the camera to face north. */
+    private static final int COMPASS_ACTION = 10020;
     private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
     private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
     /** Special attack energy in tenths of a percent, which the cache's special bar segments also read. */
@@ -1086,6 +1088,25 @@ public class client extends JagApplet {
             outBuffer.putOpcode(79);
             outBuffer.putShort(button);
         }
+        finishClientAction();
+    }
+
+    /**
+     * Turns the camera to face north at once, as clicking the compass does in the newer game. The small random turns
+     * the client adds to the world view and the minimap are cleared as well, so both line up with the compass.
+     */
+    private void faceNorth() {
+        anInt1252 = 0;
+        anInt1253 = 0;
+        anInt1255 = 0;
+        anInt916 = 0;
+        // tell the server about the new angle the same way turning with the arrow keys does
+        aBoolean1265 = true;
+        finishClientAction();
+    }
+
+    /** Closes text entry and drops a selected item or spell, as every menu action does. */
+    private void finishClientAction() {
         if (chatboxInterfaceType != 0) {
             chatboxInterfaceType = 0;
             aBoolean1240 = true;
@@ -6967,7 +6988,7 @@ public class client extends JagApplet {
         }
         int hovered = isContextMenuActive ? -1 : layout.statusOrbOver(super.mouseX, super.mouseY);
         statusOrbs.draw(pixels, area.width, area.height, layout.minimap.x - area.x, layout.minimap.y - area.y,
-                hovered, font_p11_full);
+                hovered, font_p11_full, layout.spaciousOrbs);
         if (resizableUi != null) {
             resizableUi.drawKeyedPixels(pixels, area.width, area.height, area, ResizableUi.ORBS, ClientLayout.OPAQUE);
         } else {
@@ -8455,6 +8476,8 @@ public class client extends JagApplet {
             addClientOption("Toggle Run", STATUS_ORB_ACTION + orb);
         } else if (orb == StatusOrbs.SPECIAL && specialAttackButton != -1) {
             addClientOption("Use @gre@Special Attack", STATUS_ORB_ACTION + orb);
+        } else if (orb == -1 && layout.isOverCompass(super.mouseX, super.mouseY)) {
+            addClientOption("Face North", COMPASS_ACTION);
         }
         for (boolean flag = false; !flag; ) {
             flag = true;
@@ -9476,8 +9499,9 @@ public class client extends JagApplet {
             anInt1307 = j;
             anInt1308 = 15 * anInt1183 + 22;
         }
-        if (layout.isOverStatusOrb(super.anInt29, super.anInt30)) {
-            // the menu floats beside the orbs, placed from the viewport's origin but kept inside the whole client
+        if (layout.isOverStatusOrb(super.anInt29, super.anInt30) || layout.isOverCompass(super.anInt29, super.anInt30)) {
+            // the menu floats beside the orbs or the compass, placed from the viewport's origin but kept inside the
+            // whole client
             int clientRight = layout.resizable ? layout.viewport.width : ClientLayout.FIXED_WIDTH;
             int clientBottom = layout.resizable ? layout.viewport.height : ClientLayout.FIXED_HEIGHT;
             int menuHeight = 15 * anInt1183 + 22;
@@ -10071,6 +10095,10 @@ public class client extends JagApplet {
         }
         if (i1 == STATUS_ORB_ACTION + StatusOrbs.RUN || i1 == STATUS_ORB_ACTION + StatusOrbs.SPECIAL) {
             useStatusOrb(i1 - STATUS_ORB_ACTION);
+            return;
+        }
+        if (i1 == COMPASS_ACTION) {
+            faceNorth();
             return;
         }
         if (j < anInt921 || j > anInt921)
@@ -12763,7 +12791,8 @@ public class client extends JagApplet {
     }
 
     public void updateMinimapClick() {
-        if (minimapState != 0 || layout.isOverStatusOrb(super.anInt29, super.anInt30)) {
+        if (minimapState != 0 || layout.isOverStatusOrb(super.anInt29, super.anInt30)
+                || layout.isOverCompass(super.anInt29, super.anInt30)) {
             return;
         }
         if (super.anInt28 == 1 && (!layout.resizable || !ResizableMinimap.enabled()

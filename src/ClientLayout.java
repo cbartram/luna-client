@@ -40,10 +40,19 @@ public final class ClientLayout {
     /** True when the status orbs are drawn beside the minimap. */
     public final boolean statusOrbs;
 
+    /**
+     * True when the status orbs use their spacious arrangement, which reaches below the minimap panel. Only the resizable
+     * layout has room for it, and only while the inventory block starts below it. See {@link StatusOrbs#SPACIOUS_BOUNDS}.
+     */
+    public final boolean spaciousOrbs;
+
     /** The 3D game view. */
     public final Rectangle viewport;
     public final Rectangle minimap;
-    /** The area the status orbs are drawn in, on the left of the minimap. See {@link StatusOrbs#BOUNDS}. */
+    /**
+     * The area the status orbs are drawn in, on the left of the minimap: {@link StatusOrbs#SPACIOUS_BOUNDS} when
+     * {@link #spaciousOrbs} is set, otherwise {@link StatusOrbs#BOUNDS}.
+     */
     public final Rectangle orbs;
     /** The inventory / selected tab contents. */
     public final Rectangle inventory;
@@ -133,8 +142,6 @@ public final class ClientLayout {
             viewport = new Rectangle(4, 4, 512, 334);
             minimap = new Rectangle(550, 4, MINIMAP_WIDTH, MINIMAP_HEIGHT);
         }
-        orbs = new Rectangle(minimap.x + StatusOrbs.BOUNDS.x, minimap.y + StatusOrbs.BOUNDS.y,
-                StatusOrbs.BOUNDS.width, StatusOrbs.BOUNDS.height);
         // inventory block, bottom right
         tabIconsTop = new Rectangle(516 + dx, 160 + dy, 249, 45);
         inventory = new Rectangle(553 + dx, 205 + dy, INVENTORY_WIDTH, INVENTORY_HEIGHT);
@@ -156,6 +163,11 @@ public final class ClientLayout {
         // everything the two blocks cover, including their frame pieces
         inventoryBlock = new Rectangle(516 + dx, 160 + dy, 249, 343);
         chatboxBlock = new Rectangle(0, 338 + dy, 516, 165);
+
+        Rectangle spacious = StatusOrbs.SPACIOUS_BOUNDS;
+        spaciousOrbs = resizable && minimap.y + spacious.y + spacious.height <= inventoryBlock.y;
+        Rectangle orbBounds = StatusOrbs.bounds(spaciousOrbs);
+        orbs = new Rectangle(minimap.x + orbBounds.x, minimap.y + orbBounds.y, orbBounds.width, orbBounds.height);
 
         privateChatY = resizable ? chatbox.y - chatShift - 28 : 329;
         fullscreenInterfaceX = resizable ? Math.max(0, (clientWidth - FIXED_WIDTH) / 2) : 0;
@@ -206,8 +218,20 @@ public final class ClientLayout {
 
     /** The status orb under a point, one of the {@link StatusOrbs} constants, or -1 when none is shown there. */
     public int statusOrbOver(int x, int y) {
-        return statusOrbs ? StatusOrbs.orbAt(x - minimap.x, y - minimap.y) : -1;
+        return statusOrbs ? StatusOrbs.orbAt(x - minimap.x, y - minimap.y, spaciousOrbs) : -1;
     }
+
+    /**
+     * True if the point is over the compass, the 33 pixel circle drawn at the minimap origin. Clicking it turns the
+     * camera to face north.
+     */
+    public boolean isOverCompass(int x, int y) {
+        int dx = x - minimap.x - COMPASS_CENTRE, dy = y - minimap.y - COMPASS_CENTRE;
+        return dx * dx + dy * dy <= COMPASS_CENTRE * COMPASS_CENTRE + COMPASS_CENTRE;
+    }
+
+    /** The centre of the compass on both axes, and its radius, relative to the minimap origin. */
+    private static final int COMPASS_CENTRE = 16;
 
     /** True if the point is over the game view and not hidden by a panel. */
     public boolean isInViewport(int x, int y) {

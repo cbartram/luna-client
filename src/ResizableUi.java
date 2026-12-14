@@ -42,6 +42,7 @@ public final class ResizableUi {
     private final Panel minimap;
     private final Panel orbs;
     private final boolean statusOrbs;
+    private final boolean spaciousOrbs;
     private final GameCanvasSize canvas;
     private final Map<Long, BufferedImage> pixelImages = new HashMap<>();
     private final Map<Long, BufferedImage> keyedImages = new HashMap<>();
@@ -61,6 +62,7 @@ public final class ResizableUi {
         minimapBounds = canvas.displayArea(layout.minimap);
         orbsBounds = canvas.displayArea(layout.orbs);
         statusOrbs = layout.statusOrbs;
+        spaciousOrbs = layout.spaciousOrbs;
         inventory = new Panel(layout.inventoryBlock, inventoryBounds, CORNER_RADIUS, false, ResizableSidebar.enabled());
         chatbox = squareChatbox ? new Panel(layout.chatboxBlock, chatboxBounds)
                 : new Panel(layout.chatboxBlock, chatboxBounds, CORNER_RADIUS);
@@ -178,7 +180,7 @@ public final class ResizableUi {
                 || ResizableSidebar.contains(x - inventory.source.x, y - inventory.source.y))) return ClientLayout.AREA_INVENTORY;
         if (chatboxBounds.contains(screenX, screenY)) return ClientLayout.AREA_CHATBOX;
         if (statusOrbs && orbsBounds.contains(screenX, screenY)
-                && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y)) return ORBS;
+                && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y, spaciousOrbs)) return ORBS;
         if (minimapBounds.contains(screenX, screenY)
                 && (!ResizableMinimap.enabled() || ResizableMinimap.contains(x - minimap.source.x, y - minimap.source.y))) return MINIMAP;
         return NONE;

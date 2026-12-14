@@ -32,6 +32,7 @@ public final class ResizableClientInputTest {
                 resizedChatButtons();
                 minimapDestination();
                 statusOrbInput();
+                compassInput();
                 loginAndFullscreenInput();
                 dragOwnership();
                 scrollbarOwnership();
@@ -139,7 +140,8 @@ public final class ResizableClientInputTest {
             fixture.game.minimapState = 0;
 
             // the special orb lies inside the rectangle the fixed minimap accepts clicks in
-            Point special = new Point(layout.minimap.x + 30, layout.minimap.y + 141);
+            Point special = new Point(layout.minimap.x + StatusOrbs.centreX(StatusOrbs.SPECIAL, layout.spaciousOrbs),
+                    layout.minimap.y + StatusOrbs.centreY(StatusOrbs.SPECIAL, layout.spaciousOrbs));
             check(layout.statusOrbOver(special.x, special.y) == StatusOrbs.SPECIAL, "the special orb is where expected");
             Point physical = fixture.ui == null ? special : fixture.ui.toScreen(special.x, special.y, ResizableUi.ORBS);
             fixture.sample(physical, physical);
@@ -155,7 +157,8 @@ public final class ResizableClientInputTest {
                 check(plain.game.walkCalls == 1, "without orbs the same fixed click walks, so the guard matters");
             }
 
-            Point run = new Point(layout.minimap.x + 15, layout.minimap.y + 117);
+            Point run = new Point(layout.minimap.x + StatusOrbs.centreX(StatusOrbs.RUN, layout.spaciousOrbs),
+                    layout.minimap.y + StatusOrbs.centreY(StatusOrbs.RUN, layout.spaciousOrbs));
             physical = fixture.ui == null ? run : fixture.ui.toScreen(run.x, run.y, ResizableUi.ORBS);
             check(fixture.ui == null || fixture.ui.panelAt(physical.x, physical.y) == ResizableUi.ORBS,
                     "the resizable run orb is its own input panel");
@@ -177,6 +180,124 @@ public final class ResizableClientInputTest {
         }
 
         specialEnergySources();
+    }
+
+    /**
+     * Hovering the compass offers "Face North" in both layouts; a left click turns the camera north without walking,
+     * and a right click opens the menu beside the compass.
+     */
+    private static void compassInput() throws Exception {
+        for (boolean resizable : new boolean[] {false, true}) {
+            for (boolean orbs : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, orbs);
+                fixture.game.loginScreenFont = new JagFont(new InputFontArchive(), "fixture", false);
+                ClientLayout layout = fixture.game.layout;
+                client.thisPlayer = new Player();
+                client.thisPlayer.unitX = 50 * 128 + 64;
+                client.thisPlayer.unitY = 50 * 128 + 64;
+                client.thisPlayer.walkingQueueX[0] = 50;
+                client.thisPlayer.walkingQueueY[0] = 50;
+                fixture.game.minimapState = 0;
+                String mode = (resizable ? "resizable" : "fixed") + (orbs ? " with orbs" : "");
+
+                // inside the rectangle the fixed minimap accepts clicks in, so a missing guard would walk
+                Point compass = new Point(layout.minimap.x + 28, layout.minimap.y + 16);
+                check(layout.isOverCompass(compass.x, compass.y) && !layout.isInViewport(compass.x, compass.y),
+                        "the compass is its own target in " + mode);
+                check(!layout.isOverCompass(layout.minimap.x + 98, layout.minimap.y + 80),
+                        "the middle of the minimap is not the compass in " + mode);
+                int mx = layout.minimap.x, my = layout.minimap.y;
+                check(layout.isOverCompass(mx + 16, my + 16) && layout.isOverCompass(mx + 1, my + 16)
+                                && layout.isOverCompass(mx + 16, my + 32) && layout.isOverCompass(mx + 32, my + 16),
+                        "the whole drawn compass picks it in " + mode);
+                check(!layout.isOverCompass(mx + 16, my + 34) && !layout.isOverCompass(mx + 34, my + 16)
+                                && !layout.isOverCompass(mx, my) && !layout.isOverCompass(mx + 32, my + 32),
+                        "points outside the compass circle do not pick it in " + mode);
+                Point physical = fixture.ui == null ? compass
+                        : fixture.ui.toScreen(compass.x, compass.y, ResizableUi.MINIMAP);
+                check(fixture.ui == null || fixture.ui.panelAt(physical.x, physical.y) == ResizableUi.MINIMAP,
+                        "the resizable compass takes input with the minimap in " + mode);
+
+                fixture.game.anInt1252 = 700;
+                fixture.game.anInt1253 = 12;
+                fixture.game.anInt1255 = 30;
+                fixture.game.anInt916 = -40;
+                fixture.game.aBoolean1265 = false;
+                fixture.game.anInt1146 = 1;
+                fixture.sample(physical, physical);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 2 && fixture.game.rightClickOptions[1].equals("Face North"),
+                        "hovering the compass offers only Face North in " + mode);
+
+                int position = fixture.game.outBuffer.position;
+                fixture.game.anInt28 = 1;
+                fixture.game.updateMouseClicks();
+                fixture.game.updateMinimapClick();
+                check(fixture.game.anInt1252 == 0 && fixture.game.anInt1253 == 0,
+                        "clicking the compass turns the camera north and stops it turning in " + mode);
+                check(fixture.game.anInt1255 == 0 && fixture.game.anInt916 == 0,
+                        "facing north lines the world and the minimap up with the compass in " + mode);
+                check(fixture.game.aBoolean1265, "facing north reports the camera like the arrow keys in " + mode);
+                check(fixture.game.walkCalls == 0, "clicking the compass never walks in " + mode);
+                check(fixture.game.outBuffer.position == position, "facing north sends nothing at once in " + mode);
+                check(fixture.game.anInt1146 == 0, "facing north clears a selected item like other actions in " + mode);
+
+                fixture.game.anInt1252 = 700;
+                fixture.game.anInt28 = 2;
+                fixture.game.generateContextOptions(-521);
+                fixture.game.updateMouseClicks();
+                check(fixture.game.isContextMenuActive && fixture.game.anInt1304 == ClientLayout.AREA_VIEWPORT,
+                        "right clicking the compass opens its menu in " + mode);
+                int itemY = fixture.game.anInt1306 + 31 + (fixture.game.anInt1183 - 1 - 1) * 15 - 5;
+                Point item = new Point(layout.viewport.x + fixture.game.anInt1305 + 10, layout.viewport.y + itemY);
+                fixture.sample(item, item);
+                fixture.game.anInt28 = 1;
+                fixture.game.updateMouseClicks();
+                check(!fixture.game.isContextMenuActive && fixture.game.anInt1252 == 0,
+                        "choosing Face North from the menu turns the camera north in " + mode);
+
+                if (!resizable) {
+                    Point below = new Point(mx + 28, my + 34);
+                    check(!layout.isOverCompass(below.x, below.y) && layout.statusOrbOver(below.x, below.y) == -1,
+                            "the point below the compass is plain minimap in " + mode);
+                    fixture.sample(below, below);
+                    fixture.game.anInt28 = 1;
+                    fixture.game.updateMinimapClick();
+                    check(fixture.game.walkCalls == 1,
+                            "just below the compass the fixed minimap walks, so the compass guard matters in " + mode);
+                }
+
+                if (orbs) {
+                    // the compact newer hitpoints ring is drawn over the bottom rim of the compass, so it takes the
+                    // mouse there
+                    StatusOrbs.useArtworkLayout(true);
+                    try {
+                        Point both = null;
+                        for (int y = my; y < my + 40 && both == null; y++) {
+                            for (int x = mx - 10; x < mx + 40; x++) {
+                                if (layout.statusOrbOver(x, y) == StatusOrbs.HITPOINTS && layout.isOverCompass(x, y)) {
+                                    both = new Point(x, y);
+                                    break;
+                                }
+                            }
+                        }
+                        if (layout.spaciousOrbs) {
+                            check(both == null, "the spacious hitpoints ring leaves the compass clear in " + mode);
+                        } else {
+                            check(both != null, "the compact hitpoints ring reaches the compass rim in " + mode);
+                            physical = fixture.ui == null ? both
+                                    : fixture.ui.toScreen(both.x, both.y, ResizableUi.ORBS);
+                            fixture.sample(physical, physical);
+                            fixture.game.generateContextOptions(-521);
+                            check(fixture.game.anInt1183 == 1,
+                                    "the orb over the compass rim hides Face North in " + mode);
+                        }
+                    } finally {
+                        StatusOrbs.useArtworkLayout(false);
+                    }
+                }
+            }
+        }
     }
 
     /**

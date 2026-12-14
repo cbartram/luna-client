@@ -313,19 +313,22 @@ public final class ModernSpritesTest {
         Rectangle bounds = StatusOrbs.BOUNDS;
         StatusOrbs.useArtworkLayout(true);
         try {
-            int[] hits = new int[StatusOrbs.COUNT];
-            for (int y = bounds.y - 5; y < bounds.y + bounds.height + 5; y++) {
-                for (int x = bounds.x - 5; x < bounds.x + bounds.width + 5; x++) {
-                    int orb = StatusOrbs.orbAt(x, y);
-                    if (orb == -1) continue;
-                    hits[orb]++;
-                    check(bounds.contains(x, y), "every newer orb point is inside the orb bounds");
+            for (boolean spacious : new boolean[] {false, true}) {
+                Rectangle area = StatusOrbs.bounds(spacious);
+                int[] hits = new int[StatusOrbs.COUNT];
+                for (int y = area.y - 5; y < area.y + area.height + 5; y++) {
+                    for (int x = area.x - 5; x < area.x + area.width + 5; x++) {
+                        int orb = StatusOrbs.orbAt(x, y, spacious);
+                        if (orb == -1) continue;
+                        hits[orb]++;
+                        check(area.contains(x, y), "every newer orb point is inside the orb bounds");
+                    }
                 }
+                for (int orb = 0; orb < StatusOrbs.COUNT; orb++) {
+                    check(hits[orb] > 500, "newer orb " + orb + " has a usable hit area");
+                }
+                check(StatusOrbs.orbAt(98, 80, spacious) == -1, "the middle of the minimap is not an orb");
             }
-            for (int orb = 0; orb < StatusOrbs.COUNT; orb++) {
-                check(hits[orb] > 500, "newer orb " + orb + " has a usable hit area");
-            }
-            check(StatusOrbs.orbAt(98, 80) == -1, "the middle of the minimap is not an orb");
 
             ClientLayout fixed = ClientLayout.create(false, 765, 503, true);
             check(!fixed.orbs.intersects(fixed.tabIconsTop) && !fixed.orbs.intersects(fixed.viewport),
@@ -339,7 +342,7 @@ public final class ModernSpritesTest {
             int width = bounds.width, height = bounds.height, originX = -bounds.x, originY = -bounds.y;
             int[] pixels = new int[width * height];
             java.util.Arrays.fill(pixels, ResizableUi.TRANSPARENT_PIXEL);
-            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null);
+            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
             int drawn = 0;
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
@@ -348,12 +351,24 @@ public final class ModernSpritesTest {
             }
             check(drawn > 4 * 1500, "every newer orb frame is drawn: " + drawn);
             // low in the filler, clear of the icon: hitpoints full shows its filler, prayer empty shows the empty sprite
-            int hitpoints = pixels[originX + 11 - 10 + (originY + 50 + 11) * width];
-            int prayer = pixels[originX + 11 - 10 + (originY + 84 - 11) * width];
+            int hitpoints = pixels[originX + 11 - 10 + (originY + 49 + 11) * width];
+            int prayer = pixels[originX + 11 - 10 + (originY + 79 - 11) * width];
             check(hitpoints == 0xc00000, "a full orb shows its filler: " + Integer.toHexString(hitpoints));
             check(prayer == 0x101010, "an empty orb shows the empty sprite: " + Integer.toHexString(prayer));
             int special = pixels[originX + 43 - 10 + (originY + 139 + 11) * width];
             check((special >> 16 & 0xff) == (special & 0xff), "an orb that cannot be used is grey: " + Integer.toHexString(special));
+
+            Rectangle wide = StatusOrbs.SPACIOUS_BOUNDS;
+            int[] spread = new int[wide.width * wide.height];
+            java.util.Arrays.fill(spread, ResizableUi.TRANSPARENT_PIXEL);
+            orbs.drawArtwork(spread, wide.width, wide.height, -wide.x, -wide.y, -1, null, true);
+            for (int orb = 0; orb < StatusOrbs.COUNT; orb++) {
+                // low in the filler, where every newer orb draws a filler or the empty sprite
+                int x = -wide.x + StatusOrbs.centreX(orb, true) - 10, y = -wide.y + StatusOrbs.centreY(orb, true) + 11;
+                check(StatusOrbs.orbAt(x + wide.x, y + wide.y, true) == orb
+                                && spread[x + y * wide.width] != ResizableUi.TRANSPARENT_PIXEL,
+                        "spacious newer orb " + orb + " is drawn where it is hit");
+            }
         } finally {
             StatusOrbs.useArtworkLayout(false);
         }

@@ -13,16 +13,37 @@ public final class StatusOrbs {
     public static final int HITPOINTS = 0, PRAYER = 1, RUN = 2, SPECIAL = 3;
     public static final int COUNT = 4;
 
-    /** Centre of each orb, relative to the minimap origin. */
+    /**
+     * Centre of each orb, relative to the minimap origin, when the orbs must end inside the minimap panel. Each orb sits
+     * the same distance below the one above it.
+     */
     private static final int[] CENTRE_X = {8, 10, 15, 30};
-    private static final int[] CENTRE_Y = {52, 85, 117, 141};
+    private static final int[] CENTRE_Y = {51, 81, 111, 141};
 
     /**
-     * Centre of each orb when it is drawn with artwork from a newer cache: the newer game's arrangement, raised a
-     * little so the lowest frame ends where the minimap panel does.
+     * Centre of each orb when there is room below the minimap panel. Each ring sits as far from the next as the run and
+     * special rings do in the compact arrangement, so the gaps between the orbs look the same all the way down.
      */
-    private static final int[] ARTWORK_CENTRE_X = {11, 11, 21, 43};
-    private static final int[] ARTWORK_CENTRE_Y = {50, 84, 116, 139};
+    private static final int[] SPACIOUS_CENTRE_X = {8, 10, 15, 30};
+    private static final int[] SPACIOUS_CENTRE_Y = {51, 85, 118, 148};
+
+    /**
+     * Centre of each orb when it is drawn with artwork from a newer cache: the newer game's columns, with each orb the
+     * same distance below the one above it. The highest ring touches the compass and the lowest frame ends where the
+     * minimap panel does, so the step is shorter than a frame and each frame overlaps the bottom of the one above. The
+     * run orb sits 3 pixels left of the newer game's column, where the map circle bulges out at its height, so its ring
+     * covers no more of the map than it did before the steps were evened out.
+     */
+    private static final int[] ARTWORK_CENTRE_X = {11, 11, 18, 43};
+    private static final int[] ARTWORK_CENTRE_Y = {49, 79, 109, 139};
+
+    /**
+     * Centre of each newer cache orb when there is room below the minimap panel: the newer game's columns, with each ring
+     * about 39 pixels from the next, as far as the run and special rings are in the compact arrangement. The column
+     * reaches 18 pixels below the minimap panel.
+     */
+    private static final int[] SPACIOUS_ARTWORK_CENTRE_X = {11, 11, 21, 46};
+    private static final int[] SPACIOUS_ARTWORK_CENTRE_Y = {50, 89, 127, 157};
     /** An orb frame is a badge for the value with a ring on its right, around the filler. */
     private static final int FRAME_WIDTH = 57, FRAME_HEIGHT = 34;
     /** Where the centre of the ring is inside a frame, and its radius. */
@@ -49,8 +70,11 @@ public final class StatusOrbs {
     /** Text baseline, from the top of the badge. */
     private static final int BADGE_BASELINE = 12;
 
-    /** The area covered by all orbs and badges, relative to the minimap origin. */
-    public static final Rectangle BOUNDS = computeBounds();
+    /** The area covered by all orbs and badges when they end inside the minimap panel, relative to its origin. */
+    public static final Rectangle BOUNDS = computeBounds(false);
+
+    /** The area covered by all orbs and badges in the spacious arrangement, relative to the minimap origin. */
+    public static final Rectangle SPACIOUS_BOUNDS = computeBounds(true);
 
     private static final int OUTLINE = 0x0e0c09;
     private static final int RING = 0x6b5d43;
@@ -167,24 +191,26 @@ public final class StatusOrbs {
     /**
      * Finds the orb, or the badge of an orb, under a point relative to the minimap origin.
      *
+     * @param spacious true for the arrangement that reaches below the minimap panel, see {@link #SPACIOUS_BOUNDS}
      * @return the orb, or -1 when the point is over neither
      */
-    public static int orbAt(int x, int y) {
-        if (artworkLayout) return artworkOrbAt(x, y);
+    public static int orbAt(int x, int y, boolean spacious) {
+        if (artworkLayout) return artworkOrbAt(x, y, spacious);
+        int[] centreX = builtInX(spacious), centreY = builtInY(spacious);
         for (int orb = 0; orb < COUNT; orb++) {
-            int dx = x - CENTRE_X[orb];
-            int dy = y - CENTRE_Y[orb];
+            int dx = x - centreX[orb];
+            int dy = y - centreY[orb];
             if (dx * dx + dy * dy <= OUTER_EDGE) return orb;
-            int badgeX = badgeX(orb), badgeY = badgeY(orb);
+            int badgeX = badgeX(orb, spacious), badgeY = badgeY(orb, spacious);
             if (x >= badgeX && x < badgeX + BADGE_WIDTH && y >= badgeY && y < badgeY + BADGE_HEIGHT) return orb;
         }
         return -1;
     }
 
     /** Finds the orb frame under a point relative to the minimap origin; the last drawn frame wins. */
-    static int artworkOrbAt(int x, int y) {
+    static int artworkOrbAt(int x, int y, boolean spacious) {
         for (int orb = COUNT - 1; orb >= 0; orb--) {
-            int frameX = x - frameLeft(orb), frameY = y - frameTop(orb);
+            int frameX = x - frameLeft(orb, spacious), frameY = y - frameTop(orb, spacious);
             if (frameX < 0 || frameX >= FRAME_WIDTH || frameY < 0 || frameY >= FRAME_HEIGHT) continue;
             if (frameY >= FRAME_BADGE_TOP && frameY < FRAME_BADGE_BOTTOM) return orb;
             int dx = frameX - FRAME_RING_X, dy = frameY - FRAME_RING_Y;
@@ -194,8 +220,22 @@ public final class StatusOrbs {
     }
 
     /** True if a point relative to the minimap origin is over an orb or its badge. */
-    public static boolean contains(int x, int y) {
-        return orbAt(x, y) != -1;
+    public static boolean contains(int x, int y, boolean spacious) {
+        return orbAt(x, y, spacious) != -1;
+    }
+
+    /** The area the orbs cover in an arrangement, relative to the minimap origin. */
+    public static Rectangle bounds(boolean spacious) {
+        return spacious ? SPACIOUS_BOUNDS : BOUNDS;
+    }
+
+    /** Where an orb's ring is centred, relative to the minimap origin, for the art the hit tests follow. */
+    static int centreX(int orb, boolean spacious) {
+        return (artworkLayout ? artworkX(spacious) : builtInX(spacious))[orb];
+    }
+
+    static int centreY(int orb, boolean spacious) {
+        return (artworkLayout ? artworkY(spacious) : builtInY(spacious))[orb];
     }
 
     /**
@@ -206,25 +246,28 @@ public final class StatusOrbs {
      *
      * @param originX where the minimap origin is in the buffer
      * @param originY where the minimap origin is in the buffer
-     * @param hovered the orb under the mouse, or -1
-     * @param font    the font of the badge values
+     * @param hovered  the orb under the mouse, or -1
+     * @param font     the font of the badge values
+     * @param spacious true for the arrangement that reaches below the minimap panel
      */
-    public void draw(int[] pixels, int width, int height, int originX, int originY, int hovered, JagFont font) {
+    public void draw(int[] pixels, int width, int height, int originX, int originY, int hovered, JagFont font,
+                     boolean spacious) {
         if (artwork != null) {
-            drawArtwork(pixels, width, height, originX, originY, hovered, font);
+            drawArtwork(pixels, width, height, originX, originY, hovered, font, spacious);
             return;
         }
-        drawOrbs(pixels, width, height, originX, originY, hovered);
-        drawValues(pixels, width, height, originX, originY, font);
+        drawOrbs(pixels, width, height, originX, originY, hovered, spacious);
+        drawValues(pixels, width, height, originX, originY, font, spacious);
     }
 
     /**
      * Draws each orb from the newer cache's sprites: the frame, the filler, the used up share in the empty filler
      * from the top, the icon, and last the values over the badges.
      */
-    void drawArtwork(int[] pixels, int width, int height, int originX, int originY, int hovered, JagFont font) {
+    void drawArtwork(int[] pixels, int width, int height, int originX, int originY, int hovered, JagFont font,
+                     boolean spacious) {
         for (int orb = 0; orb < COUNT; orb++) {
-            int frameX = originX + frameLeft(orb), frameY = originY + frameTop(orb);
+            int frameX = originX + frameLeft(orb, spacious), frameY = originY + frameTop(orb, spacious);
             RgbSprite frame = orb == hovered && artwork.hoveredFrame != null ? artwork.hoveredFrame : artwork.frame;
             blit(pixels, width, height, frame, frameX, frameY, Integer.MAX_VALUE, false);
             int fillerX = frameX + FRAME_RING_X - FILLER_SIZE / 2, fillerY = frameY + FRAME_RING_Y - FILLER_SIZE / 2;
@@ -241,10 +284,10 @@ public final class StatusOrbs {
         Drawable.putPixels(width, height, pixels);
         for (int orb = 0; orb < COUNT; orb++) {
             String text = String.valueOf(values[orb]);
-            int left = originX + frameLeft(orb) + FRAME_TEXT_LEFT;
+            int left = originX + frameLeft(orb, spacious) + FRAME_TEXT_LEFT;
             int x = left + (FRAME_TEXT_WIDTH - font.method472((byte) 35, text)) / 2;
-            font.drawString(text, valueColour(fraction(orb)), x, originY + frameTop(orb) + FRAME_TEXT_BASELINE, true,
-                    false);
+            font.drawString(text, valueColour(fraction(orb)), x,
+                    originY + frameTop(orb, spacious) + FRAME_TEXT_BASELINE, true, false);
         }
     }
 
@@ -276,34 +319,53 @@ public final class StatusOrbs {
         return light << 16 | light << 8 | light;
     }
 
-    private static int frameLeft(int orb) {
-        return ARTWORK_CENTRE_X[orb] - FRAME_RING_X;
+    private static int frameLeft(int orb, boolean spacious) {
+        return artworkX(spacious)[orb] - FRAME_RING_X;
     }
 
-    private static int frameTop(int orb) {
-        return ARTWORK_CENTRE_Y[orb] - FRAME_RING_Y;
+    private static int frameTop(int orb, boolean spacious) {
+        return artworkY(spacious)[orb] - FRAME_RING_Y;
+    }
+
+    private static int[] builtInX(boolean spacious) {
+        return spacious ? SPACIOUS_CENTRE_X : CENTRE_X;
+    }
+
+    private static int[] builtInY(boolean spacious) {
+        return spacious ? SPACIOUS_CENTRE_Y : CENTRE_Y;
+    }
+
+    private static int[] artworkX(boolean spacious) {
+        return spacious ? SPACIOUS_ARTWORK_CENTRE_X : ARTWORK_CENTRE_X;
+    }
+
+    private static int[] artworkY(boolean spacious) {
+        return spacious ? SPACIOUS_ARTWORK_CENTRE_Y : ARTWORK_CENTRE_Y;
     }
 
     /**
      * Draws the orbs and their badges without the values.
      */
-    void drawOrbs(int[] pixels, int width, int height, int originX, int originY, int hovered) {
+    void drawOrbs(int[] pixels, int width, int height, int originX, int originY, int hovered, boolean spacious) {
         for (int orb = 0; orb < COUNT; orb++) {
-            drawBadge(pixels, width, height, originX + badgeX(orb), originY + badgeY(orb));
+            drawBadge(pixels, width, height, originX + badgeX(orb, spacious), originY + badgeY(orb, spacious));
         }
+        int[] centreX = builtInX(spacious), centreY = builtInY(spacious);
         for (int orb = 0; orb < COUNT; orb++) {
-            drawOrb(pixels, width, height, originX + CENTRE_X[orb], originY + CENTRE_Y[orb], orb, orb == hovered);
+            drawOrb(pixels, width, height, originX + centreX[orb], originY + centreY[orb], orb, orb == hovered);
         }
     }
 
-    private void drawValues(int[] pixels, int width, int height, int originX, int originY, JagFont font) {
+    private void drawValues(int[] pixels, int width, int height, int originX, int originY, JagFont font,
+                            boolean spacious) {
         Drawable.putPixels(width, height, pixels);
         for (int orb = 0; orb < COUNT; orb++) {
             String text = String.valueOf(values[orb]);
-            int left = originX + badgeX(orb) + 1;
+            int left = originX + badgeX(orb, spacious) + 1;
             int visibleWidth = BADGE_WIDTH - BADGE_OVERLAP - 1;
             int x = left + (visibleWidth - font.method472((byte) 35, text)) / 2;
-            font.drawString(text, valueColour(fraction(orb)), x, originY + badgeY(orb) + BADGE_BASELINE, true, false);
+            font.drawString(text, valueColour(fraction(orb)), x, originY + badgeY(orb, spacious) + BADGE_BASELINE,
+                    true, false);
         }
     }
 
@@ -379,26 +441,29 @@ public final class StatusOrbs {
         return red << 16 | green << 8;
     }
 
-    private static int badgeX(int orb) {
-        return CENTRE_X[orb] - RADIUS - BADGE_WIDTH + BADGE_OVERLAP;
+    private static int badgeX(int orb, boolean spacious) {
+        return builtInX(spacious)[orb] - RADIUS - BADGE_WIDTH + BADGE_OVERLAP;
     }
 
-    private static int badgeY(int orb) {
-        return CENTRE_Y[orb] - BADGE_HEIGHT / 2;
+    private static int badgeY(int orb, boolean spacious) {
+        return builtInY(spacious)[orb] - BADGE_HEIGHT / 2;
     }
 
-    /** The area both ways of drawing the orbs can cover, so switching between them keeps the layout. */
-    private static Rectangle computeBounds() {
+    /**
+     * The area both ways of drawing the orbs can cover in one arrangement, so switching between them keeps the layout.
+     */
+    private static Rectangle computeBounds(boolean spacious) {
         int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE, right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
+        int[] centreX = builtInX(spacious), centreY = builtInY(spacious);
         for (int orb = 0; orb < COUNT; orb++) {
-            left = Math.min(left, Math.min(badgeX(orb), CENTRE_X[orb] - RADIUS));
-            top = Math.min(top, Math.min(badgeY(orb), CENTRE_Y[orb] - RADIUS));
-            right = Math.max(right, Math.max(badgeX(orb) + BADGE_WIDTH, CENTRE_X[orb] + RADIUS + 1));
-            bottom = Math.max(bottom, Math.max(badgeY(orb) + BADGE_HEIGHT, CENTRE_Y[orb] + RADIUS + 1));
-            left = Math.min(left, frameLeft(orb));
-            top = Math.min(top, frameTop(orb));
-            right = Math.max(right, frameLeft(orb) + FRAME_WIDTH);
-            bottom = Math.max(bottom, frameTop(orb) + FRAME_HEIGHT);
+            left = Math.min(left, Math.min(badgeX(orb, spacious), centreX[orb] - RADIUS));
+            top = Math.min(top, Math.min(badgeY(orb, spacious), centreY[orb] - RADIUS));
+            right = Math.max(right, Math.max(badgeX(orb, spacious) + BADGE_WIDTH, centreX[orb] + RADIUS + 1));
+            bottom = Math.max(bottom, Math.max(badgeY(orb, spacious) + BADGE_HEIGHT, centreY[orb] + RADIUS + 1));
+            left = Math.min(left, frameLeft(orb, spacious));
+            top = Math.min(top, frameTop(orb, spacious));
+            right = Math.max(right, frameLeft(orb, spacious) + FRAME_WIDTH);
+            bottom = Math.max(bottom, frameTop(orb, spacious) + FRAME_HEIGHT);
         }
         return new Rectangle(left, top, right - left, bottom - top);
     }
