@@ -219,6 +219,19 @@ public final class StatusOrbsTest {
                             + Integer.toHexString(emptyPixel));
         }
 
+        Rectangle bounds = StatusOrbs.bounds(false);
+        int[] unlit = blank(bounds.width * bounds.height), lit = blank(bounds.width * bounds.height);
+        StatusOrbs prayer = new StatusOrbs();
+        prayer.update(StatusOrbs.PRAYER, 40, 52, false, true);
+        prayer.drawOrbs(unlit, bounds.width, bounds.height, -bounds.x, -bounds.y, -1, false);
+        prayer.update(StatusOrbs.PRAYER, 40, 52, true, true);
+        prayer.drawOrbs(lit, bounds.width, bounds.height, -bounds.x, -bounds.y, -1, false);
+        // the top of the ring, which is lit from above
+        int ring = -bounds.x + StatusOrbs.centreX(StatusOrbs.PRAYER, false)
+                + (-bounds.y + StatusOrbs.centreY(StatusOrbs.PRAYER, false) - 11) * bounds.width;
+        check(lit[ring] != unlit[ring] && (lit[ring] >> 16 & 0xff) > (unlit[ring] >> 16 & 0xff),
+                "the prayer orb's ring lights up while a prayer is on");
+
         StatusOrbs orbs = new StatusOrbs();
         orbs.update(StatusOrbs.HITPOINTS, 150, 99, false, true);
         check(orbs.fraction(StatusOrbs.HITPOINTS) == 1, "boosted levels fill the orb without overflowing");

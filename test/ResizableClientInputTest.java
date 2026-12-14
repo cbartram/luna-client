@@ -33,6 +33,7 @@ public final class ResizableClientInputTest {
                 minimapDestination();
                 statusOrbInput();
                 compassInput();
+                bankButtonInput();
                 loginAndFullscreenInput();
                 dragOwnership();
                 scrollbarOwnership();
@@ -177,9 +178,124 @@ public final class ResizableClientInputTest {
                             && (sent[position + 2] & 0xff) == 153,
                     "clicking the run orb sends the options tab's run on button");
             check(fixture.game.anInt1146 == 0, "an orb action clears a selected item like other actions");
+
+            quickPrayerInput(fixture, resizable);
         }
 
         specialEnergySources();
+    }
+
+    /**
+     * The prayer orb offers "Setup" and, as its left click, "Activate" or "Deactivate" quick prayers, which click the
+     * server's virtual buttons 20002 and 20001. During setup its only row finishes setup (20003), and the orb stays
+     * unlit while the prayer tab shows the prayers being chosen.
+     */
+    private static void quickPrayerInput(Fixture fixture, boolean resizable) throws Exception {
+        ClientLayout layout = fixture.game.layout;
+        String mode = resizable ? "resizable" : "fixed";
+        Point prayer = new Point(layout.minimap.x + StatusOrbs.centreX(StatusOrbs.PRAYER, layout.spaciousOrbs),
+                layout.minimap.y + StatusOrbs.centreY(StatusOrbs.PRAYER, layout.spaciousOrbs));
+        check(layout.statusOrbOver(prayer.x, prayer.y) == StatusOrbs.PRAYER, "the prayer orb is where expected");
+        Point physical = fixture.ui == null ? prayer : fixture.ui.toScreen(prayer.x, prayer.y, ResizableUi.ORBS);
+        fixture.sample(physical, physical);
+        for (int varp = 83; varp <= 100; varp++) fixture.game.localVarps[varp] = 0;
+        fixture.game.quickPrayerSetup = false;
+
+        fixture.game.anInt1146 = 1;
+        fixture.game.generateContextOptions(-521);
+        check(fixture.game.anInt1183 == 3
+                        && fixture.game.rightClickOptions[1].equals("Setup @gre@Quick-prayers")
+                        && fixture.game.rightClickOptions[2].equals("Activate @gre@Quick-prayers"),
+                "the prayer orb offers setup, and activating as its left click, in " + mode);
+        check(!fixture.game.prayerActive(), "the prayer orb is unlit with no prayer on in " + mode);
+        checkButtonClick(fixture, 20001, "a left click on the prayer orb in " + mode);
+        check(fixture.game.anInt1146 == 0, "the quick prayer action clears a selected item in " + mode);
+        check(!fixture.game.quickPrayerSetup, "toggling quick prayers does not start setup in " + mode);
+
+        fixture.game.localVarps[95] = 1;
+        fixture.game.generateContextOptions(-521);
+        check(fixture.game.rightClickOptions[2].equals("Deactivate @gre@Quick-prayers") && fixture.game.prayerActive(),
+                "with a prayer on, the orb is lit and its left click deactivates in " + mode);
+
+        int position = fixture.game.outBuffer.position;
+        fixture.game.useQuickPrayers(true);
+        checkSentButton(fixture, position, 20002, "Setup in " + mode);
+        check(fixture.game.quickPrayerSetup && !fixture.game.prayerActive(),
+                "setup starts and the orb stays unlit while the tab shows the chosen prayers in " + mode);
+        fixture.game.generateContextOptions(-521);
+        check(fixture.game.anInt1183 == 2
+                        && fixture.game.rightClickOptions[1].equals("Finish @gre@Quick-prayer setup"),
+                "during setup the prayer orb only offers to finish it in " + mode);
+        checkButtonClick(fixture, 20003, "finishing setup in " + mode);
+        check(!fixture.game.quickPrayerSetup && fixture.game.prayerActive(), "finishing setup ends it in " + mode);
+        fixture.game.localVarps[95] = 0;
+    }
+
+    /**
+     * The bank's deposit buttons are the left click where they are drawn on the player's own bank, in both layouts, and
+     * click the server's virtual buttons 20020 and 20021. Interfaces that reuse the bank layout without the bank's
+     * inventory get no buttons.
+     */
+    private static void bankButtonInput() throws Exception {
+        JagInterface[] previous = JagInterface.interfaces;
+        try {
+            JagInterface.interfaces = new JagInterface[BankButtons.BANK_INTERFACE + 1];
+            JagInterface bank = new JagInterface();
+            bank.width = 512;
+            bank.height = 334;
+            JagInterface.interfaces[BankButtons.BANK_INTERFACE] = bank;
+            for (boolean resizable : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, true);
+                ClientLayout layout = fixture.game.layout;
+                String mode = resizable ? "resizable" : "fixed";
+                fixture.game.anInt1169 = BankButtons.BANK_INTERFACE;
+                fixture.game.anInt1089 = BankButtons.BANK_INVENTORY_INTERFACE;
+                Point origin = layout.modalOrigin(bank.width, bank.height);
+                for (int button = 0; button < BankButtons.COUNT; button++) {
+                    for (Point corner : new Point[] {new Point(0, 0), new Point(BankButtons.SIZE - 1, BankButtons.SIZE - 1)}) {
+                        Point point = new Point(layout.viewport.x + origin.x + BankButtons.left(button) + corner.x,
+                                layout.viewport.y + origin.y + BankButtons.top() + corner.y);
+                        fixture.sample(point, point);
+                        fixture.game.anInt1146 = 1;
+                        fixture.game.generateContextOptions(-521);
+                        check(fixture.game.anInt1183 == 2
+                                        && fixture.game.rightClickOptions[1].equals(BankButtons.OPTIONS[button]),
+                                "the bank offers " + BankButtons.OPTIONS[button] + " at its button in " + mode);
+                        checkButtonClick(fixture, 20020 + button,
+                                BankButtons.OPTIONS[button] + " in " + mode);
+                        check(fixture.game.anInt1146 == 0, "a deposit button clears a selected item in " + mode);
+                    }
+                }
+                Point between = new Point(layout.viewport.x + origin.x + BankButtons.left(0) + BankButtons.SIZE,
+                        layout.viewport.y + origin.y + BankButtons.top() + 4);
+                fixture.sample(between, between);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "the gap between the bank buttons offers nothing in " + mode);
+                Point first = new Point(layout.viewport.x + origin.x + BankButtons.left(0) + 4,
+                        layout.viewport.y + origin.y + BankButtons.top() + 4);
+                fixture.sample(first, first);
+                fixture.game.anInt1089 = -1;
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "a bank layout without the bank's inventory has no buttons in " + mode);
+            }
+        } finally {
+            JagInterface.interfaces = previous;
+        }
+    }
+
+    /** Left clicks the menu built for the current mouse position and checks the button click it sends. */
+    private static void checkButtonClick(Fixture fixture, int button, String message) throws Exception {
+        int position = fixture.game.outBuffer.position;
+        fixture.game.anInt28 = 1;
+        fixture.game.updateMouseClicks();
+        checkSentButton(fixture, position, button, message);
+    }
+
+    private static void checkSentButton(Fixture fixture, int position, int button, String message) {
+        byte[] sent = fixture.game.outBuffer.buffer;
+        check(fixture.game.outBuffer.position == position + 3 && (sent[position + 1] & 0xff) == button >> 8
+                        && (sent[position + 2] & 0xff) == (button & 0xff),
+                message + " sends button " + button);
     }
 
     /**

@@ -48,8 +48,20 @@ public class client extends JagApplet {
     private static final int TRANSPARENT_CHATBOX_ACTION = 10001;
     /** Menu actions of the status orbs: this value plus one of the {@link StatusOrbs} constants. */
     private static final int STATUS_ORB_ACTION = 10010;
+    /** Menu actions of the prayer orb: turn the quick prayers on or off, and start or finish choosing them. */
+    private static final int QUICK_PRAYER_ACTION = 10014, QUICK_PRAYER_SETUP_ACTION = 10015;
+    /**
+     * The server's virtual buttons behind the prayer orb actions, which no cache interface uses: turn the quick prayers
+     * on or off, start setup and finish it. Start and finish are separate so a click the server ignores cannot leave
+     * the client's setup flag the opposite of the server's.
+     */
+    static final int QUICK_PRAYER_BUTTON = 20001, QUICK_PRAYER_SETUP_BUTTON = 20002, QUICK_PRAYER_FINISH_BUTTON = 20003;
+    /** The varps of the 18 prayers, which the prayer tab highlights them by. */
+    private static final int FIRST_PRAYER_VARP = 83, LAST_PRAYER_VARP = 100;
     /** Menu action of the compass, which turns the camera to face north. */
     private static final int COMPASS_ACTION = 10020;
+    /** Menu actions of the bank's deposit buttons: this value plus one of the {@link BankButtons} constants. */
+    private static final int BANK_BUTTON_ACTION = 10040;
     /** Menu action of an item's Drop option. */
     private static final int DROP_ITEM_ACTION = 891;
     /** The item container of the inventory tab, the only container whose items Shift click drops. */
@@ -653,6 +665,10 @@ public class client extends JagApplet {
     private int specialEnergy = 100;
     /** True once the server has sent the special energy varp, which is then preferred over the bar. */
     private boolean specialEnergyFromServer;
+    /** True while the prayer tab shows the quick prayers being chosen instead of the active prayers. */
+    boolean quickPrayerSetup;
+    /** The icon each bank deposit button shows, chosen again every frame for the 377 or newer art. */
+    private final IndexedSprite[] bankButtonIcons = new IndexedSprite[BankButtons.COUNT];
     /** The "Use Special Attack" button of the special bar shown in the combat tab, or -1 when none is shown. */
     private int specialAttackButton = -1;
     /** The combat tab interface last searched for a special bar, and the bar found in it or -1. */
@@ -1113,6 +1129,70 @@ public class client extends JagApplet {
             outBuffer.putOpcode(79);
             outBuffer.putShort(button);
         }
+        finishClientAction();
+    }
+
+    /**
+     * The prayer orb's rows. The last row is the left click: the quick prayers on or off, or during setup, finishing it.
+     */
+    void addQuickPrayerOptions() {
+        if (quickPrayerSetup) {
+            addClientOption("Finish @gre@Quick-prayer setup", QUICK_PRAYER_SETUP_ACTION);
+            return;
+        }
+        addClientOption("Setup @gre@Quick-prayers", QUICK_PRAYER_SETUP_ACTION);
+        addClientOption((prayerActive() ? "Deactivate" : "Activate") + " @gre@Quick-prayers", QUICK_PRAYER_ACTION);
+    }
+
+    /**
+     * Clicks the server's quick prayer button, or the button that starts or finishes setup. The server shows the chosen
+     * prayers on the prayer tab during setup, and the active ones again after it.
+     */
+    void useQuickPrayers(boolean setup) {
+        int button = !setup ? QUICK_PRAYER_BUTTON : quickPrayerSetup ? QUICK_PRAYER_FINISH_BUTTON : QUICK_PRAYER_SETUP_BUTTON;
+        quickPrayerSetup = setup && !quickPrayerSetup;
+        outBuffer.putOpcode(79);
+        outBuffer.putShort(button);
+        finishClientAction();
+    }
+
+    /**
+     * True while any prayer is on, which lights the prayer orb. During setup the prayer varps show the prayers being
+     * chosen, so the orb stays unlit.
+     */
+    boolean prayerActive() {
+        if (quickPrayerSetup) return false;
+        for (int varp = FIRST_PRAYER_VARP; varp <= LAST_PRAYER_VARP; varp++) {
+            if (localVarps[varp] != 0) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The bank deposit button under the mouse while the player's own bank is open, or -1.
+     *
+     * @param origin where the bank interface is in the game view
+     */
+    int bankButtonOver(java.awt.Point origin) {
+        if (!BankButtons.shown(anInt1169, anInt1089) || !layout.isInViewport(super.mouseX, super.mouseY)) return -1;
+        return BankButtons.at(super.mouseX - layout.viewport.x - origin.x, super.mouseY - layout.viewport.y - origin.y);
+    }
+
+    /** Draws the bank deposit buttons over the bank, with the tab icons the side panel shows. */
+    private void drawBankButtons(java.awt.Point origin) {
+        int hovered = isContextMenuActive ? -1 : bankButtonOver(origin);
+        for (int button = 0; button < BankButtons.COUNT; button++) {
+            int tab = BankButtons.TAB_ICONS[button];
+            IndexedSprite modern = modernSprites.active() ? modernSprites.tabIcon(tab) : null;
+            bankButtonIcons[button] = modern != null ? modern : aClass50_Sub1_Sub1_Sub3Array976[tab];
+        }
+        BankButtons.draw(origin.x, origin.y, hovered, bankButtonIcons);
+    }
+
+    /** Clicks the server's virtual button behind a bank deposit button. */
+    void useBankButton(int button) {
+        outBuffer.putOpcode(79);
+        outBuffer.putShort(BankButtons.SERVER_BUTTONS[button]);
         finishClientAction();
     }
 
@@ -7159,7 +7239,8 @@ public class client extends JagApplet {
         updateSpecialAttackBar();
         statusOrbs.update(StatusOrbs.HITPOINTS, anIntArray1029[HITPOINTS_SKILL], anIntArray1054[HITPOINTS_SKILL],
                 false, true);
-        statusOrbs.update(StatusOrbs.PRAYER, anIntArray1029[PRAYER_SKILL], anIntArray1054[PRAYER_SKILL], false, true);
+        statusOrbs.update(StatusOrbs.PRAYER, anIntArray1029[PRAYER_SKILL], anIntArray1054[PRAYER_SKILL],
+                prayerActive(), true);
         statusOrbs.update(StatusOrbs.RUN, anInt1324, 100, localVarps[RUNNING_VARP] == 1, true);
         statusOrbs.update(StatusOrbs.SPECIAL, specialEnergy, 100, localVarps[SPECIAL_ATTACK_VARP] == 1,
                 specialAttackButton != -1);
@@ -7512,6 +7593,8 @@ public class client extends JagApplet {
                 // the special energy is read again for the new account, from the server or its special bar
                 specialEnergy = 100;
                 specialEnergyFromServer = false;
+                // a new session starts outside quick prayer setup, on the server too
+                quickPrayerSetup = false;
                 specialBarTab = -2;
                 // the skill totals sent next only set the baselines of the experience drops
                 xpDrops.reset();
@@ -7681,6 +7764,8 @@ public class client extends JagApplet {
                 aLong1229 = System.currentTimeMillis();
                 // the server sends every skill again after a reconnect, which must not show as drops
                 xpDrops.reset();
+                // the server leaves quick prayer setup on a reconnect and sends the active prayers again
+                quickPrayerSetup = false;
                 accepted = true;
                 return;
             }
@@ -8556,6 +8641,8 @@ public class client extends JagApplet {
                 java.awt.Point origin = layout.modalOrigin(modal.width, modal.height);
                 method66(layout.viewport.y + origin.y, modal, 0, 0, layout.viewport.x + origin.x,
                         super.mouseX, 23658, super.mouseY);
+                int bankButton = bankButtonOver(origin);
+                if (bankButton != -1) addClientOption(BankButtons.OPTIONS[bankButton], BANK_BUTTON_ACTION + bankButton);
             } else {
                 generateContextOptions43((byte) 7);
                 if (layout.resizable && ViewportHudLayout.supports(walkableInterfaceId)) {
@@ -8608,6 +8695,8 @@ public class client extends JagApplet {
         int orb = layout.statusOrbOver(super.mouseX, super.mouseY);
         if (orb == StatusOrbs.RUN) {
             addClientOption("Toggle Run", STATUS_ORB_ACTION + orb);
+        } else if (orb == StatusOrbs.PRAYER) {
+            addQuickPrayerOptions();
         } else if (orb == StatusOrbs.SPECIAL && specialAttackButton != -1) {
             addClientOption("Use @gre@Special Attack", STATUS_ORB_ACTION + orb);
         } else if (orb == -1 && layout.isOverCompass(super.mouseX, super.mouseY)) {
@@ -9714,6 +9803,7 @@ public class client extends JagApplet {
             JagInterface modal = JagInterface.forId(anInt1169);
             java.awt.Point origin = layout.modalOrigin(modal.width, modal.height);
             drawInterface(origin.y, origin.x, modal, 0, 8);
+            if (BankButtons.shown(anInt1169, anInt1089)) drawBankButtons(origin);
         }
         method107(-7);
         if (!isContextMenuActive) {
@@ -10268,6 +10358,14 @@ public class client extends JagApplet {
         }
         if (i1 == STATUS_ORB_ACTION + StatusOrbs.RUN || i1 == STATUS_ORB_ACTION + StatusOrbs.SPECIAL) {
             useStatusOrb(i1 - STATUS_ORB_ACTION);
+            return;
+        }
+        if (i1 == QUICK_PRAYER_ACTION || i1 == QUICK_PRAYER_SETUP_ACTION) {
+            useQuickPrayers(i1 == QUICK_PRAYER_SETUP_ACTION);
+            return;
+        }
+        if (i1 >= BANK_BUTTON_ACTION && i1 < BANK_BUTTON_ACTION + BankButtons.COUNT) {
+            useBankButton(i1 - BANK_BUTTON_ACTION);
             return;
         }
         if (i1 == COMPASS_ACTION) {
