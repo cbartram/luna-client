@@ -39,7 +39,7 @@ public final class ClientPerformance {
      */
     public static void start(int seconds, String captureLabel, int fps, String runtime, String settings) {
         synchronized (LOCK) {
-            int duration = Math.clamp(seconds, 1, MAX_SECONDS);
+            int duration = Math.max(1, Math.min(MAX_SECONDS, seconds));
             int capacity = duration * 240 + 32;
             int stageCapacity = duration * 1000 + 32;
             renderDurations = new long[capacity];
