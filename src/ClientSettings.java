@@ -44,6 +44,16 @@ public final class ClientSettings {
     public boolean hideRoofs = ClientConfiguration.get().bool("hideRoofs");
     /** Dragging with the middle mouse button held over the game view turns and tilts the camera. */
     public boolean middleMouseCamera = ClientConfiguration.get().bool("middleMouseCamera");
+    /** The camera zoom the mouse wheel last picked, see {@link SceneGraph#setCameraZoom}. */
+    public int cameraZoom = cameraZoom(ClientConfiguration.get());
+    /** The minimap zoom the mouse wheel last picked, see {@link MinimapZoom}. */
+    public int minimapZoom = minimapZoom(ClientConfiguration.get());
+    /** Clicks on the chat messages of the transparent chatbox reach the game view behind them. */
+    public boolean clickThroughChatbox = ClientConfiguration.get().bool("clickThroughChatbox");
+    /** Draws a soft shadow around the resizable chatbox onto the game view. */
+    public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
+    /** Hovering a skill in the skills tab shows its experience and the experience of the next level beside the mouse. */
+    public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -75,6 +85,11 @@ public final class ClientSettings {
         settings.tabKeybinds = configuration.tabKeybinds();
         settings.hideRoofs = configuration.bool("hideRoofs");
         settings.middleMouseCamera = configuration.bool("middleMouseCamera");
+        settings.cameraZoom = cameraZoom(configuration);
+        settings.minimapZoom = minimapZoom(configuration);
+        settings.clickThroughChatbox = configuration.bool("clickThroughChatbox");
+        settings.chatboxShadow = configuration.bool("chatboxShadow");
+        settings.skillTooltips = configuration.bool("skillTooltips");
         return settings;
     }
 
@@ -93,10 +108,26 @@ public final class ClientSettings {
                     Map.entry("shiftClickDrop", String.valueOf(shiftClickDrop)),
                     Map.entry("tabKeybinds", tabKeybinds.toString()),
                     Map.entry("hideRoofs", String.valueOf(hideRoofs)),
-                    Map.entry("middleMouseCamera", String.valueOf(middleMouseCamera))));
+                    Map.entry("middleMouseCamera", String.valueOf(middleMouseCamera)),
+                    Map.entry("cameraZoom", String.valueOf(cameraZoom)),
+                    Map.entry("minimapZoom", String.valueOf(minimapZoom)),
+                    Map.entry("clickThroughChatbox", String.valueOf(clickThroughChatbox)),
+                    Map.entry("chatboxShadow", String.valueOf(chatboxShadow)),
+                    Map.entry("skillTooltips", String.valueOf(skillTooltips))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }
+    }
+
+    /** The saved camera zoom, pulled into the range the mouse wheel allows. */
+    static int cameraZoom(ClientConfiguration configuration) {
+        return configuration.clampedInteger("cameraZoom", SceneGraph.MIN_CAMERA_ZOOM, SceneGraph.MAX_CAMERA_ZOOM,
+                ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE);
+    }
+
+    /** The saved minimap zoom, pulled into the range the mouse wheel allows. */
+    static int minimapZoom(ClientConfiguration configuration) {
+        return configuration.clampedInteger("minimapZoom", MinimapZoom.MIN, MinimapZoom.MAX, MinimapZoom.DEFAULT);
     }
 
     /**

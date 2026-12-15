@@ -13,6 +13,8 @@ final class MouseWheel {
     static final int SCROLL_PIXELS_PER_NOTCH = 42;
     /** How much one notch multiplies or divides a zoom. */
     static final double ZOOM_PER_NOTCH = 1.12;
+    /** How long the wheel rests after a zoom before the zoom is saved, so fast scrolling writes the settings once. */
+    static final long ZOOM_SAVE_DELAY_NANOS = 1_000_000_000L;
     /** A scrollable interface draws its scrollbar this far to the right of its own width. */
     private static final int SCROLLBAR_WIDTH = 16;
     private static final int CHAT_VIEW_HEIGHT = 77;
@@ -21,12 +23,48 @@ final class MouseWheel {
     private double cameraZoom = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
     private double minimapZoom = MinimapZoom.DEFAULT;
     private int scrollRemainder;
+    /** When the wheel last changed a zoom that is not saved yet, from {@link System#nanoTime()}. */
+    private long zoomChangedAt;
+    private boolean zoomUnsaved;
+
+    MouseWheel() {
+    }
+
+    /**
+     * Starts at the saved zooms, pulled into their ranges, and gives the camera zoom to the renderer.
+     */
+    MouseWheel(int cameraZoom, int minimapZoom) {
+        this.cameraZoom = Math.max(SceneGraph.MIN_CAMERA_ZOOM, Math.min(SceneGraph.MAX_CAMERA_ZOOM, cameraZoom));
+        this.minimapZoom = Math.max(MinimapZoom.MIN, Math.min(MinimapZoom.MAX, minimapZoom));
+        SceneGraph.setCameraZoom(cameraZoom());
+    }
 
     /**
      * The player's minimap zoom, see {@link MinimapZoom}.
      */
     int minimapZoom() {
         return (int) Math.round(minimapZoom);
+    }
+
+    /**
+     * The player's camera zoom, see {@link SceneGraph#setCameraZoom}.
+     */
+    int cameraZoom() {
+        return (int) Math.round(cameraZoom);
+    }
+
+    /**
+     * True once when a zoom changed and the wheel has rested since for {@link #ZOOM_SAVE_DELAY_NANOS}: the moment to
+     * save it.
+     *
+     * @param now the current {@link System#nanoTime()}
+     */
+    boolean zoomSettled(long now) {
+        if (!zoomUnsaved || now - zoomChangedAt < ZOOM_SAVE_DELAY_NANOS) {
+            return false;
+        }
+        zoomUnsaved = false;
+        return true;
     }
 
     /**
@@ -54,7 +92,9 @@ final class MouseWheel {
         }
         if (layout.minimap.contains(x, y)
                 && ResizableMinimap.containsMap(x - layout.minimap.x, y - layout.minimap.y)) {
-            minimapZoom = zoom(minimapZoom, units, MinimapZoom.MIN, MinimapZoom.MAX);
+            double zoomed = zoom(minimapZoom, units, MinimapZoom.MIN, MinimapZoom.MAX);
+            if (zoomed != minimapZoom) zoomChanged();
+            minimapZoom = zoomed;
             return;
         }
         if (layout.isInChatbox(x, y)) {
@@ -74,7 +114,7 @@ final class MouseWheel {
             }
             return;
         }
-        if (!layout.isInViewport(x, y)) {
+        if (!layout.isInViewport(x, y, game.chatClickThrough())) {
             return;
         }
         JagInterface modal = find(game.anInt1169);
@@ -88,8 +128,15 @@ final class MouseWheel {
                 return;
             }
         }
-        cameraZoom = zoom(cameraZoom, units, SceneGraph.MIN_CAMERA_ZOOM, SceneGraph.MAX_CAMERA_ZOOM);
-        SceneGraph.setCameraZoom((int) Math.round(cameraZoom));
+        double zoomed = zoom(cameraZoom, units, SceneGraph.MIN_CAMERA_ZOOM, SceneGraph.MAX_CAMERA_ZOOM);
+        if (zoomed != cameraZoom) zoomChanged();
+        cameraZoom = zoomed;
+        SceneGraph.setCameraZoom(cameraZoom());
+    }
+
+    private void zoomChanged() {
+        zoomUnsaved = true;
+        zoomChangedAt = System.nanoTime();
     }
 
     /**

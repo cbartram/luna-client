@@ -96,7 +96,7 @@ final class CameraDrag {
             return false;
         }
         int x = game.mouseX, y = game.mouseY;
-        if (!layout.isInViewport(x, y) || layout.isOverStatusOrb(x, y)) {
+        if (!layout.isInViewport(x, y, game.chatClickThrough()) || layout.isOverStatusOrb(x, y)) {
             return false;
         }
         if (game.anInt1169 != -1 && JagInterface.interfaces != null && game.anInt1169 < JagInterface.interfaces.length) {

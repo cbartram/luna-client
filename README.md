@@ -82,7 +82,7 @@ the fixed or resizable layout, and a button for each category:
 | Page | Settings |
 | --- | --- |
 | Display | Layout, UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads |
-| Interfaces | Status orbs, Transparent chatbox, XP drops, Group XP drops (one drop per tick), Newer sprites |
+| Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, XP drops, Group XP drops (one drop per tick), Skill XP tooltips, Newer sprites |
 | Audio | Music volume, Sound effects, Title screen music |
 | Chat | Chat effects, Split private chat, Colored messages |
 | Controls | One mouse button, Middle mouse camera, Shift click drop, Esc closes interfaces, Accept aid |
@@ -96,7 +96,13 @@ server, and all of them but accept aid are also saved as the defaults the login 
 Supersampling is the most demanding option. If the game feels slow, set it to Off.
 
 With Middle mouse camera on (the default), hold the middle mouse button over the game view and drag to turn the camera
-left and right and tilt it up and down.
+left and right and tilt it up and down. The camera and minimap zoom you pick with the mouse wheel are saved and come back
+the next time the client starts.
+
+With Click through chatbox on, clicks on the chat messages of the transparent chatbox reach the game view behind them,
+while the scrollbar, the input line and the chat buttons keep their clicks. Right click the input line to turn it off
+again. Hovering a skill in the skills tab shows its experience, the experience of the next level and what is left, as
+long as Skill XP tooltips is on (the default).
 
 F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Settings,
 Emotes and Music by default. In the browser, F11 stays the browser's fullscreen key and opens no tab. Tab opens a

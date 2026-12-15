@@ -14,10 +14,13 @@ import java.util.Arrays;
  */
 public final class ResizableUiTest {
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         panelGeometry();
         inputMapping();
         inputOwnership();
+        chatClickThroughOwnership();
+        shadowBlur();
+        chatboxShadow();
         renderedInputAlignment();
         nativeArtworkAndCorners();
         stagingRgbAndReuse();
@@ -283,6 +286,170 @@ public final class ResizableUiTest {
         check(target.getTransform().equals(transform) && target.getClipBounds().equals(clip)
                 && target.getComposite().equals(AlphaComposite.Src), "presentation restores the caller's graphics state");
         target.dispose();
+    }
+
+    /**
+     * With click through, the chat messages and the frame above and left of them belong to the game view, while the
+     * scrollbar, the input line, the chat buttons and the chatbox corner stay with the chatbox, at every UI scale.
+     */
+    private static void chatClickThroughOwnership() {
+        for (int shift : new int[] {0, 6}) {
+            ClientLayout layout = ClientLayout.create(true, 1257, 681, false).withChatShift(shift);
+            Rectangle chat = layout.chatbox;
+            Point[] through = {new Point(chat.x + 100, chat.y + 30), new Point(chat.x + 1, chat.y + 1),
+                    new Point(chat.x + 460, chat.y + 76), new Point(5, layout.chatboxBlock.y + 2),
+                    new Point(chat.x + 200, layout.chatboxBlock.y + 10)};
+            Point[] kept = {new Point(chat.x + 470, chat.y + 30), new Point(chat.x + 100, chat.y + 85),
+                    new Point(chat.x + 100, layout.chatButtons.y + 20), new Point(506, layout.chatboxBlock.y + 40),
+                    new Point(chat.x + 463, chat.y + 10), new Point(chat.x + 100, chat.y + 77)};
+            for (Point point : through) {
+                check(layout.isOverPanel(point.x, point.y) && !layout.isInViewport(point.x, point.y),
+                        "without click through the chat messages belong to the chatbox: " + point);
+                check(!layout.isOverPanel(point.x, point.y, true) && layout.isInViewport(point.x, point.y, true)
+                        && layout.isInChatMessages(point.x, point.y),
+                        "with click through the chat messages belong to the game view: " + point + " shift " + shift);
+            }
+            for (Point point : kept) {
+                check(layout.isOverPanel(point.x, point.y, true) && !layout.isInViewport(point.x, point.y, true),
+                        "the scrollbar, input line, buttons and corner keep their clicks: " + point + " shift " + shift);
+            }
+            for (int scale : new int[] {100, 125, 150}) {
+                GameCanvasSize canvas = GameCanvasSize.fit(1257, 681, scale);
+                ClientLayout scaled = ClientLayout.create(true, canvas.renderWidth(), canvas.renderHeight(), false)
+                        .withChatShift(shift);
+                ResizableUi ui = new ResizableUi(scaled, canvas);
+                Point text = ui.toScreen(scaled.chatbox.x + 100, scaled.chatbox.y + 30, ClientLayout.AREA_CHATBOX);
+                Point input = ui.toScreen(scaled.chatbox.x + 100, scaled.chatbox.y + 85, ClientLayout.AREA_CHATBOX);
+                check(ui.panelAt(text.x, text.y) == ClientLayout.AREA_CHATBOX
+                        && ui.panelAt(text.x, text.y, false) == ClientLayout.AREA_CHATBOX,
+                        "the displayed chat messages are the chatbox's without click through at " + scale);
+                check(ui.panelAt(text.x, text.y, true) == ResizableUi.NONE,
+                        "the displayed chat messages are the game view's with click through at " + scale);
+                check(ui.panelAt(input.x, input.y, true) == ClientLayout.AREA_CHATBOX,
+                        "the displayed input line stays the chatbox's at " + scale);
+            }
+        }
+        ClientLayout fixed = ClientLayout.create(false, 765, 503);
+        check(!fixed.isInChatMessages(fixed.chatbox.x + 100, fixed.chatbox.y + 30)
+                && !fixed.isInViewport(fixed.chatbox.x + 100, fixed.chatbox.y + 30, true),
+                "the fixed layout has no click through");
+    }
+
+    /** The blur keeps the inside dark, halves at the edge and fades to nothing within the spread. */
+    private static void shadowBlur() {
+        int width = 40, height = 30, spread = 9;
+        int[] mask = new int[width * height];
+        Arrays.fill(mask, 255);
+        int[] shadow = ResizableUi.shadowAlpha(mask, width, height, spread);
+        int paddedWidth = width + 2 * spread;
+        check(shadow.length == paddedWidth * (height + 2 * spread), "the shadow is padded by the spread");
+        int row = (spread + height / 2) * paddedWidth;
+        check(shadow[row + spread + width / 2] == 255, "the middle of the mask stays fully dark");
+        int previous = 256;
+        for (int x = spread + width - 4; x < paddedWidth; x++) {
+            check(shadow[row + x] <= previous, "the shadow fades outwards from the right edge");
+            previous = shadow[row + x];
+        }
+        int edge = shadow[row + spread + width];
+        check(edge > 64 && edge < 192, "about half the shadow shows just past the edge: " + edge);
+        check(shadow[row + spread + width + spread / 2] > 0, "the shadow reaches past the edge");
+        check(shadow[row + paddedWidth - 1] == 0 && shadow[paddedWidth / 2] == 0, "the shadow ends inside the padding");
+    }
+
+    /**
+     * The chatbox shadow darkens the game view just outside the chatbox's top edge, right edge and rounded corner at
+     * every UI scale, only when asked for, keeps the chatbox itself unchanged, and is only made again when the chatbox's
+     * shape changes.
+     */
+    private static void chatboxShadow() throws Exception {
+        int background = 0xff4f7a2c;
+        for (int scale : new int[] {100, 125, 150}) {
+            GameCanvasSize canvas = GameCanvasSize.fit(1257, 681, scale);
+            ClientLayout layout = ClientLayout.create(true, canvas.renderWidth(), canvas.renderHeight(), false);
+            ResizableUi ui = new ResizableUi(layout, canvas);
+            fillChatbox(ui, layout, 0x5d5447);
+            Rectangle chat = ui.chatboxBounds;
+            Point top = new Point(chat.x + chat.width / 2, chat.y - 2);
+            Point right = new Point(chat.x + chat.width + 1, chat.y + chat.height / 2);
+            // about three pixels outside the rounded top right corner, along its diagonal, past its smoothed edge
+            double radius = 20 * chat.width / (double) layout.chatboxBlock.width;
+            int offset = (int) Math.round(radius - Math.sqrt(0.5) * (radius + 3));
+            Point corner = new Point(chat.x + chat.width - 1 - offset, chat.y + offset);
+            Point inside = new Point(chat.x + chat.width / 2, chat.y + chat.height / 2);
+            Point far = new Point(chat.x + chat.width + 30, chat.y - 30);
+            BufferedImage plain = shadowFrame(ui, background, false, 1);
+            BufferedImage shaded = shadowFrame(ui, background, true, 1);
+            for (Point point : new Point[] {top, right, corner}) {
+                check(plain.getRGB(point.x, point.y) == background, "no shadow unless asked for at " + point
+                        + ", scale " + scale);
+                check(brightness(shaded.getRGB(point.x, point.y)) < brightness(background) - 15,
+                        "the shadow darkens the game view outside the chatbox at " + point + ", scale " + scale);
+            }
+            check(shaded.getRGB(inside.x, inside.y) == plain.getRGB(inside.x, inside.y),
+                    "the chatbox draws over its own shadow at " + scale);
+            check(shaded.getRGB(far.x, far.y) == background, "the shadow stays near the chatbox at " + scale);
+            check(Arrays.equals(pixels(shaded), pixels(shadowFrame(ui, background, true, 1))),
+                    "the shadow is the same on every repainted frame at " + scale);
+            BufferedImage twice = shadowFrame(ui, background, true, 2);
+            check(brightness(twice.getRGB(top.x, top.y)) < brightness(shaded.getRGB(top.x, top.y)),
+                    "the shadow darkens pixels it already darkened, so it is only drawn over a repainted game view");
+        }
+
+        ClientLayout layout = ClientLayout.create(true, 1257, 681, false);
+        ResizableUi ui = new ResizableUi(layout, 1257, 681);
+        fillChatbox(ui, layout, 0x5d5447);
+        shadowFrame(ui, background, true, 1);
+        Object shape = shadowShape(ui);
+        fillChatbox(ui, layout, 0x123456);
+        shadowFrame(ui, background, true, 1);
+        check(shadowShape(ui) == shape, "new chatbox colours keep the shadow");
+        ui.beginFrame();
+        Graphics2D graphics = ui.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.OPAQUE);
+        graphics.setColor(Color.RED);
+        graphics.fillRect(layout.chatboxBlock.x, layout.chatboxBlock.y + 40, layout.chatboxBlock.width, 40);
+        graphics.dispose();
+        BufferedImage strip = shadowFrame(ui, background, true, 1);
+        check(shadowShape(ui) != shape, "a new chatbox shape makes the shadow again");
+        check(brightness(strip.getRGB(ui.chatboxBounds.x + 100, ui.chatboxBounds.y + 38)) < brightness(background) - 20
+                && strip.getRGB(ui.chatboxBounds.x + 100, ui.chatboxBounds.y + 10) == background,
+                "the new shadow follows the new shape");
+    }
+
+    private static void fillChatbox(ResizableUi ui, ClientLayout layout, int colour) {
+        ui.beginFrame();
+        Graphics2D graphics = ui.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.OPAQUE);
+        graphics.setColor(new Color(colour));
+        graphics.fillRect(layout.chatboxBlock.x, layout.chatboxBlock.y, layout.chatboxBlock.width,
+                layout.chatboxBlock.height);
+        graphics.dispose();
+    }
+
+    /** Presents the panels over a plain game view, the given number of times without drawing the game view again. */
+    private static BufferedImage shadowFrame(ResizableUi ui, int background, boolean shadow, int times) {
+        BufferedImage image = new BufferedImage(1257, 681, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+        graphics.setColor(new Color(background, true));
+        graphics.fillRect(0, 0, 1257, 681);
+        for (int time = 0; time < times; time++) ui.present(graphics, shadow);
+        graphics.dispose();
+        return image;
+    }
+
+    private static Object shadowShape(ResizableUi ui) throws Exception {
+        java.lang.reflect.Field chatbox = ResizableUi.class.getDeclaredField("chatbox");
+        chatbox.setAccessible(true);
+        Object panel = chatbox.get(ui);
+        java.lang.reflect.Field shape = panel.getClass().getDeclaredField("shadowShape");
+        shape.setAccessible(true);
+        return shape.get(panel);
+    }
+
+    private static int[] pixels(BufferedImage image) {
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
+    }
+
+    private static int brightness(int argb) {
+        return (argb >> 16 & 0xff) + (argb >> 8 & 0xff) + (argb & 0xff);
     }
 
     private static BufferedImage render(ResizableUi ui, int width, int height) {

@@ -29,6 +29,10 @@ public final class ResizableUi {
     public static final int TRANSPARENT_PIXEL = 0x01000000;
 
     private static final int CORNER_RADIUS = 20;
+    /** How far the chatbox shadow reaches past the chatbox at UI scale 100, in pixels. */
+    static final int SHADOW_SPREAD = 9;
+    /** How dark the chatbox shadow is under the chatbox itself, from 0 to 255. About half of it shows at the edge. */
+    static final int SHADOW_ALPHA = 230;
     /** True to draw the chatbox block as a plain rectangle, for chatbox art whose corners are square. */
     private static volatile boolean squareChatbox;
 
@@ -36,6 +40,8 @@ public final class ResizableUi {
     public final Rectangle chatboxBounds;
     public final Rectangle minimapBounds;
     public final Rectangle orbsBounds;
+    /** The layout's {@link ClientLayout#chatMessages}, in layout coordinates. */
+    private final Rectangle chatMessages;
 
     private final Panel inventory;
     private final Panel chatbox;
@@ -61,6 +67,7 @@ public final class ResizableUi {
         chatboxBounds = canvas.displayArea(layout.chatboxBlock);
         minimapBounds = canvas.displayArea(layout.minimap);
         orbsBounds = canvas.displayArea(layout.orbs);
+        chatMessages = new Rectangle(layout.chatMessages);
         statusOrbs = layout.statusOrbs;
         spaciousOrbs = layout.spaciousOrbs;
         inventory = new Panel(layout.inventoryBlock, inventoryBounds, CORNER_RADIUS, false, ResizableSidebar.enabled());
@@ -159,13 +166,24 @@ public final class ResizableUi {
      * Presents each panel as a single image so its artwork, text and border scale together.
      */
     public void present(Graphics2D target) {
+        present(target, false);
+    }
+
+    /**
+     * Presents each panel as a single image so its artwork, text and border scale together.
+     *
+     * @param chatboxShadow true to draw a soft shadow around the chatbox onto the game view first. The shadow is
+     *                      see-through, so pass true only on a frame that drew the game view under it again: on any other
+     *                      frame it would darken the pixels it darkened the frame before.
+     */
+    public void present(Graphics2D target, boolean chatboxShadow) {
         Graphics2D graphics = (Graphics2D) target.create();
         try {
             graphics.setComposite(AlphaComposite.SrcOver);
-            chatbox.present(graphics);
-            inventory.present(graphics);
-            minimap.present(graphics);
-            if (orbsDrawn) orbs.present(graphics);
+            chatbox.present(graphics, chatboxShadow);
+            inventory.present(graphics, false);
+            minimap.present(graphics, false);
+            if (orbsDrawn) orbs.present(graphics, false);
         } finally {
             graphics.dispose();
         }
@@ -175,10 +193,21 @@ public final class ResizableUi {
      * Identifies the displayed panel beneath a screen coordinate, keeping its full control rectangle reserved.
      */
     public int panelAt(int screenX, int screenY) {
+        return panelAt(screenX, screenY, false);
+    }
+
+    /**
+     * Identifies the displayed panel beneath a screen coordinate, keeping its full control rectangle reserved.
+     *
+     * @param chatClickThrough true to leave the chat messages of the chatbox to the game view, see
+     *                         {@link ClientLayout#isOverPanel(int, int, boolean)}
+     */
+    public int panelAt(int screenX, int screenY, boolean chatClickThrough) {
         int x = canvas.renderX(screenX), y = canvas.renderY(screenY);
         if (inventoryBounds.contains(screenX, screenY) && (!ResizableSidebar.enabled()
                 || ResizableSidebar.contains(x - inventory.source.x, y - inventory.source.y))) return ClientLayout.AREA_INVENTORY;
-        if (chatboxBounds.contains(screenX, screenY)) return ClientLayout.AREA_CHATBOX;
+        if (chatboxBounds.contains(screenX, screenY) && !(chatClickThrough && chatMessages.contains(x, y)))
+            return ClientLayout.AREA_CHATBOX;
         if (statusOrbs && orbsBounds.contains(screenX, screenY)
                 && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y, spaciousOrbs)) return ORBS;
         if (minimapBounds.contains(screenX, screenY)
@@ -211,6 +240,47 @@ public final class ResizableUi {
         return new Point(canvas.displayX(logicalX), canvas.displayY(logicalY));
     }
 
+    /**
+     * Spreads an alpha mask into the alpha of a soft shadow: three box blurs, which together come close to a gaussian
+     * blur, over the mask padded by the spread on every side.
+     *
+     * @param alpha  the mask, from 0 to 255 per pixel
+     * @param spread how far the shadow reaches past the mask, in pixels
+     * @return the shadow alpha from 0 to 255, (width + 2 * spread) pixels wide and (height + 2 * spread) high
+     */
+    static int[] shadowAlpha(int[] alpha, int width, int height, int spread) {
+        int paddedWidth = width + 2 * spread, paddedHeight = height + 2 * spread;
+        int[] shadow = new int[paddedWidth * paddedHeight];
+        for (int y = 0; y < height; y++) {
+            System.arraycopy(alpha, y * width, shadow, (y + spread) * paddedWidth + spread, width);
+        }
+        int[] scratch = new int[shadow.length];
+        // three passes reach three radii, which stays inside the padding
+        int radius = Math.max(1, spread / 3);
+        for (int pass = 0; pass < 3; pass++) {
+            boxBlur(shadow, scratch, paddedWidth, paddedHeight, radius, true);
+            boxBlur(scratch, shadow, paddedWidth, paddedHeight, radius, false);
+        }
+        return shadow;
+    }
+
+    /** Averages every pixel with the pixels up to the radius before and after it along rows or columns. */
+    private static void boxBlur(int[] source, int[] target, int width, int height, int radius, boolean rows) {
+        int lines = rows ? height : width, length = rows ? width : height, step = rows ? 1 : width;
+        int window = radius * 2 + 1;
+        for (int line = 0; line < lines; line++) {
+            int start = rows ? line * width : line;
+            int sum = 0;
+            for (int index = 0; index <= radius && index < length; index++) sum += source[start + index * step];
+            for (int index = 0; index < length; index++) {
+                target[start + index * step] = sum / window;
+                int entering = index + radius + 1, leaving = index - radius;
+                if (entering < length) sum += source[start + entering * step];
+                if (leaving >= 0) sum -= source[start + leaving * step];
+            }
+        }
+    }
+
     private Panel panel(int code) {
         if (code == ClientLayout.AREA_INVENTORY) return inventory;
         if (code == ClientLayout.AREA_CHATBOX) return chatbox;
@@ -235,6 +305,16 @@ public final class ResizableUi {
         private final int[] previousPixels;
         private boolean compositeReady;
         private final boolean circularMinimap;
+        /** How far the shadow reaches past the presented panel, in display pixels. */
+        private final int shadowSpread;
+        /** Counts the composites, so the shadow is only looked at again when the panel changed. */
+        private int compositeCount, shadowComposite = -1;
+        /**
+         * The alpha of the presented panel the shadow was made from, a spare array to read the next one into, and the
+         * shadow, padded by the spread.
+         */
+        private int[] shadowShape, nextShadowShape;
+        private BufferedImage shadow;
 
         private Panel(Rectangle source, Rectangle destination, int topLeftRadius) {
             this(source, destination, topLeftRadius, false);
@@ -258,6 +338,7 @@ public final class ResizableUi {
             this.source = new Rectangle(source);
             this.destination = destination;
             this.circularMinimap = circularMinimap;
+            shadowSpread = Math.max(1, Math.round(SHADOW_SPREAD * destination.width / (float) source.width));
             image = new BufferedImage(source.width, source.height, BufferedImage.TYPE_INT_ARGB);
             rounded = new BufferedImage(source.width, source.height, BufferedImage.TYPE_INT_ARGB);
             mask = new BufferedImage(source.width, source.height, BufferedImage.TYPE_INT_ARGB);
@@ -307,7 +388,7 @@ public final class ResizableUi {
             Arrays.fill(imagePixels, 0);
         }
 
-        private void present(Graphics2D target) {
+        private void present(Graphics2D target, boolean withShadow) {
             if (!compositeReady || !Arrays.equals(previousPixels, imagePixels)) {
                 applyMask();
                 if (scaler != null) {
@@ -315,8 +396,43 @@ public final class ResizableUi {
                 }
                 System.arraycopy(imagePixels, 0, previousPixels, 0, imagePixels.length);
                 compositeReady = true;
+                compositeCount++;
             }
-            target.drawImage(scaler == null ? rounded : scaler.image(), destination.x, destination.y, null);
+            BufferedImage shown = scaler == null ? rounded : scaler.image();
+            if (withShadow) {
+                if (shadowComposite != compositeCount) {
+                    updateShadow(shown);
+                    shadowComposite = compositeCount;
+                }
+                target.drawImage(shadow, destination.x - shadowSpread, destination.y - shadowSpread, null);
+            }
+            target.drawImage(shown, destination.x, destination.y, null);
+        }
+
+        /**
+         * Makes the shadow again from the presented panel's shape, at display size so that it stays smooth at every UI
+         * scale. A change of colour alone keeps the shadow, so new chat messages do not blur it again.
+         */
+        private void updateShadow(BufferedImage shown) {
+            int width = shown.getWidth(), height = shown.getHeight();
+            int[] pixels = ((DataBufferInt) shown.getRaster().getDataBuffer()).getData();
+            int[] shape = nextShadowShape != null && nextShadowShape.length == width * height
+                    ? nextShadowShape : new int[width * height];
+            for (int index = 0; index < shape.length; index++) shape[index] = pixels[index] >>> 24;
+            nextShadowShape = shape;
+            if (shadow != null && Arrays.equals(shape, shadowShape)) {
+                return;
+            }
+            nextShadowShape = shadowShape;
+            shadowShape = shape;
+            int[] alpha = shadowAlpha(shape, width, height, shadowSpread);
+            if (shadow == null) {
+                shadow = new BufferedImage(width + 2 * shadowSpread, height + 2 * shadowSpread, BufferedImage.TYPE_INT_ARGB);
+            }
+            int[] shadowPixels = ((DataBufferInt) shadow.getRaster().getDataBuffer()).getData();
+            for (int index = 0; index < alpha.length; index++) {
+                shadowPixels[index] = alpha[index] * SHADOW_ALPHA / 255 << 24;
+            }
         }
 
         private void applyMask() {

@@ -72,8 +72,12 @@ final class OptionsPages {
 
         interfaces.toggle("Status orbs", () -> client.settings.statusOrbs, game::setStatusOrbs)
                 .toggle("Transparent chatbox", () -> client.settings.transparentChatbox, game::setTransparentChatbox)
+                .toggle("Click through chatbox", () -> client.settings.clickThroughChatbox,
+                        game::setClickThroughChatbox)
+                .toggle("Chatbox shadow", () -> client.settings.chatboxShadow, game::setChatboxShadow)
                 .toggle("XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)
+                .toggle("Skill XP tooltips", () -> client.settings.skillTooltips, game::setSkillTooltips)
                 .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites);
 
         musicVolume(audio, game);

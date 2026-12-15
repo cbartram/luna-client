@@ -41,6 +41,7 @@ public final class ResizableClientInputTest {
                 scrollbarOwnership();
                 menuOwnership();
                 gameMessageColourMenu();
+                chatClickThroughMenu();
                 awtInputCapture();
                 middleButtonCapture();
                 panelPresentation();
@@ -761,6 +762,102 @@ public final class ResizableClientInputTest {
         } finally {
             client.settings = previousSettings;
         }
+    }
+
+    /**
+     * With a transparent chatbox and click through on, the chat messages offer the game view's options with the chat
+     * line's options below them, open the game view's menu and let the camera be dragged, while the input line keeps
+     * the chatbox menu, which can turn click through off. Click through off, an opaque chatbox, a dialogue or an
+     * interface in the game view leave the chat messages to the chatbox.
+     */
+    private static void chatClickThroughMenu() throws Exception {
+        ClientSettings previousSettings = client.settings;
+        int previousHovered = Model.hoveredCount;
+        try {
+            Fixture fixture = new Fixture(true);
+            InputClient game = fixture.game;
+            game.loginScreenFont = new JagFont(new InputFontArchive(), "fixture", false);
+            client.settings = new ClientSettings();
+            client.settings.transparentChatbox = true;
+            client.settings.clickThroughChatbox = true;
+            client.settings.coloredGameMessages = true;
+            client.settings.save();
+            client.thisPlayer = new Player();
+            client.thisPlayer.username = "Tester";
+            game.aStringArray1298[0] = "hello";
+            game.aStringArray1297[0] = "Zezima";
+            game.anIntArray1296[0] = 1;
+            Model.hoveredCount = 0;
+            ClientLayout layout = game.layout;
+            // the newest chat line is drawn 70 pixels into the chatbox, the input line 85
+            Point line = fixture.ui.toScreen(layout.chatbox.x + 100, layout.chatbox.y + 70, ClientLayout.AREA_CHATBOX);
+            Point input = fixture.ui.toScreen(layout.chatbox.x + 100, layout.chatbox.y + 85, ClientLayout.AREA_CHATBOX);
+            java.util.List<String> chatRows = java.util.List.of("Cancel", "Add ignore @whi@Zezima", "Add friend @whi@Zezima");
+
+            check(game.chatClickThrough(), "a transparent chatbox with the setting on lets clicks through");
+            hover(fixture, line);
+            check(rows(game).equals(java.util.List.of("Cancel", "Add ignore @whi@Zezima", "Add friend @whi@Zezima",
+                    "Walk here")), "the chat messages offer the game view's options above the chat line's: " + rows(game));
+            check(fixture.ui.panelAt(line.x, line.y, game.chatClickThrough()) == ResizableUi.NONE,
+                    "models under the chat messages can be picked");
+            check(CameraDrag.canStart(game), "a middle drag over the chat messages turns the camera");
+            game.anInt28 = 2;
+            game.updateMouseClicks();
+            check(game.isContextMenuActive && game.anInt1304 == ClientLayout.AREA_VIEWPORT && game.anInt1183 == 4,
+                    "right-clicking the chat messages opens the game view's menu without the chatbox settings");
+
+            game.isContextMenuActive = false;
+            hover(fixture, input);
+            check(game.anInt1183 == 1, "the input line offers no game view options");
+            game.anInt28 = 2;
+            game.updateMouseClicks();
+            check(game.isContextMenuActive && game.anInt1304 == ClientLayout.AREA_CHATBOX
+                    && rows(game).equals(java.util.List.of("Cancel", "Click through chatbox: On",
+                    "Transparent chatbox: On", "Colored game messages: On")),
+                    "right-clicking the input line opens the chatbox menu with the click through row: " + rows(game));
+            int menuX = layout.chatbox.x + game.anInt1305 + 4;
+            int menuY = layout.chatbox.y + game.anInt1306 + 57;
+            Point row = fixture.ui.toScreen(menuX, menuY, ClientLayout.AREA_CHATBOX);
+            fixture.sample(row, row);
+            int position = game.outBuffer.position;
+            game.anInt28 = 1;
+            game.updateMouseClicks();
+            check(!client.settings.clickThroughChatbox && !ClientSettings.load().clickThroughChatbox
+                    && !game.isContextMenuActive && game.outBuffer.position == position,
+                    "the click through row turns the setting off and saves it without sending a packet");
+
+            check(!game.chatClickThrough(), "click through off keeps the chat messages");
+            hover(fixture, line);
+            check(rows(game).equals(chatRows), "with click through off the chat messages offer only the chat line");
+            check(fixture.ui.panelAt(line.x, line.y, game.chatClickThrough()) == ClientLayout.AREA_CHATBOX
+                    && !CameraDrag.canStart(game), "with click through off the chat messages are the chatbox's");
+
+            client.settings.clickThroughChatbox = true;
+            client.settings.transparentChatbox = false;
+            hover(fixture, line);
+            check(!game.chatClickThrough() && rows(game).equals(chatRows), "an opaque chatbox keeps its clicks");
+            client.settings.transparentChatbox = true;
+            game.chatboxInterfaceType = 1;
+            check(!game.chatClickThrough(), "a prompt in the chatbox keeps its clicks");
+            game.chatboxInterfaceType = 0;
+            game.anInt1169 = 123;
+            check(!game.chatClickThrough(), "an interface open in the game view leaves the chat to the chatbox");
+            game.anInt1169 = -1;
+            check(game.chatClickThrough(), "click through comes back with the chat messages");
+        } finally {
+            client.settings = previousSettings;
+            Model.hoveredCount = previousHovered;
+        }
+    }
+
+    private static void hover(Fixture fixture, Point point) {
+        fixture.sample(point, point);
+        fixture.game.isContextMenuActive = false;
+        fixture.game.generateContextOptions(-521);
+    }
+
+    private static java.util.List<String> rows(client game) {
+        return java.util.Arrays.asList(game.rightClickOptions).subList(0, game.anInt1183);
     }
 
     private static void scrollbarOwnership() throws Exception {

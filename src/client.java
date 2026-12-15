@@ -47,6 +47,7 @@ public class client extends JagApplet {
      */
     private static final int GAME_MESSAGE_COLORS_ACTION = 10000;
     private static final int TRANSPARENT_CHATBOX_ACTION = 10001;
+    private static final int CLICK_THROUGH_CHATBOX_ACTION = 10002;
     /** Menu actions of the status orbs: this value plus one of the {@link StatusOrbs} constants. */
     private static final int STATUS_ORB_ACTION = 10010;
     /** Menu actions of the prayer orb: turn the quick prayers on or off, and start or finish choosing them. */
@@ -120,6 +121,10 @@ public class client extends JagApplet {
     private JagImageProducer contextMenuImage;
     private final PanelArtwork panelArtwork = new PanelArtwork();
     private boolean contextMenuOverlayDrawn;
+    /** The skills tab tooltip, drawn over everything like the context menu, see {@link #drawSkillTooltip()}. */
+    private JagImageProducer skillTooltipImage;
+    /** Where the fixed layout drew the skill tooltip last frame (x, y, width, height), or null. */
+    private int[] skillTooltipArea;
 
     private static int PROCESS_PACKET_COUNT = 100;//5
     private static final int RECONNECT_ACCOUNT_ONLINE_RETRIES = 2;
@@ -651,7 +656,7 @@ public class client extends JagApplet {
     /**
      * Scrolls and zooms with the mouse wheel, and holds the camera and minimap zoom it picked.
      */
-    final MouseWheel mouseWheel = new MouseWheel();
+    final MouseWheel mouseWheel = new MouseWheel(settings.cameraZoom, settings.minimapZoom);
 
     /**
      * Turns the camera while the middle mouse button is dragged over the game view.
@@ -780,7 +785,10 @@ public class client extends JagApplet {
             settings = ClientSettings.load();
             client cl = new client();
             cl.startupClientSize = settings.clientSize;
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> settings.save()));
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                cl.storeZoom();
+                settings.save();
+            }));
             cl.start(765, 503);
         } catch (Exception exception) {
             reportStartupFailure();
@@ -1456,6 +1464,42 @@ public class client extends JagApplet {
         settings.save();
         aBoolean1240 = true;
         aBoolean1181 = true;
+    }
+
+    void setClickThroughChatbox(boolean enabled) {
+        if (settings.clickThroughChatbox == enabled) return;
+        settings.clickThroughChatbox = enabled;
+        settings.save();
+    }
+
+    void setChatboxShadow(boolean enabled) {
+        if (settings.chatboxShadow == enabled) return;
+        settings.chatboxShadow = enabled;
+        settings.save();
+    }
+
+    void setSkillTooltips(boolean enabled) {
+        if (settings.skillTooltips == enabled) return;
+        settings.skillTooltips = enabled;
+        settings.save();
+        aBoolean1181 = true;
+    }
+
+    /** Copies the mouse wheel's camera and minimap zoom into the settings, which saving then writes. */
+    void storeZoom() {
+        settings.cameraZoom = mouseWheel.cameraZoom();
+        settings.minimapZoom = mouseWheel.minimapZoom();
+    }
+
+    /**
+     * Saves the camera and minimap zoom once the mouse wheel has rested for a second after changing them, so scrolling
+     * writes the settings file once rather than on every notch.
+     */
+    private void saveZoomWhenSettled() {
+        if (mouseWheel.zoomSettled(System.nanoTime())) {
+            storeZoom();
+            settings.save();
+        }
     }
 
     /**
@@ -5375,6 +5419,7 @@ public class client extends JagApplet {
                 sendOutgoingPackets(anInt1183 - 1, 8);
             }
             if (j == 2 && anInt1183 > 0) {
+                addClickThroughChatboxOption();
                 addTransparentChatboxOption();
                 addGameMessageColorOption();
                 method108(811);
@@ -5395,7 +5440,7 @@ public class client extends JagApplet {
      */
     private void addGameMessageColorOption() {
         if (super.anInt28 != 2 || !canToggleGameMessageColors()
-                || !layout.isInChatbox(super.anInt29, super.anInt30)
+                || !layout.isInChatbox(super.anInt29, super.anInt30) || passesThroughChat(super.anInt29, super.anInt30)
                 || anInt1183 >= rightClickOptions.length) return;
         rightClickOptions[anInt1183] = "Colored game messages: " + (settings.coloredGameMessages ? "On" : "Off");
         anIntArray981[anInt1183] = GAME_MESSAGE_COLORS_ACTION;
@@ -5424,11 +5469,49 @@ public class client extends JagApplet {
      */
     private void addTransparentChatboxOption() {
         if (super.anInt28 != 2 || !layout.resizable || !canToggleGameMessageColors()
-                || !layout.isInChatbox(super.anInt29, super.anInt30)
+                || !layout.isInChatbox(super.anInt29, super.anInt30) || passesThroughChat(super.anInt29, super.anInt30)
                 || anInt1183 >= rightClickOptions.length) return;
         rightClickOptions[anInt1183] = "Transparent chatbox: " + (settings.transparentChatbox ? "On" : "Off");
         anIntArray981[anInt1183] = TRANSPARENT_CHATBOX_ACTION;
         anInt1183++;
+    }
+
+    /**
+     * Adds the click through setting below the transparent chatbox setting while the chatbox is transparent, over the
+     * parts of the chatbox that still take clicks (the input line and the scrollbar).
+     */
+    private void addClickThroughChatboxOption() {
+        if (super.anInt28 != 2 || !isChatboxTransparent()
+                || !layout.isInChatbox(super.anInt29, super.anInt30) || passesThroughChat(super.anInt29, super.anInt30)
+                || anInt1183 >= rightClickOptions.length) return;
+        rightClickOptions[anInt1183] = "Click through chatbox: " + (settings.clickThroughChatbox ? "On" : "Off");
+        anIntArray981[anInt1183] = CLICK_THROUGH_CHATBOX_ACTION;
+        anInt1183++;
+    }
+
+    /**
+     * True while clicks on the chat messages of the transparent chatbox go to the game view behind them: the setting is
+     * on, the chatbox is transparent, so it shows no dialogue, prompt or text entry, and no interface is open in the
+     * game view, which would take no world clicks anyway.
+     */
+    boolean chatClickThrough() {
+        return settings.clickThroughChatbox && anInt1169 == -1 && isChatboxTransparent();
+    }
+
+    /** True if a point is on the chat messages of a transparent chatbox that lets clicks through, see {@link #chatClickThrough()}. */
+    private boolean passesThroughChat(int x, int y) {
+        return chatClickThrough() && layout.isInChatMessages(x, y);
+    }
+
+    /**
+     * Adds the options of the chat line under the mouse (add friend, add ignore, accept trade), as the chatbox does, for
+     * a menu over the chat messages of a click through chatbox. They go below the game view's options, so a left click
+     * still acts on the game view.
+     */
+    private void addChatLineOptions() {
+        if (anInt1146 != 0 || anInt1171 != 0 || chatboxInterfaceType != 0 || !layout.isInChatbox(super.mouseX, super.mouseY)
+                || super.mouseY >= 434 + layout.chatboxDy + layout.chatShift || super.mouseX >= 426) return;
+        method113(466, super.mouseX - layout.chatbox.x, super.mouseY - layout.chatbox.y);
     }
 
     /**
@@ -7005,6 +7088,11 @@ public class client extends JagApplet {
             shouldRenderUI = true;
             contextMenuOverlayDrawn = false;
         }
+        if (skillTooltipArea != null) {
+            // the fixed layout keeps last frame's pixels, so a tooltip that moved, grew or went needs the frame again
+            if (!Arrays.equals(skillTooltipArea, skillTooltipBox(new String[1][]))) shouldRenderUI = true;
+            skillTooltipArea = null;
+        }
         if (anInt1053 != -1 && (loadingStage == 2 || super.imageProducer != null)) {
             if (loadingStage == 2) {
                 updateInterfaceAnimations(anInt951, anInt1053);
@@ -7289,8 +7377,11 @@ public class client extends JagApplet {
             ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
         }
         if (resizableUi != null) {
-            resizableUi.present((Graphics2D) super.graphics);
+            // the game view is only drawn again while the map is loaded, and the shadow must not darken it twice
+            resizableUi.present((Graphics2D) super.graphics,
+                    settings.chatboxShadow && loadingStage == 2 && !isChatboxTransparent());
         }
+        drawSkillTooltip();
         if (isContextMenuActive) {
             drawContextMenuOverlay();
         }
@@ -8845,6 +8936,7 @@ public class client extends JagApplet {
         } else {
             updateGame28((byte) 4);
         }
+        saveZoomWhenSettled();
         method77(false);
     }
 
@@ -8876,7 +8968,7 @@ public class client extends JagApplet {
         anInt915 = 0;
         anInt1315 = 0;
         prepareBank();
-        if (layout.isInViewport(super.mouseX, super.mouseY)) {
+        if (layout.isInViewport(super.mouseX, super.mouseY, chatClickThrough())) {
             if (anInt1169 != -1) {
                 JagInterface modal = JagInterface.forId(anInt1169);
                 java.awt.Point origin = layout.modalOrigin(modal.width, modal.height);
@@ -8886,6 +8978,7 @@ public class client extends JagApplet {
                 if (bankButton != -1) addClientOption(BankButtons.OPTIONS[bankButton], BANK_BUTTON_ACTION + bankButton);
                 addBankTabOptions(origin);
             } else {
+                if (passesThroughChat(super.mouseX, super.mouseY)) addChatLineOptions();
                 generateContextOptions43((byte) 7);
                 if (layout.resizable && ViewportHudLayout.supports(walkableInterfaceId)) {
                     method66(layout.viewport.y, JagInterface.forId(walkableInterfaceId), 0, 0,
@@ -8912,6 +9005,7 @@ public class client extends JagApplet {
                 method66(layout.inventory.y, JagInterface.forId(anIntArray1081[tabId]), 1, 0, layout.inventory.x, super.mouseX, 23658,
                         super.mouseY);
             }
+        hideSkillPopup();
         if (anInt915 != anInt1280) {
             aBoolean1181 = true;
             anInt1280 = anInt915;
@@ -8922,7 +9016,7 @@ public class client extends JagApplet {
         }
         anInt915 = 0;
         anInt1315 = 0;
-        if (layout.isInChatbox(super.mouseX, super.mouseY))
+        if (layout.isInChatbox(super.mouseX, super.mouseY) && !passesThroughChat(super.mouseX, super.mouseY))
             if (anInt988 != -1) {
                 method66(layout.chatbox.y, JagInterface.forId(anInt988), 2, 0, layout.chatbox.x, super.mouseX, 23658, super.mouseY);
             } else if (anInt1191 != -1) {
@@ -9952,7 +10046,7 @@ public class client extends JagApplet {
             isContextMenuActive = true;
             return;
         }
-        if (layout.isInViewport(super.anInt29, super.anInt30)) {
+        if (layout.isInViewport(super.anInt29, super.anInt30, chatClickThrough())) {
             int menuWidth = anInt1169 != -1 ? layout.usableGameArea.width : layout.viewport.width;
             int menuHeight = anInt1169 != -1 ? layout.usableGameArea.height : layout.viewport.height;
             int j1 = super.anInt29 - layout.viewport.x - j / 2;
@@ -9991,7 +10085,7 @@ public class client extends JagApplet {
             anInt1307 = j;
             anInt1308 = 15 * anInt1183 + 22;
         }
-        if (layout.isInChatbox(super.anInt29, super.anInt30)) {
+        if (layout.isInChatbox(super.anInt29, super.anInt30) && !passesThroughChat(super.anInt29, super.anInt30)) {
             int l1 = super.anInt29 - layout.chatbox.x - j / 2;
             if (l1 < 0)
                 l1 = 0;
@@ -10613,6 +10707,12 @@ public class client extends JagApplet {
         if (i1 == TRANSPARENT_CHATBOX_ACTION) {
             if (isContextMenuActive && anInt1304 == ClientLayout.AREA_CHATBOX && canToggleGameMessageColors()) {
                 setTransparentChatbox(!settings.transparentChatbox);
+            }
+            return;
+        }
+        if (i1 == CLICK_THROUGH_CHATBOX_ACTION) {
+            if (isContextMenuActive && anInt1304 == ClientLayout.AREA_CHATBOX && canToggleGameMessageColors()) {
+                setClickThroughChatbox(!settings.clickThroughChatbox);
             }
             return;
         }
@@ -11997,6 +12097,94 @@ public class client extends JagApplet {
 
     public void drawContextMenu() {
         drawContextMenu(anInt1305, anInt1306);
+    }
+
+    /**
+     * The skill under the mouse in the skills tab while its tooltip may show, or -1: the setting is on, the map is
+     * loaded (in the resizable layout the game view under the tooltip is only drawn again then), and no menu or
+     * interface covers the tab.
+     */
+    private int hoveredSkill() {
+        if (!settings.skillTooltips || !isLoggedIn || loadingStage != 2 || isContextMenuActive || anInt1053 != -1
+                || anInt1089 != -1 || optionsPanelShown()) return -1;
+        int x = super.mouseX, y = super.mouseY;
+        if (!layout.isInInventory(x, y) || (layout.resizable && !layout.isOverPanel(x, y))) return -1;
+        int root = anIntArray1081[tabId];
+        if (root < 0 || JagInterface.interfaces == null || root >= JagInterface.interfaces.length) return -1;
+        return SkillTooltip.skillAt(JagInterface.forId(root), x - layout.inventory.x, y - layout.inventory.y);
+    }
+
+    /** Keeps the 377 experience box at the bottom of the skills tab hidden while the skill tooltip shows the same. */
+    private void hideSkillPopup() {
+        if (anInt915 == 0 || !settings.skillTooltips || anInt1089 != -1 || anIntArray1081[tabId] == -1) return;
+        if (SkillTooltip.isPopup(JagInterface.forId(anIntArray1081[tabId]), anInt915)) anInt915 = 0;
+    }
+
+    /**
+     * Where the skill tooltip goes this frame (x, y, width, height), or null when none shows.
+     *
+     * @param lines receives the tooltip's lines in its first element
+     */
+    private int[] skillTooltipBox(String[][] lines) {
+        int skill = hoveredSkill();
+        if (skill == -1) return null;
+        lines[0] = SkillTooltip.lines(skill, anIntArray843[skill], anIntArray1054[skill]);
+        JagFont font = fontChatboxButtons;
+        int width = 0;
+        for (String line : lines[0]) width = Math.max(width, font.method472((byte) 35, line));
+        width += 6;
+        int height = lines[0].length * (font.anInt1506 + 1) + 7;
+        int screenWidth = layout.resizable ? layout.viewport.width : ClientLayout.FIXED_WIDTH;
+        int screenHeight = layout.resizable ? layout.viewport.height : ClientLayout.FIXED_HEIGHT;
+        int[] position = SkillTooltip.place(super.mouseX, super.mouseY, width, height, screenWidth, screenHeight);
+        return new int[] {position[0], position[1], width, height};
+    }
+
+    /**
+     * Draws the skill tooltip beside the mouse after every panel, in an image of its own like the context menu, so it
+     * can reach past the side panel. In the fixed layout the next frame draws the frame again when the tooltip moved
+     * or went, to remove it.
+     */
+    private void drawSkillTooltip() {
+        String[][] text = new String[1][];
+        int[] box = skillTooltipBox(text);
+        if (box == null) return;
+        String[] lines = text[0];
+        JagFont font = fontChatboxButtons;
+        int width = box[2], height = box[3];
+        int lineHeight = font.anInt1506 + 1;
+        int[] previousPixels = Drawable.pixels;
+        InterfaceRaster previousRaster = Drawable.interfaceRaster;
+        int previousWidth = Drawable.width;
+        int previousHeight = Drawable.height;
+        int previousStartX = Drawable.startX;
+        int previousStartY = Drawable.startY;
+        int previousEndX = Drawable.endX;
+        int previousEndY = Drawable.endY;
+        try {
+            if (skillTooltipImage == null || skillTooltipImage.width != width || skillTooltipImage.height != height) {
+                skillTooltipImage = new JagImageProducer(width, height, getParentComponent());
+            } else {
+                skillTooltipImage.pushPixels();
+            }
+            Drawable.drawFullRect(0, 0, width, height, SkillTooltip.BACKGROUND);
+            Drawable.drawRect(0, 0, width, height, SkillTooltip.BORDER);
+            for (int index = 0; index < lines.length; index++) {
+                font.drawString(lines[index], SkillTooltip.TEXT, 3, font.anInt1506 + 2 + index * lineHeight, false);
+            }
+            Graphics2D graphics = (Graphics2D) super.graphics.create();
+            try {
+                graphics.setComposite(AlphaComposite.SrcOver);
+                drawInterfaceImage(skillTooltipImage, box[0], box[1], graphics);
+            } finally {
+                graphics.dispose();
+            }
+            skillTooltipArea = layout.resizable ? null : box;
+        } finally {
+            Drawable.putPixels(previousWidth, previousHeight, previousPixels);
+            Drawable.interfaceRaster = previousRaster;
+            Drawable.recalcEdges(previousStartY, previousStartX, previousEndY, previousEndX, true);
+        }
     }
 
     /**
@@ -13708,7 +13896,7 @@ public class client extends JagApplet {
         gameViewportImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
         Model.isPickingEnabled = resizableUi == null
-                || resizableUi.panelAt(super.screenMouseX, super.screenMouseY) == ResizableUi.NONE;
+                || resizableUi.panelAt(super.screenMouseX, super.screenMouseY, chatClickThrough()) == ResizableUi.NONE;
         Model.hoveredCount = 0;
         Model.mouseX = super.screenMouseX - layout.viewport.x;
         Model.mouseY = super.screenMouseY - layout.viewport.y;

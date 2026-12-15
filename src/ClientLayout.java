@@ -67,6 +67,8 @@ public final class ClientLayout {
     public final int tabIconsBottomCrop;
     /** Width of the part of the chatbox frame that sticks out to the right of the chatbox (496 to 516). */
     public static final int CHAT_CORNER_WIDTH = 20;
+    /** Size of the chat message lines at the chatbox origin, left of the scrollbar and above the input line. */
+    public static final int CHAT_MESSAGES_WIDTH = 463, CHAT_MESSAGES_HEIGHT = 77;
 
     /* Stone frame pieces around the panels. The top edge, left edge and minimap pieces are only drawn in the fixed
      * layout. The chatbox and inventory pieces are drawn in both layouts and move with their panels. */
@@ -163,6 +165,8 @@ public final class ClientLayout {
         // everything the two blocks cover, including their frame pieces
         inventoryBlock = new Rectangle(516 + dx, 160 + dy, 249, 343);
         chatboxBlock = new Rectangle(0, 338 + dy, 516, 165);
+        chatMessages = new Rectangle(chatboxBlock.x, chatboxBlock.y,
+                chatbox.x + CHAT_MESSAGES_WIDTH - chatboxBlock.x, chatbox.y + CHAT_MESSAGES_HEIGHT - chatboxBlock.y);
 
         Rectangle spacious = StatusOrbs.SPACIOUS_BOUNDS;
         spaciousOrbs = resizable && minimap.y + spacious.y + spacious.height <= inventoryBlock.y;
@@ -193,6 +197,12 @@ public final class ClientLayout {
     public final Rectangle chatboxBlock;
 
     /**
+     * The top left of the chatbox block, down to the input line and up to the scrollbar: the chat messages and the frame
+     * above and left of them. A transparent chatbox shows only text here, so clicks can go through to the game view.
+     */
+    public final Rectangle chatMessages;
+
+    /**
      * Centers an unchanged native interface in its parent, recomputed from the current window dimensions.
      * Fixed mode retains the cache's original offsets. Oversized roots stay pinned to the parent's top-left.
      */
@@ -203,12 +213,27 @@ public final class ClientLayout {
 
     /** True if the point is over one of the panels drawn on top of the viewport (resizable layout only). */
     public boolean isOverPanel(int x, int y) {
+        return isOverPanel(x, y, false);
+    }
+
+    /**
+     * True if the point is over one of the panels drawn on top of the viewport (resizable layout only).
+     *
+     * @param chatClickThrough true to leave {@link #chatMessages} to the game view, for a transparent chatbox that
+     *                         lets clicks through
+     */
+    public boolean isOverPanel(int x, int y, boolean chatClickThrough) {
         return resizable && ((minimap.contains(x, y) && (!ResizableMinimap.enabled()
                 || ResizableMinimap.contains(x - minimap.x, y - minimap.y)))
                 || isOverStatusOrb(x, y)
                 || (inventoryBlock.contains(x, y) && (!ResizableSidebar.enabled()
                     || ResizableSidebar.contains(x - inventoryBlock.x, y - inventoryBlock.y)))
-                || chatboxBlock.contains(x, y));
+                || (chatboxBlock.contains(x, y) && !(chatClickThrough && chatMessages.contains(x, y))));
+    }
+
+    /** True if the point is over the chat messages part of the chatbox block, see {@link #chatMessages}. */
+    public boolean isInChatMessages(int x, int y) {
+        return resizable && chatMessages.contains(x, y);
     }
 
     /** True if the status orbs are shown and the point is over one of them or its badge. */
@@ -235,7 +260,16 @@ public final class ClientLayout {
 
     /** True if the point is over the game view and not hidden by a panel. */
     public boolean isInViewport(int x, int y) {
-        return isInside(viewport, x, y) && !isOverPanel(x, y);
+        return isInViewport(x, y, false);
+    }
+
+    /**
+     * True if the point is over the game view and not hidden by a panel.
+     *
+     * @param chatClickThrough true to count {@link #chatMessages} as game view, see {@link #isOverPanel(int, int, boolean)}
+     */
+    public boolean isInViewport(int x, int y, boolean chatClickThrough) {
+        return isInside(viewport, x, y) && !isOverPanel(x, y, chatClickThrough);
     }
 
     public boolean isInInventory(int x, int y) {

@@ -34,7 +34,7 @@ public final class ClientConfiguration {
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
             "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "tabKeybinds", "hideRoofs",
-            "middleMouseCamera",
+            "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
             "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects", "splitPrivateChat");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
@@ -63,6 +63,11 @@ public final class ClientConfiguration {
         values.putIfAbsent("tabKeybinds", TabKeybinds.DEFAULT);
         values.putIfAbsent("hideRoofs", "false");
         values.putIfAbsent("middleMouseCamera", "true");
+        values.putIfAbsent("cameraZoom", "512");
+        values.putIfAbsent("minimapZoom", "256");
+        values.putIfAbsent("clickThroughChatbox", "false");
+        values.putIfAbsent("chatboxShadow", "true");
+        values.putIfAbsent("skillTooltips", "true");
         validate();
     }
 
@@ -206,6 +211,18 @@ public final class ClientConfiguration {
         if (value.equalsIgnoreCase("true")) return true;
         if (value.equalsIgnoreCase("false")) return false;
         throw invalid(key, "must be true or false");
+    }
+
+    /**
+     * Reads a number that is pulled into its range instead of rejected, or the fallback when it is not a number, for
+     * values the client saves by itself such as the zoom.
+     */
+    public int clampedInteger(String key, int minimum, int maximum, int fallback) {
+        try {
+            return Math.max(minimum, Math.min(maximum, Integer.parseInt(optionalString(key, "").trim())));
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
     }
 
     public int integer(String key, int minimum, int maximum) {
@@ -385,7 +402,8 @@ public final class ClientConfiguration {
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
-                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera"))
+                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
+                "clickThroughChatbox", "chatboxShadow", "skillTooltips"))
             bool(key);
         tabKeybinds();
         if (bool("rsaEnabled")) {

@@ -23,6 +23,8 @@ public final class MouseWheelTest {
             chatScrolling();
             interfaceScrolling();
             optionsPanelScrolling();
+            zoomPersistence(configurationFixture);
+            clickThroughChatMargin();
             System.out.println("MouseWheelTest passed");
         }
     }
@@ -304,6 +306,101 @@ public final class MouseWheelTest {
         wheel.scroll(game, NOTCH);
         check(panel.scroll() == 0 && SceneGraph.getCameraZoom() == CLASSIC,
                 "a page whose rows fit neither scrolls nor zooms the camera");
+    }
+
+    /**
+     * With a click through chatbox, the strips left of and above the chat messages belong to the game view, so the
+     * wheel zooms the camera there as it does over the rest of the game view, and still scrolls the chat messages.
+     */
+    private static void clickThroughChatMargin() throws Exception {
+        ClientSettings previous = client.settings;
+        try {
+            client.settings = new ClientSettings();
+            client.settings.transparentChatbox = true;
+            ClientLayout layout = ClientLayout.create(true, 1257, 681, false);
+            client game = loggedInClient(layout);
+            game.anInt1107 = 300;
+            MouseWheel wheel = new MouseWheel();
+            move(game, 5, layout.chatboxBlock.y + 50);
+            wheel.scroll(game, -NOTCH);
+            check(SceneGraph.getCameraZoom() == CLASSIC, "without click through the chat margin is the chatbox's");
+            client.settings.clickThroughChatbox = true;
+            wheel.scroll(game, -NOTCH);
+            check(SceneGraph.getCameraZoom() > CLASSIC, "with click through the wheel zooms over the chat margin");
+            int zoomed = SceneGraph.getCameraZoom();
+            move(game, layout.chatbox.x + 100, layout.chatbox.y + 30);
+            wheel.scroll(game, -NOTCH);
+            check(SceneGraph.getCameraZoom() == zoomed && game.anInt851 > 0,
+                    "over the chat messages the wheel still scrolls the chat");
+        } finally {
+            client.settings = previous;
+            SceneGraph.setCameraZoom(CLASSIC);
+        }
+    }
+
+    /**
+     * Saved zooms come back pulled into their ranges, a zoom is saved once when the wheel has rested, a notch that
+     * changes nothing saves nothing, and both zooms survive a settings round trip, bad values included.
+     */
+    private static void zoomPersistence(ClientConfigurationFixture fixture) throws Exception {
+        long delay = MouseWheel.ZOOM_SAVE_DELAY_NANOS;
+        try {
+            MouseWheel outside = new MouseWheel(5_000, 1);
+            check(outside.cameraZoom() == SceneGraph.MAX_CAMERA_ZOOM && outside.minimapZoom() == MinimapZoom.MIN
+                    && SceneGraph.getCameraZoom() == SceneGraph.MAX_CAMERA_ZOOM,
+                    "saved zooms out of range are pulled in, and the camera starts at the saved zoom");
+            MouseWheel wheel = new MouseWheel(700, 300);
+            check(wheel.cameraZoom() == 700 && wheel.minimapZoom() == 300 && SceneGraph.getCameraZoom() == 700,
+                    "saved zooms in range come back as they were");
+            check(!wheel.zoomSettled(System.nanoTime() + 10 * delay), "nothing is saved before the wheel zooms");
+
+            ClientLayout fixed = ClientLayout.create(false, 765, 503, false);
+            client game = loggedInClient(fixed);
+            move(game, 260, 170);
+            wheel.scroll(game, -NOTCH);
+            wheel.scroll(game, -NOTCH);
+            long scrolled = System.nanoTime();
+            check(wheel.cameraZoom() > 700, "the wheel zooms the restored camera");
+            check(!wheel.zoomSettled(scrolled), "a zoom is not saved while the wheel may still be turning");
+            check(wheel.zoomSettled(scrolled + delay), "a zoom is saved once the wheel rests for a second");
+            check(!wheel.zoomSettled(scrolled + 2 * delay), "and saved only once");
+
+            move(game, fixed.minimap.x + 98, fixed.minimap.y + 80);
+            wheel.scroll(game, NOTCH);
+            check(wheel.minimapZoom() < 300 && wheel.zoomSettled(System.nanoTime() + delay),
+                    "a minimap zoom is saved the same way");
+
+            MouseWheel widest = new MouseWheel(SceneGraph.MIN_CAMERA_ZOOM, MinimapZoom.MIN);
+            move(game, 260, 170);
+            widest.scroll(game, NOTCH);
+            move(game, fixed.minimap.x + 98, fixed.minimap.y + 80);
+            widest.scroll(game, NOTCH);
+            check(!widest.zoomSettled(System.nanoTime() + 2 * delay), "a notch past the limits changes and saves nothing");
+        } finally {
+            SceneGraph.setCameraZoom(CLASSIC);
+        }
+
+        java.util.Properties properties = ClientConfigurationFixture.read(fixture.path());
+        properties.setProperty("cameraZoom", "99999");
+        properties.setProperty("minimapZoom", "far");
+        ClientConfigurationFixture.write(fixture.path(), properties);
+        ClientSettings loaded = ClientSettings.load();
+        check(loaded.cameraZoom == SceneGraph.MAX_CAMERA_ZOOM && loaded.minimapZoom == MinimapZoom.DEFAULT,
+                "a saved zoom out of range is pulled in, and one that is not a number falls back to the default");
+        loaded.cameraZoom = 640;
+        loaded.minimapZoom = 384;
+        loaded.save();
+        java.util.Properties saved = ClientConfigurationFixture.read(fixture.path());
+        check("640".equals(saved.getProperty("cameraZoom")) && "384".equals(saved.getProperty("minimapZoom")),
+                "both zooms are written to client.properties");
+        ClientSettings again = ClientSettings.load();
+        check(again.cameraZoom == 640 && again.minimapZoom == 384, "both zooms are read back");
+        properties.remove("cameraZoom");
+        properties.remove("minimapZoom");
+        ClientConfigurationFixture.write(fixture.path(), properties);
+        ClientSettings defaults = ClientSettings.load();
+        check(defaults.cameraZoom == CLASSIC && defaults.minimapZoom == MinimapZoom.DEFAULT,
+                "a file without zooms starts at the classic camera and minimap");
     }
 
     /**

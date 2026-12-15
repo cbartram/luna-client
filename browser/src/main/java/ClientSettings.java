@@ -28,6 +28,13 @@ public final class ClientSettings {
     public TabKeybinds tabKeybinds = ClientConfiguration.get().tabKeybinds();
     public boolean hideRoofs = ClientConfiguration.get().bool("hideRoofs");
     public boolean middleMouseCamera = ClientConfiguration.get().bool("middleMouseCamera");
+    public int cameraZoom = ClientConfiguration.get().clampedInteger("cameraZoom", SceneGraph.MIN_CAMERA_ZOOM,
+            SceneGraph.MAX_CAMERA_ZOOM, ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE);
+    public int minimapZoom = ClientConfiguration.get().clampedInteger("minimapZoom", MinimapZoom.MIN, MinimapZoom.MAX,
+            MinimapZoom.DEFAULT);
+    public boolean clickThroughChatbox = ClientConfiguration.get().bool("clickThroughChatbox");
+    public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
+    public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
 
     public ClientSettings() {
         resetResizableSize();
@@ -52,7 +59,12 @@ public final class ClientSettings {
                     Map.entry("shiftClickDrop", Boolean.toString(shiftClickDrop)),
                     Map.entry("tabKeybinds", tabKeybinds.toString()),
                     Map.entry("hideRoofs", Boolean.toString(hideRoofs)),
-                    Map.entry("middleMouseCamera", Boolean.toString(middleMouseCamera))));
+                    Map.entry("middleMouseCamera", Boolean.toString(middleMouseCamera)),
+                    Map.entry("cameraZoom", Integer.toString(cameraZoom)),
+                    Map.entry("minimapZoom", Integer.toString(minimapZoom)),
+                    Map.entry("clickThroughChatbox", Boolean.toString(clickThroughChatbox)),
+                    Map.entry("chatboxShadow", Boolean.toString(chatboxShadow)),
+                    Map.entry("skillTooltips", Boolean.toString(skillTooltips))));
         } catch (IOException exception) {
             System.err.println("Unable to save browser client preferences.");
         }
