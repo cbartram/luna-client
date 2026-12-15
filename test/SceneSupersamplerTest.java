@@ -384,6 +384,13 @@ public final class SceneSupersamplerTest {
         }
         check(!scene.method285(300, 300, 0, 0, 1000, 0, 1000, 0),
                 "the factor one tile hit test keeps the original int arithmetic");
+        ThreeDimensionalCanvas.projectionScale = 3 * ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+        try {
+            check(scene.method285(300, 300, 0, 0, 1000, 0, 1000, 0),
+                    "a camera zoomed in past the classic projection keeps the long tile hit test at factor one");
+        } finally {
+            ThreeDimensionalCanvas.projectionScale = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
+        }
 
         SceneGraph.anInt470 = 52 * 128 + 64;
         SceneGraph.anInt471 = -600;
