@@ -264,6 +264,10 @@ public final class ParallelRasterizerTest {
         ThreeDimensionalCanvas.flatRaster(pixels, 127 * 2, 0x654321, 0, 0, 126);
         check(pixels[127 * 2] == 0x654321, "small viewports avoid parallel queue and scheduling overhead");
         ParallelRasterizer.end();
+        ParallelRasterizer.setThreadCount(0);
+        ParallelRasterizer.begin(true, new int[1280 * 720], 1280, 720);
+        check(!ParallelRasterizer.isActive(), "zero render threads draw a large resizable viewport serially");
+        ParallelRasterizer.end();
     }
 
     private static int[] background(int count) {

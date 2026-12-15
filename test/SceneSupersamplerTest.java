@@ -375,8 +375,15 @@ public final class SceneSupersamplerTest {
         JagImageProducer viewport = new JagImageProducer(WIDTH, HEIGHT, null);
         SceneGraph scene = new SceneGraph(new int[4][105][105], 104, 4, 104, (byte) 5);
         ScenegraphMember3 floor = new ScenegraphMember3(100, 100, 100, 100, -1, 0, true);
-        check(scene.method285(300, 300, 0, 0, 1000, 0, 1000, 0),
-                "the tile hit test survives cross products above the int range");
+        ThreeDimensionalCanvas.supersampling = true;
+        try {
+            check(scene.method285(300, 300, 0, 0, 1000, 0, 1000, 0),
+                    "a supersampled tile hit test survives cross products above the int range");
+        } finally {
+            ThreeDimensionalCanvas.supersampling = false;
+        }
+        check(!scene.method285(300, 300, 0, 0, 1000, 0, 1000, 0),
+                "the factor one tile hit test keeps the original int arithmetic");
 
         SceneGraph.anInt470 = 52 * 128 + 64;
         SceneGraph.anInt471 = -600;
@@ -558,7 +565,8 @@ public final class SceneSupersamplerTest {
 
     /**
      * Draws a triangle with two vertices 40000 pixels off screen, wider than the 16.16 edge walkers hold, serially and
-     * through the parallel rasterizer, and checks each row against the exact edge.
+     * through the parallel rasterizer, and checks each row against the exact edge. Triangles are split only in a
+     * supersampled pass, where such triangles occur.
      */
     private static void oversizedTriangles() {
         int width = 400;
@@ -567,6 +575,7 @@ public final class SceneSupersamplerTest {
         int previousColor = palette[100];
         int previousThreads = ParallelRasterizer.getThreadCount();
         palette[100] = FACE_COLOR;
+        ThreeDimensionalCanvas.supersampling = true;
         try {
             for (int threads : new int[] {1, 4}) {
                 for (boolean gouraud : new boolean[] {false, true}) {
@@ -593,6 +602,7 @@ public final class SceneSupersamplerTest {
                 }
             }
         } finally {
+            ThreeDimensionalCanvas.supersampling = false;
             palette[100] = previousColor;
             ParallelRasterizer.shutdown();
             ParallelRasterizer.setThreadCount(previousThreads);
