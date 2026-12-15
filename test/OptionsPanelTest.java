@@ -1,0 +1,668 @@
+import luna.ClientConfiguration;
+import luna.ClientConfigurationFixture;
+import luna.TabKeybinds;
+
+import java.io.RandomAccessFile;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Properties;
+import java.util.Set;
+
+/**
+ * Checks the settings panel that replaces the options tab: where each row and part is hit, scrolling, what using each
+ * kind of row does, drawing and clipping, the real pages, that the server rows click the options tab's own buttons, that
+ * the client rows apply and persist, and that the menu offers and runs the element under the mouse.
+ */
+public final class OptionsPanelTest {
+    private static final int SENTINEL = 0x00ff00ff;
+
+    /** Every options tab button the panel clicks: button, varp, the value it sets. */
+    private static final int[][] SERVER_BUTTONS = {
+            {906, 166, 1}, {908, 166, 2}, {910, 166, 3}, {912, 166, 4},
+            {930, 168, 4}, {931, 168, 3}, {932, 168, 2}, {933, 168, 1}, {934, 168, 0},
+            {941, 169, 4}, {942, 169, 3}, {943, 169, 2}, {944, 169, 1}, {945, 169, 0},
+            {914, 170, 1}, {913, 170, 0}, {915, 171, 0}, {916, 171, 1}, {957, 287, 1}, {958, 287, 0},
+            {12464, 427, 1}, {12465, 427, 0},
+    };
+
+    public static void main(String[] args) throws Exception {
+        try (ClientConfigurationFixture configurationFixture = ClientConfigurationFixture.install()) {
+            Varp[] previousVarps = Varp.varpTable;
+            JagInterface[] previousInterfaces = JagInterface.interfaces;
+            boolean previousFps = client.fps;
+            int previousDistance = SceneGraph.getResizableDrawDistanceIncrease();
+            int previousThreads = ParallelRasterizer.getThreadCount();
+            int previousSupersample = SceneSupersampler.factor();
+            ClientSettings previousSettings = client.settings;
+            try {
+                client.settings = new ClientSettings();
+                hitTesting();
+                using();
+                dragging();
+                scrolling();
+                drawing();
+                pages();
+                serverRows(configurationFixture);
+                clientRows(configurationFixture);
+                shown();
+                menuInput();
+                cacheChecks();
+            } finally {
+                Varp.varpTable = previousVarps;
+                JagInterface.interfaces = previousInterfaces;
+                client.fps = previousFps;
+                SceneGraph.setResizableDrawDistanceIncrease(previousDistance);
+                ParallelRasterizer.setThreadCount(previousThreads);
+                SceneSupersampler.setFactor(previousSupersample);
+                client.settings = previousSettings;
+            }
+            System.out.println("OptionsPanelTest passed");
+        }
+    }
+
+    /** A home page with one row of each kind, and a second page its first button opens. */
+    private static final class Sample {
+        final int[] toggled = {0}, chosen = {0}, slid = {1}, pressed = {0};
+        final OptionsPanel.Page home = new OptionsPanel.Page("Home");
+        final OptionsPanel.Page second = new OptionsPanel.Page("Second");
+        final OptionsPanel panel = new OptionsPanel(home);
+
+        Sample() {
+            home.toggle("Toggle", () -> toggled[0] == 1, on -> toggled[0] = on ? 1 : 0)
+                    .choice("Choice", new String[] {"A", "B", "C"}, () -> chosen[0], value -> chosen[0] = value)
+                    .slider("Slider", new String[] {"0", "1", "2", "3", "4"}, () -> slid[0], step -> slid[0] = step)
+                    .buttons(panel.link("Second", second),
+                            new OptionsPanel.Button("Press", "Press it", () -> pressed[0]++));
+            second.toggle("Other", () -> false, on -> { });
+        }
+
+        int middle(int row) {
+            return panel.rowTop(row) + panel.page().rows.get(row).height() / 2;
+        }
+    }
+
+    private static void hitTesting() {
+        Sample sample = new Sample();
+        OptionsPanel panel = sample.panel;
+        check(!panel.scrollable(), "four rows fit without a scrollbar");
+        check(panel.elementAt(60, sample.middle(0)) == 0, "a check box row is hit across its width");
+        check(panel.elementAt(3, sample.middle(0)) == OptionsPanel.NONE
+                        && panel.elementAt(OptionsPanel.WIDTH - 3, sample.middle(0)) == OptionsPanel.NONE,
+                "the margins are not part of a row");
+        int choice = OptionsPanel.PARTS;
+        check(panel.elementAt(20, sample.middle(1)) == OptionsPanel.NONE,
+                "the label of a choice does nothing, so a stray click cannot change it");
+        check(panel.elementAt(OptionsPanel.WIDTH - 6 - 38, sample.middle(1)) == choice + OptionsPanel.NEXT,
+                "the value of a choice picks the next value");
+        check(panel.elementAt(OptionsPanel.WIDTH - 6 - 76 + 5, sample.middle(1)) == choice + OptionsPanel.PREVIOUS,
+                "the left arrow of a choice picks the previous value");
+        check(panel.elementAt(OptionsPanel.WIDTH - 10, sample.middle(1)) == choice + OptionsPanel.NEXT,
+                "the right arrow of a choice picks the next value");
+        int slider = 2 * OptionsPanel.PARTS, sliderTop = panel.rowTop(2);
+        check(panel.elementAt(60, sliderTop + 4) == OptionsPanel.NONE, "the label of a slider is not a step");
+        check(panel.elementAt(7, sliderTop + 21) == slider, "the left end of a slider is its first step");
+        check(panel.elementAt(OptionsPanel.WIDTH - 7, sliderTop + 21) == slider + 4,
+                "the right end of a slider is its last step");
+        check(panel.elementAt(OptionsPanel.WIDTH / 2, sliderTop + 21) == slider + 2,
+                "the middle of a slider is its middle step");
+        int buttons = 3 * OptionsPanel.PARTS;
+        check(panel.elementAt(20, sample.middle(3)) == buttons && panel.elementAt(170, sample.middle(3)) == buttons + 1,
+                "each button of a row is hit on its own half");
+        check(panel.elementAt(OptionsPanel.WIDTH / 2, sample.middle(3)) == OptionsPanel.NONE,
+                "the gap between two buttons hits nothing");
+        check(panel.elementAt(60, panel.rowTop(3) + 40) == OptionsPanel.NONE, "below the last row is nothing");
+        check(panel.elementAt(10, 10) == OptionsPanel.NONE, "the home page has no back button");
+
+        check("Toggle @gre@Toggle".equals(panel.option(0)), "a check box offers Toggle");
+        check("Set @gre@Choice@whi@: B".equals(panel.option(choice + OptionsPanel.NEXT))
+                        && "Set @gre@Choice@whi@: C".equals(panel.option(choice + OptionsPanel.PREVIOUS)),
+                "the arrows of a choice name the value they pick, wrapping around");
+        check("Set @gre@Slider@whi@: 3".equals(panel.option(slider + 3)), "a slider step names its value");
+        check("Open @gre@Second".equals(panel.option(buttons)) && "Press it".equals(panel.option(buttons + 1)),
+                "buttons offer their own options");
+        check(panel.option(OptionsPanel.BACK) == null && panel.option(OptionsPanel.NONE) == null
+                        && panel.option(9 * OptionsPanel.PARTS) == null && panel.option(slider + 9) == null,
+                "nothing is offered for the home page's back button, no element, a missing row or step");
+
+        int[] menu = panel.menuElements(choice + OptionsPanel.NEXT);
+        check(Arrays.equals(menu, new int[] {choice + OptionsPanel.SELECT + 2, choice + OptionsPanel.NEXT}),
+                "a choice's menu lists the values the arrows do not pick, with the arrow as the left click");
+        check(Arrays.equals(panel.menuElements(0), new int[] {0}), "other rows offer only themselves");
+        check(panel.menuElements(OptionsPanel.NONE).length == 0, "nothing under the mouse offers nothing");
+
+        check((OptionsPanel.MAX_ROWS - 1) * OptionsPanel.PARTS + OptionsPanel.PARTS - 1 < OptionsPanel.BACK,
+                "every element of a full page stays below the back button");
+        check(client.OPTIONS_ACTION + OptionsPanel.BACK <= 11999, "the panel's actions stay in its allocated range");
+        OptionsPanel.Page full = new OptionsPanel.Page("Full");
+        for (int row = 0; row < OptionsPanel.MAX_ROWS; row++) full.toggle("Row " + row, () -> false, on -> { });
+        try {
+            full.toggle("One too many", () -> false, on -> { });
+            throw new AssertionError("a page refuses a row past MAX_ROWS");
+        } catch (IllegalStateException expected) {
+            // the page is full
+        }
+    }
+
+    private static void using() {
+        Sample sample = new Sample();
+        OptionsPanel panel = sample.panel;
+        int choice = OptionsPanel.PARTS, slider = 2 * OptionsPanel.PARTS, buttons = 3 * OptionsPanel.PARTS;
+        check(panel.use(0, false) && sample.toggled[0] == 1, "a check box turns on");
+        check(panel.use(0, false) && sample.toggled[0] == 0, "and off again");
+        check(panel.use(choice + OptionsPanel.PREVIOUS, false) && sample.chosen[0] == 2,
+                "the previous value of the first wraps to the last");
+        check(panel.use(choice + OptionsPanel.NEXT, false) && sample.chosen[0] == 0,
+                "the next value of the last wraps to the first");
+        check(panel.use(choice + OptionsPanel.SELECT + 1, false) && sample.chosen[0] == 1, "a listed value is picked");
+        check(!panel.use(choice + OptionsPanel.SELECT + 3, false) && sample.chosen[0] == 1, "a missing value is not");
+        check(panel.use(slider + 4, false) && sample.slid[0] == 4, "a slider step is picked");
+        check(panel.use(buttons + 1, false) && sample.pressed[0] == 1, "a button runs its action");
+        check(panel.use(buttons, false) && panel.page() == sample.second, "a link opens its page");
+        check(panel.elementAt(10, 10) == OptionsPanel.BACK && "Back".equals(panel.option(OptionsPanel.BACK)),
+                "every other page has a back button");
+        check(panel.use(OptionsPanel.BACK, false) && panel.page() == sample.home, "the back button goes home");
+        check(!panel.use(OptionsPanel.BACK, false) && !panel.use(OptionsPanel.NONE, false),
+                "the back button does nothing at home, and no element does nothing");
+    }
+
+    private static void dragging() {
+        Sample sample = new Sample();
+        OptionsPanel panel = sample.panel;
+        int slider = 2 * OptionsPanel.PARTS;
+        panel.use(slider + 2, false);
+        check(!panel.dragging() && !panel.drag(OptionsPanel.WIDTH - 7), "a step picked from the menu is not dragged");
+        panel.use(slider + 2, true);
+        check(panel.dragging() && sample.slid[0] == 2, "a left click on a slider starts dragging it");
+        check(panel.drag(OptionsPanel.WIDTH - 7) && sample.slid[0] == 4, "the slider follows the mouse");
+        check(!panel.drag(OptionsPanel.WIDTH + 40) && sample.slid[0] == 4, "and stops at its last step");
+        check(panel.drag(-40) && sample.slid[0] == 0, "and at its first step");
+        panel.endDrag();
+        check(!panel.dragging() && !panel.drag(OptionsPanel.WIDTH - 7) && sample.slid[0] == 0,
+                "releasing the button ends the drag");
+        panel.use(slider + 1, true);
+        panel.use(0, true);
+        check(!panel.dragging(), "using another row ends the drag");
+    }
+
+    private static void scrolling() {
+        OptionsPanel.Page home = new OptionsPanel.Page("Long");
+        for (int row = 0; row < 20; row++) home.toggle("Row " + row, () -> false, on -> { });
+        OptionsPanel panel = new OptionsPanel(home);
+        check(panel.scrollable() && panel.contentHeight() == 2 + 20 * 22 && panel.maxScroll() == 442 - 230,
+                "twenty rows need " + panel.contentHeight() + " pixels and scroll");
+        int firstRow = OptionsPanel.VIEW_TOP + 4;
+        check(panel.elementAt(60, firstRow) == 0, "the first row starts at the top of the view");
+        check(panel.elementAt(OptionsPanel.SCROLLBAR_X + 4, firstRow) == OptionsPanel.NONE,
+                "the rows leave the scrollbar alone");
+        check(panel.scrollBy(22) && panel.elementAt(60, firstRow) == OptionsPanel.PARTS, "scrolling moves the rows up");
+        check(panel.elementAt(60, OptionsPanel.VIEW_TOP - 1) == OptionsPanel.NONE,
+                "a row scrolled above the view is not hit");
+        check(panel.scrollBy(10_000) && panel.scroll() == panel.maxScroll(), "scrolling stops at the last row");
+        check(!panel.scrollBy(1), "and reports nothing moved past it");
+        check(panel.elementAt(60, OptionsPanel.VIEW_TOP + OptionsPanel.VIEW_HEIGHT - 8) == 19 * OptionsPanel.PARTS,
+                "the last row ends at the bottom of the view");
+        panel.setScroll(-5);
+        check(panel.scroll() == 0, "the scroll position cannot go above the first row");
+        panel.setScroll(40);
+        panel.open(home);
+        check(panel.scroll() == 0, "opening a page shows its top");
+    }
+
+    private static void drawing() {
+        int[] pixels = new int[OptionsPanel.WIDTH * OptionsPanel.HEIGHT];
+        Sample sample = new Sample();
+        int[] unticked = draw(sample.panel, OptionsPanel.NONE, pixels);
+        sample.toggled[0] = 1;
+        int[] ticked = draw(sample.panel, OptionsPanel.NONE, pixels);
+        check(!Arrays.equals(unticked, ticked), "a ticked check box is drawn differently");
+        int[] hovered = draw(sample.panel, 3 * OptionsPanel.PARTS, pixels);
+        check(!Arrays.equals(ticked, hovered), "a hovered button is drawn highlighted");
+        int[] home = ticked;
+        sample.panel.use(3 * OptionsPanel.PARTS, false);
+        int[] second = draw(sample.panel, OptionsPanel.NONE, pixels);
+        check(home[10 + 10 * OptionsPanel.WIDTH] == SENTINEL && second[10 + 10 * OptionsPanel.WIDTH] != SENTINEL,
+                "only pages other than home draw a back button");
+
+        OptionsPanel.Page longPage = new OptionsPanel.Page("Long");
+        for (int row = 0; row < 20; row++) longPage.choice("Row " + row, new String[] {"A", "B"}, () -> 0, value -> { });
+        OptionsPanel panel = new OptionsPanel(longPage);
+        panel.scrollBy(11);
+        int[] scrolled = draw(panel, OptionsPanel.NONE, pixels);
+        boolean inside = false;
+        for (int y = 0; y < OptionsPanel.HEIGHT; y++) {
+            for (int x = 0; x < OptionsPanel.WIDTH; x++) {
+                boolean drawn = scrolled[x + y * OptionsPanel.WIDTH] != SENTINEL;
+                if (y >= OptionsPanel.HEADER_HEIGHT && y < OptionsPanel.VIEW_TOP
+                        || y >= OptionsPanel.VIEW_TOP + OptionsPanel.VIEW_HEIGHT)
+                    check(!drawn, "rows are clipped to the view, but " + x + "," + y + " was drawn");
+                if (y >= OptionsPanel.VIEW_TOP && y < OptionsPanel.VIEW_TOP + 3 && drawn) inside = true;
+            }
+        }
+        check(inside, "a row cut by the top of the view is drawn up to it");
+        check(Drawable.startX == 0 && Drawable.startY == 0 && Drawable.endX == OptionsPanel.WIDTH
+                        && Drawable.endY == OptionsPanel.HEIGHT, "drawing restores the clip");
+    }
+
+    private static int[] draw(OptionsPanel panel, int hovered, int[] pixels) {
+        Arrays.fill(pixels, SENTINEL);
+        Drawable.putPixels(OptionsPanel.WIDTH, OptionsPanel.HEIGHT, pixels);
+        panel.draw(null, null, hovered);
+        return pixels.clone();
+    }
+
+    /** The real pages: every category is reachable, and every row of every page offers an option for each part. */
+    private static void pages() throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        check(game.optionsPanel() == panel, "the panel is built once");
+        List<String> titles = new ArrayList<>();
+        for (OptionsPanel.Row row : panel.home().rows) {
+            if (row.kind != OptionsPanel.BUTTONS) continue;
+            for (OptionsPanel.Button button : row.buttons) titles.add(button.label);
+        }
+        check(titles.equals(List.of("Display", "Interfaces", "Audio", "Chat", "Controls", "Keybinds")),
+                "the home page links every category: " + titles);
+        Set<String> labels = new HashSet<>();
+        for (String title : titles) {
+            OptionsRows.open(panel, title);
+            for (int index = 0; index < panel.page().rows.size(); index++) {
+                OptionsPanel.Row row = panel.page().rows.get(index);
+                if (row.label != null) labels.add(row.label);
+                int parts = row.kind == OptionsPanel.TOGGLE ? 1 : row.kind == OptionsPanel.BUTTONS ? row.buttons.length
+                        : row.kind == OptionsPanel.SLIDER ? row.names.length : 2;
+                for (int part = 0; part < parts; part++) {
+                    check(panel.option(index * OptionsPanel.PARTS + part) != null,
+                            title + " row " + index + " part " + part + " offers an option");
+                }
+            }
+        }
+        // every client setting that used to have a :: command, and every control of the options tab interface
+        for (String label : List.of("Layout", "UI scaling", "Brightness", "Hide roofs", "Draw distance", "Frame limit",
+                "Show FPS", "Supersampling", "Render threads", "Status orbs", "Transparent chatbox", "XP drops",
+                "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
+                "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
+                "F12")) {
+            check(labels.contains(label), "a page has the " + label + " row");
+        }
+        OptionsRows.open(panel, "Display");
+        OptionsRows.button(panel, "Reset window size");
+        OptionsRows.open(panel, "Keybinds");
+        check(panel.scrollable(), "the keybinds page scrolls");
+    }
+
+    /**
+     * The server's settings click the options tab's own buttons, set the varp the button sets at once, and save the
+     * value as the default the login screen starts with.
+     */
+    private static void serverRows(ClientConfigurationFixture fixture) throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        int brightness = OptionsRows.row(panel, "Brightness");
+        check(panel.page().rows.get(brightness).index() == ClientConfiguration.get().integer("brightness", 1, 4) - 1,
+                "a new account's brightness varp of 0 shows the brightness the client started with");
+        game.appliedBrightness = 4;
+        check(panel.page().rows.get(brightness).index() == 3,
+                "after another account's brightness was applied, a varp of 0 shows that brightness");
+        game.appliedBrightness = 0;
+        game.localVarps[OptionsPages.BRIGHTNESS_VARP] = 2;
+        game.localVarps[OptionsPages.MUSIC_VARP] = 0;
+        check(panel.page().rows.get(brightness).index() == 1 && panel.page().rows.get(OptionsRows.row(panel,
+                "Music volume")).index() == 4, "the home sliders show the varps the server sent");
+
+        clicked(game, () -> panel.use(brightness * OptionsPanel.PARTS + 3, false), 912);
+        check(game.localVarps[OptionsPages.BRIGHTNESS_VARP] == 4, "very bright sets brightness 4 at once");
+        clicked(game, () -> panel.use(brightness * OptionsPanel.PARTS, false), 906);
+        clicked(game, () -> panel.use(brightness * OptionsPanel.PARTS + 1, false), 908);
+        clicked(game, () -> panel.use(brightness * OptionsPanel.PARTS + 2, false), 910);
+        clicked(game, () -> panel.use(brightness * OptionsPanel.PARTS + 3, false), 912);
+        int position = game.outBuffer.position;
+        panel.use(brightness * OptionsPanel.PARTS + 3, false);
+        check(game.outBuffer.position == position, "picking the current step sends nothing");
+
+        OptionsRows.open(panel, "Audio");
+        int music = OptionsRows.row(panel, "Music volume") * OptionsPanel.PARTS;
+        clicked(game, () -> panel.use(music, false), 930);
+        check(game.localVarps[OptionsPages.MUSIC_VARP] == 4, "music off sets volume value 4");
+        clicked(game, () -> panel.use(music + 4, false), 934);
+        check(game.localVarps[OptionsPages.MUSIC_VARP] == 0, "full music sets volume value 0");
+        int effects = OptionsRows.row(panel, "Sound effects") * OptionsPanel.PARTS;
+        clicked(game, () -> panel.use(effects + 2, false), 943);
+        check(game.localVarps[OptionsPages.EFFECTS_VARP] == 2, "medium sound effects set volume value 2");
+
+        OptionsRows.open(panel, "Chat");
+        int chatEffects = OptionsRows.element(panel, "Chat effects", 0);
+        clicked(game, () -> panel.use(chatEffects, false), 916);
+        check(game.localVarps[OptionsPages.CHAT_EFFECTS_VARP] == 1, "turning chat effects off sets 1");
+        clicked(game, () -> panel.use(chatEffects, false), 915);
+        check(game.localVarps[OptionsPages.CHAT_EFFECTS_VARP] == 0, "turning them on sets 0");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "Split private chat", 0), false), 957);
+        check(game.localVarps[OptionsPages.SPLIT_CHAT_VARP] == 1 && game.splitPrivateChat == 1,
+                "splitting private chat sets 1 and applies it");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "Split private chat", 0), false), 958);
+        check(game.localVarps[OptionsPages.SPLIT_CHAT_VARP] == 0 && game.splitPrivateChat == 0, "and off sets 0");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "Split private chat", 0), false), 957);
+
+        OptionsRows.open(panel, "Controls");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "One mouse button", 0), false), 914);
+        check(game.localVarps[OptionsPages.MOUSE_BUTTONS_VARP] == 1 && game.anInt1300 == 1,
+                "one mouse button sets 1 and applies it");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "One mouse button", 0), false), 913);
+        check(game.localVarps[OptionsPages.MOUSE_BUTTONS_VARP] == 0 && game.anInt1300 == 0, "two buttons set 0");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "One mouse button", 0), false), 914);
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "Accept aid", 0), false), 12464);
+        check(game.localVarps[OptionsPages.ACCEPT_AID_VARP] == 1, "accepting aid sets 1");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "Accept aid", 0), false), 12465);
+        check(game.localVarps[OptionsPages.ACCEPT_AID_VARP] == 0, "refusing aid sets 0");
+        clicked(game, () -> panel.use(OptionsRows.element(panel, "Accept aid", 0), false), 12464);
+
+        Properties saved = ClientConfigurationFixture.read(fixture.path());
+        check("4".equals(saved.getProperty("brightness")) && "0".equals(saved.getProperty("musicVolume"))
+                        && "2".equals(saved.getProperty("soundVolume")) && "0".equals(saved.getProperty("chatEffects"))
+                        && "1".equals(saved.getProperty("splitPrivateChat"))
+                        && "1".equals(saved.getProperty("mouseButtons")),
+                "the server settings are saved as the defaults before login");
+        check(ClientConfiguration.load(fixture.path()).integer("brightness", 1, 4) == 4,
+                "the saved defaults reload");
+        check(!saved.containsKey("acceptAid"), "accept aid has no default before login");
+    }
+
+    /** Runs a row and checks it sent exactly one button click packet for the button. */
+    private static void clicked(client game, Runnable use, int button) {
+        int position = game.outBuffer.position;
+        use.run();
+        byte[] sent = game.outBuffer.buffer;
+        check(game.outBuffer.position == position + 3 && (sent[position] & 0xff) == 79
+                        && ((sent[position + 1] & 0xff) << 8 | sent[position + 2] & 0xff) == button,
+                "the row sends button " + button);
+    }
+
+    /** Client settings apply at once and persist in the configuration file. */
+    private static void clientRows(ClientConfigurationFixture fixture) throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Display");
+        check(panel.use(OptionsRows.element(panel, "Show FPS", 0), false) && client.fps, "Show FPS turns it on");
+        int frameLimit = OptionsRows.row(panel, "Frame limit") * OptionsPanel.PARTS;
+        panel.use(frameLimit + OptionsPanel.SELECT + OptionsPages.indexOf(OptionsPages.FRAME_LIMITS, 120), false);
+        check(client.frameLimit() == 120, "a frame limit is picked from the list");
+        panel.use(frameLimit + OptionsPanel.NEXT, false);
+        check(client.frameLimit() == 144, "the next frame limit is the next in the list");
+        panel.use(OptionsRows.element(panel, "Draw distance", 10), false);
+        check(SceneGraph.getResizableDrawDistanceIncrease() == 10, "the draw distance slider adds tiles");
+        int supersampling = OptionsRows.row(panel, "Supersampling") * OptionsPanel.PARTS;
+        panel.use(supersampling + OptionsPanel.SELECT + 1, false);
+        check(SceneSupersampler.factor() == 2, "supersampling 2x");
+        panel.use(supersampling + OptionsPanel.SELECT, false);
+        check(SceneSupersampler.factor() == 1, "supersampling off");
+        int threads = OptionsRows.row(panel, "Render threads") * OptionsPanel.PARTS;
+        panel.use(threads + OptionsPanel.SELECT + 2, false);
+        check(ParallelRasterizer.getThreadCount() == 2 && !client.autoRenderThreads()
+                && panel.page().rows.get(threads / OptionsPanel.PARTS).index() == 2, "two render threads");
+        panel.use(threads + OptionsPanel.SELECT, false);
+        check(client.autoRenderThreads() && panel.page().rows.get(threads / OptionsPanel.PARTS).index() == 0,
+                "auto render threads");
+        int scale = OptionsRows.row(panel, "UI scaling") * OptionsPanel.PARTS;
+        panel.use(scale + OptionsPanel.PREVIOUS, false);
+        check(game.resizableScale() == 150, "the scale before 100% wraps to 150%");
+        check(panel.page().rows.get(OptionsRows.row(panel, "Layout")).index() == 0, "the layout row shows fixed");
+
+        OptionsRows.open(panel, "Interfaces");
+        boolean transparent = client.settings.transparentChatbox;
+        panel.use(OptionsRows.element(panel, "Transparent chatbox", 0), false);
+        check(client.settings.transparentChatbox != transparent, "the transparent chatbox row flips it");
+        panel.use(OptionsRows.element(panel, "XP drops", 0), false);
+        panel.use(OptionsRows.element(panel, "Group XP drops", 0), false);
+        check(!client.settings.xpDrops && !client.settings.groupXpDrops && !game.xpDrops.enabled(),
+                "the experience drop rows turn both off at once");
+
+        OptionsRows.open(panel, "Chat");
+        boolean colored = client.settings.coloredGameMessages;
+        panel.use(OptionsRows.element(panel, "Colored messages", 0), false);
+        check(client.settings.coloredGameMessages != colored && game.aBoolean1240, "the colored messages row flips it");
+
+        OptionsRows.open(panel, "Audio");
+        panel.use(OptionsRows.element(panel, "Title screen music", 0), false);
+        check(!game.titleMusic(), "the title screen music row turns it off");
+
+        check(game.outBuffer.position == 0, "client settings send nothing to the server");
+        Properties saved = ClientConfigurationFixture.read(fixture.path());
+        check("true".equals(saved.getProperty("showFps")) && "144".equals(saved.getProperty("targetFps"))
+                        && "10".equals(saved.getProperty("drawDistance")) && "1".equals(saved.getProperty("supersample"))
+                        && "auto".equals(saved.getProperty("renderThreads"))
+                        && "150".equals(saved.getProperty("resizableScale"))
+                        && String.valueOf(!transparent).equals(saved.getProperty("transparentChatbox"))
+                        && "false".equals(saved.getProperty("xpDrops"))
+                        && "false".equals(saved.getProperty("groupXpDrops"))
+                        && String.valueOf(!colored).equals(saved.getProperty("coloredGameMessages"))
+                        && "false".equals(saved.getProperty("loginMusicEnabled")),
+                "every client row is saved in client.properties");
+        ClientSettings reloaded = ClientSettings.load();
+        check(reloaded.transparentChatbox == !transparent && !reloaded.xpDrops, "the saved settings reload");
+    }
+
+    /** The panel replaces only interface 904 in the options tab, and only while nothing covers the side panel. */
+    private static void shown() throws Exception {
+        client game = newClient();
+        check(game.optionsPanelShown(), "the options tab with interface 904 shows the panel");
+        game.anInt1089 = 3214;
+        check(!game.optionsPanelShown(), "an interface over the side panel hides it");
+        game.anInt1089 = -1;
+        game.anIntArray1081[client.OPTIONS_TAB] = 905;
+        check(!game.optionsPanelShown(), "another interface in the options tab is drawn as it is");
+        game.anIntArray1081[client.OPTIONS_TAB] = client.OPTIONS_INTERFACE;
+        game.tabId = 3;
+        check(!game.optionsPanelShown(), "other tabs are drawn as they are");
+    }
+
+    /** The real menu offers the element under the mouse as the left click, and choosing it runs it. */
+    private static void menuInput() throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        panel.back();
+        int brightness = OptionsRows.row(panel, "Brightness");
+        Point point = new Point(game.layout.inventory.x + OptionsPanel.WIDTH - 7,
+                game.layout.inventory.y + panel.rowTop(brightness) + 21);
+        game.mouseX = point.x;
+        game.mouseY = point.y;
+        game.localVarps[OptionsPages.BRIGHTNESS_VARP] = 1;
+        game.generateContextOptions(-521);
+        int top = game.anInt1183 - 1;
+        check(game.anInt1183 == 2 && "Set @gre@Brightness@whi@: Very bright".equals(game.rightClickOptions[top])
+                        && game.anIntArray981[top] == client.OPTIONS_ACTION + brightness * OptionsPanel.PARTS + 3,
+                "the brightness slider's last step is the left click");
+        game.anInt1146 = 1;
+        clicked(game, () -> game.sendOutgoingPackets(top, 8), 912);
+        check(game.localVarps[OptionsPages.BRIGHTNESS_VARP] == 4 && game.anInt1146 == 0 && game.aBoolean1181,
+                "choosing it clicks the button, clears a selected item and redraws the panel");
+        check(panel.dragging(), "a left click on a slider starts a drag");
+        game.anInt21 = 1;
+        game.mouseX = game.layout.inventory.x + 7;
+        game.generateContextOptions(-521);
+        check(game.localVarps[OptionsPages.BRIGHTNESS_VARP] == 1, "holding the button drags the slider to dark");
+        game.mouseX = game.layout.inventory.x + OptionsPanel.WIDTH - 7;
+        game.screenMouseX = game.screenMouseY = -1;
+        game.generateContextOptions(-521);
+        check(game.localVarps[OptionsPages.BRIGHTNESS_VARP] == 1 && panel.dragging(),
+                "a pointer that left the game (-1) leaves the slider where it was");
+        game.screenMouseX = game.screenMouseY = 0;
+        game.anInt21 = 0;
+        game.generateContextOptions(-521);
+        check(!panel.dragging(), "releasing it ends the drag");
+        panel.use(brightness * OptionsPanel.PARTS + 3, true);
+        game.anInt21 = 1;
+        game.tabId = 3;
+        game.generateContextOptions(-521);
+        check(!panel.dragging(), "closing the options tab during a drag ends it");
+        game.anInt21 = 0;
+        game.tabId = client.OPTIONS_TAB;
+
+        OptionsRows.open(panel, "Keybinds");
+        int f1 = OptionsRows.row(panel, "F1");
+        game.mouseX = game.layout.inventory.x + 40;
+        game.mouseY = game.layout.inventory.y + panel.rowTop(f1) + 10;
+        game.generateContextOptions(-521);
+        check(game.anInt1183 == 1, "the label of a choice offers nothing");
+        game.mouseX = game.layout.inventory.x + 150;
+        game.mouseY = game.layout.inventory.y + panel.rowTop(f1) + 10;
+        game.generateContextOptions(-521);
+        check(game.anInt1183 == OptionsPages.KEYBIND_TABS.length
+                        && game.anIntArray981[game.anInt1183 - 1] == client.OPTIONS_ACTION + f1 * OptionsPanel.PARTS
+                        + OptionsPanel.NEXT, "a choice lists every tab, with the next one as the left click");
+
+        game.aBoolean1181 = false;
+        // on the stone frame between the chatbox and the side panel, where nothing offers an option
+        game.mouseX = 530;
+        game.mouseY = 470;
+        game.generateContextOptions(-521);
+        check(game.aBoolean1181, "moving off the panel redraws it without the highlight");
+        for (int row = 0; row < game.anInt1183; row++) {
+            check(game.anIntArray981[row] < client.OPTIONS_ACTION || game.anIntArray981[row] > 11999,
+                    "the panel offers nothing while the mouse is elsewhere");
+        }
+
+        game.tabId = 3;
+        int position = game.outBuffer.position;
+        game.anIntArray981[1] = client.OPTIONS_ACTION + f1 * OptionsPanel.PARTS + OptionsPanel.NEXT;
+        game.sendOutgoingPackets(1, 8);
+        check(game.outBuffer.position == position && client.settings.tabKeybinds.toString().equals(TabKeybinds.DEFAULT),
+                "a panel action does nothing once the options tab is closed");
+    }
+
+    /** With the bootstrap cache present: the options tab's buttons set the varps the panel expects, and text fits. */
+    private static void cacheChecks() throws Exception {
+        Path cache = bootstrapCache();
+        if (cache == null) {
+            System.out.println("OptionsPanelTest: no data/bootstrap cache, skipped the cache checks");
+            return;
+        }
+        JagFont small, bold;
+        try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
+             RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
+            FileStore store = new FileStore(1, 0x927c0, data, index);
+            Archive title = new Archive(store.get(1));
+            small = new JagFont(title, "p11_full", false);
+            bold = new JagFont(title, "b12_full", false);
+            JagFont[] fonts = {small, new JagFont(title, "p12_full", false), bold, new JagFont(title, "q8_full", true)};
+            JagInterface.unpack(-845, fonts, new Archive(store.get(3)), new Archive(store.get(4)));
+        }
+        Set<Integer> covered = new HashSet<>();
+        for (int[] button : SERVER_BUTTONS) {
+            JagInterface widget = JagInterface.forId(button[0]);
+            check(widget.anIntArrayArray234 != null && widget.anIntArrayArray234[0][0] == 5
+                            && widget.anIntArrayArray234[0][1] == button[1] && widget.anIntArray256[0] == button[2],
+                    "options tab button " + button[0] + " sets varp " + button[1] + " to " + button[2]);
+            covered.add(button[0]);
+        }
+        List<Integer> missing = new ArrayList<>();
+        collectButtons(JagInterface.forId(client.OPTIONS_INTERFACE), covered, missing, 0);
+        check(missing.isEmpty(), "the panel has a row for every button of the options tab, missing " + missing);
+
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        panel.back();
+        check(panel.overflow(small, bold) == null, "the home page's text fits: " + panel.overflow(small, bold));
+        for (OptionsPanel.Row row : panel.home().rows) {
+            if (row.kind != OptionsPanel.BUTTONS) continue;
+            for (OptionsPanel.Button button : row.buttons) {
+                OptionsRows.open(panel, button.label);
+                check(panel.overflow(small, bold) == null,
+                        "the " + button.label + " page's text fits: " + panel.overflow(small, bold));
+            }
+        }
+    }
+
+    /** Collects the select buttons of an interface tree that set a varp and that the panel does not click. */
+    private static void collectButtons(JagInterface widget, Set<Integer> covered, List<Integer> missing, int depth) {
+        if (depth > 16) return;
+        if (widget.anInt289 == 5 && widget.anIntArrayArray234 != null && widget.anIntArrayArray234[0][0] == 5
+                && !covered.contains(widget.id))
+            missing.add(widget.id);
+        if (widget.anIntArray258 == null) return;
+        for (int child : widget.anIntArray258) collectButtons(JagInterface.forId(child), covered, missing, depth + 1);
+    }
+
+    private static Path bootstrapCache() {
+        // fixtures run in build/client-test-work, two folders below the repository
+        Path cache = Path.of("..", "..", "data", "bootstrap");
+        if (!Files.exists(cache.resolve("main_file_cache.dat"))) cache = Path.of("data", "bootstrap");
+        return Files.exists(cache.resolve("main_file_cache.dat")) ? cache : null;
+    }
+
+    private static final class Point {
+        final int x, y;
+
+        Point(int x, int y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /**
+     * A logged in client in the fixed layout with the options tab open, allocated without its window. Field
+     * initializers do not run, so everything the panel and the menu read is set here.
+     */
+    private static client newClient() throws Exception {
+        if (JagInterface.interfaces == null || JagInterface.interfaces.length < 20000)
+            JagInterface.interfaces = new JagInterface[20000];
+        Varp.varpTable = new Varp[2000];
+        for (int id = 0; id < Varp.varpTable.length; id++) Varp.varpTable[id] = new Varp();
+        // the volume varps would start music in a client without its music player, so only these apply effects
+        Varp.varpTable[OptionsPages.MOUSE_BUTTONS_VARP].type = 5;
+        Varp.varpTable[OptionsPages.SPLIT_CHAT_VARP].type = 8;
+        client game = (client) unsafe().allocateInstance(client.class);
+        game.layout = ClientLayout.create(false, client.REGULAR_WIDTH, client.REGULAR_HEIGHT, false);
+        game.inputBuffer = new int[128];
+        game.keyCodeHeld = new boolean[256];
+        game.outBuffer = new JagBuffer(new byte[5000]);
+        game.outBuffer.random = new IsaacRandom(new int[4]) {
+            @Override
+            public int nextInt() {
+                return 0;
+            }
+        };
+        game.buffer = new JagBuffer(new byte[5000]);
+        game.localVarps = new int[2000];
+        game.aStringArray1298 = new String[100];
+        game.anInt921 = 8;
+        game.anInt1178 = 300;
+        game.anInt1169 = game.anInt1089 = game.anInt988 = game.anInt1053 = -1;
+        game.openInterfaceID = game.anInt1231 = game.anInt1191 = game.anInt1213 = -1;
+        game.walkableInterfaceId = -1;
+        game.anIntArray1081 = new int[15];
+        Arrays.fill(game.anIntArray1081, -1);
+        game.anIntArray1081[client.OPTIONS_TAB] = client.OPTIONS_INTERFACE;
+        game.tabId = client.OPTIONS_TAB;
+        game.rightClickOptions = new String[500];
+        game.anIntArray979 = new int[500];
+        game.anIntArray980 = new int[500];
+        game.anIntArray981 = new int[500];
+        game.anIntArray982 = new int[500];
+        game.isLoggedIn = true;
+        set(game, "xpDrops", new XpDrops(Skills.anInt700, client.settings.xpDrops, client.settings.groupXpDrops));
+        set(game, "loginPreferences", new luna.LoginPreferences());
+        set(game, "resizableScale", 100);
+        set(game, "optionsHovered", OptionsPanel.NONE);
+        return game;
+    }
+
+    private static void set(client game, String name, Object value) throws Exception {
+        Field field = client.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(game, value);
+    }
+
+    private static sun.misc.Unsafe unsafe() throws Exception {
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return (sun.misc.Unsafe) field.get(null);
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+}

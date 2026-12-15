@@ -44,7 +44,7 @@ Hand built `Model`s in fixtures silently draw nothing unless they are small (und
 
 ### Desktop startup and game loop
 
-`ClientLauncher.main` loads `luna.ClientConfiguration`, applies the Java2D flags, then calls `client.main`. `src/client.java` (about 13k lines) is the game itself: login, packet handling, interfaces, menus, and the client side `::` chat commands (search for `"::supersample"` to find the handler). `JagApplet` owns the game loop, timing and input. Most game classes live in the default package; `src/luna/` holds Luna additions (configuration, cache bootstrap, title screen) and `src/sign/` holds `signlink` and audio.
+`ClientLauncher.main` loads `luna.ClientConfiguration`, applies the Java2D flags, then calls `client.main`. `src/client.java` (about 14k lines) is the game itself: login, packet handling, interfaces and menus. Client settings have no `::` commands: they are rows of the settings panel the client draws in the options tab in place of interface 904 (`src/OptionsPanel.java` draws pages and hit tests them, `src/OptionsPages.java` defines the pages and what each row calls in `client`). `JagApplet` owns the game loop, timing and input. Most game classes live in the default package; `src/luna/` holds Luna additions (configuration, cache bootstrap, title screen) and `src/sign/` holds `signlink` and audio.
 
 Rendering: `SceneGraph` and `Model` feed `SpanRasterizer`, which `ParallelRasterizer` splits across render threads (`renderThreads`, 0 means serial). `SceneSupersampler` renders the world at 1x to 4x and averages it down. Resizable mode layout comes from `ClientLayout`, `ResizableUi`, `ResizableSidebar`, `ResizableMinimap`, `ViewportHudLayout` and `StatusOrbs`.
 
@@ -57,7 +57,7 @@ Rendering: `SceneGraph` and `Model` feed `SpanRasterizer`, which `ParallelRaster
 
 In some checkouts `client.properties` is marked `skip-worktree` to hold a local server host and saved preferences (`git ls-files -v client.properties` shows `S`). Git then hides local edits and may refuse branch switches, and the working copy is not what users get, so read `git show HEAD:client.properties` for the committed defaults. To commit an intended change, run `git update-index --no-skip-worktree client.properties`, stage only the intended lines, then set the flag again.
 
-To add a persisted preference: add the key to `PREFERENCES` in `src/luna/ClientConfiguration.java`, add the field and its save entry in both `src/ClientSettings.java` and `browser/src/main/java/ClientSettings.java`, and add a default to `client.properties`.
+To add a persisted preference: add the key to `PREFERENCES` in `src/luna/ClientConfiguration.java`, add the field and its save entry in both `src/ClientSettings.java` and `browser/src/main/java/ClientSettings.java`, add a default to `client.properties`, and give it a row in `src/OptionsPages.java` (a page holds at most `OptionsPanel.MAX_ROWS` rows; `OptionsPanelTest` checks that every label fits with the real fonts).
 
 ### Cache
 

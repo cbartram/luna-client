@@ -24,7 +24,7 @@ public final class HideRoofsTest {
                 roofsHiddenOnlyUnderARoof();
                 roofsAlwaysHidden();
                 scriptedCamera();
-                commands(configurationFixture);
+                settingsRow(configurationFixture);
             } finally {
                 client.thisPlayer = previousPlayer;
                 client.settings.hideRoofs = previousHideRoofs;
@@ -107,19 +107,17 @@ public final class HideRoofsTest {
         }
     }
 
-    private static void commands(ClientConfigurationFixture fixture) throws Exception {
+    private static void settingsRow(ClientConfigurationFixture fixture) throws Exception {
         client game = newClient(0);
-        check(game.handleClientCommand("::hideroofs on") && client.settings.hideRoofs
-                && game.aStringArray1298[0].equals("Hide roofs: on."), "::hideroofs on turns the setting on");
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Display");
+        int toggle = OptionsRows.element(panel, "Hide roofs", 0);
+        check("Toggle @gre@Hide roofs".equals(panel.option(toggle)), "the row is offered as Toggle Hide roofs");
+        check(panel.use(toggle, false) && client.settings.hideRoofs, "the Display page's Hide roofs row turns it on");
         check("true".equals(ClientConfigurationFixture.read(fixture.path()).getProperty("hideRoofs")),
-                "the command saves the setting");
-        check(game.highestDrawnPlane() == 0, "the world view follows the command at once");
-        check(game.handleClientCommand("::hideroofs") && !client.settings.hideRoofs,
-                "::hideroofs without an argument flips the setting");
-        check(game.handleClientCommand("::hideroofs maybe") && !client.settings.hideRoofs
-                        && game.aStringArray1298[0].startsWith("Usage: ::hideroofs"),
-                "an unknown argument shows the usage and changes nothing");
-        check(!game.handleClientCommand("::hideroofsnow"), "a longer command is not taken");
+                "the row saves the setting");
+        check(game.highestDrawnPlane() == 0, "the world view follows the row at once");
+        check(panel.use(toggle, false) && !client.settings.hideRoofs, "a second click turns it off again");
         check("false".equals(ClientConfigurationFixture.read(fixture.path()).getProperty("hideRoofs")),
                 "the setting is back at its default");
     }

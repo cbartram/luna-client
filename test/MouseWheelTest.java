@@ -22,6 +22,7 @@ public final class MouseWheelTest {
             wheelRouting();
             chatScrolling();
             interfaceScrolling();
+            optionsPanelScrolling();
             System.out.println("MouseWheelTest passed");
         }
     }
@@ -276,6 +277,33 @@ public final class MouseWheelTest {
             JagInterface.interfaces = previous;
             SceneGraph.setCameraZoom(CLASSIC);
         }
+    }
+
+    /** Over the settings panel the wheel scrolls its rows, as far as they reach. */
+    private static void optionsPanelScrolling() throws Exception {
+        ClientLayout fixed = ClientLayout.create(false, 765, 503, false);
+        client game = loggedInClient(fixed);
+        MouseWheel wheel = new MouseWheel();
+        game.tabId = client.OPTIONS_TAB;
+        game.anIntArray1081[client.OPTIONS_TAB] = client.OPTIONS_INTERFACE;
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Keybinds");
+        check(panel.scrollable(), "the keybinds page needs a scrollbar");
+        move(game, fixed.inventory.x + 60, fixed.inventory.y + 120);
+        wheel.scroll(game, NOTCH);
+        check(panel.scroll() == MouseWheel.SCROLL_PIXELS_PER_NOTCH && game.aBoolean1181,
+                "the wheel scrolls the settings panel");
+        wheel.scroll(game, 100 * NOTCH);
+        check(panel.scroll() == panel.maxScroll(), "the panel stops at its last row");
+        game.aBoolean1181 = false;
+        wheel.scroll(game, NOTCH);
+        check(!game.aBoolean1181, "scrolling past the end redraws nothing");
+        wheel.scroll(game, -100 * NOTCH);
+        check(panel.scroll() == 0, "and back to the first row");
+        OptionsRows.open(panel, "Chat");
+        wheel.scroll(game, NOTCH);
+        check(panel.scroll() == 0 && SceneGraph.getCameraZoom() == CLASSIC,
+                "a page whose rows fit neither scrolls nor zooms the camera");
     }
 
     /**

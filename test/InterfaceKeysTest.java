@@ -35,7 +35,7 @@ public final class InterfaceKeysTest {
                 escapeLeavesTheChatLineFirst();
                 escapeClosesPromptsFirst();
                 escapeSettingOff();
-                commands(configurationFixture);
+                settingsRows(configurationFixture);
                 spaceContinuesDialogues();
                 numberKeysPickOptions();
                 heldNumberKeyAnswersOnce();
@@ -168,23 +168,21 @@ public final class InterfaceKeysTest {
         }
     }
 
-    private static void commands(ClientConfigurationFixture fixture) throws Exception {
+    /** The Controls page of the settings panel turns Shift click drop and Esc closing on and off, and saves both. */
+    private static void settingsRows(ClientConfigurationFixture fixture) throws Exception {
         client game = newClient();
-        check(game.handleClientCommand("::shiftdrop on") && client.settings.shiftClickDrop,
-                "::shiftdrop on turns Shift click drop on");
-        check(game.handleClientCommand("::escclose off") && !client.settings.escClosesInterface,
-                "::escclose off turns Esc closing off");
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Controls");
+        int shiftDrop = OptionsRows.element(panel, "Shift click drop", 0);
+        int escClose = OptionsRows.element(panel, "Esc closes interfaces", 0);
+        check(panel.use(shiftDrop, false) && client.settings.shiftClickDrop, "the row turns Shift click drop on");
+        check(panel.use(escClose, false) && !client.settings.escClosesInterface, "the row turns Esc closing off");
         Properties saved = ClientConfigurationFixture.read(fixture.path());
         check("true".equals(saved.getProperty("shiftClickDrop"))
                         && "false".equals(saved.getProperty("escClosesInterface")),
-                "the commands save both settings");
-        check(game.handleClientCommand("::escclose") && client.settings.escClosesInterface,
-                "::escclose without an argument flips the setting");
-        check(game.handleClientCommand("::shiftdrop maybe") && client.settings.shiftClickDrop
-                        && game.aStringArray1298[0].startsWith("Usage: ::shiftdrop"),
-                "an unknown argument shows the usage and changes nothing");
-        check(!game.handleClientCommand("::shiftdropper"), "a longer command is not taken");
-        game.handleClientCommand("::shiftdrop off");
+                "the rows save both settings");
+        panel.use(shiftDrop, false);
+        panel.use(escClose, false);
         check(!client.settings.shiftClickDrop && client.settings.escClosesInterface,
                 "the settings are back at their defaults");
     }

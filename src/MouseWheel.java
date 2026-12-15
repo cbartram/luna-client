@@ -62,6 +62,12 @@ final class MouseWheel {
             return;
         }
         if (layout.isInInventory(x, y) && (!layout.resizable || layout.isOverPanel(x, y))) {
+            if (game.optionsPanelShown()) {
+                if (game.optionsPanel().scrollBy(scrollPixels(units))) {
+                    game.aBoolean1181 = true;
+                }
+                return;
+            }
             int root = game.anInt1089 != -1 ? game.anInt1089 : game.anIntArray1081[game.tabId];
             if (scrollRoot(game, root, layout.inventory.x, layout.inventory.y, x, y, scrollPixels(units))) {
                 game.aBoolean1181 = true;

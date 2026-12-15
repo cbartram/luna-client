@@ -34,6 +34,7 @@ public final class ResizableClientInputTest {
                 statusOrbInput();
                 compassInput();
                 bankButtonInput();
+                optionsPanelInput();
                 loginAndFullscreenInput();
                 dragOwnership();
                 scrollbarOwnership();
@@ -229,6 +230,48 @@ public final class ResizableClientInputTest {
         checkButtonClick(fixture, 20003, "finishing setup in " + mode);
         check(!fixture.game.quickPrayerSetup && fixture.game.prayerActive(), "finishing setup ends it in " + mode);
         fixture.game.localVarps[95] = 0;
+    }
+
+    /**
+     * In both layouts the settings panel replaces the options tab interface: the slider step under the mouse is the left
+     * click, and clicking it sends the options tab's own brightness button.
+     */
+    private static void optionsPanelInput() throws Exception {
+        Varp[] previousVarps = Varp.varpTable;
+        try {
+            Varp.varpTable = new Varp[2000];
+            for (int id = 0; id < Varp.varpTable.length; id++) Varp.varpTable[id] = new Varp();
+            for (boolean resizable : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable);
+                ClientLayout layout = fixture.game.layout;
+                fixture.game.anIntArray1081[client.OPTIONS_TAB] = client.OPTIONS_INTERFACE;
+                fixture.game.tabId = client.OPTIONS_TAB;
+                fixture.game.localVarps[OptionsPages.BRIGHTNESS_VARP] = 2;
+                OptionsPanel panel = fixture.game.optionsPanel();
+                panel.back();
+                Point step = new Point(layout.inventory.x + OptionsPanel.WIDTH - 7,
+                        layout.inventory.y + panel.rowTop(0) + 21);
+                Point physical = fixture.ui == null ? step
+                        : fixture.ui.toScreen(step.x, step.y, ClientLayout.AREA_INVENTORY);
+                fixture.sample(physical, physical);
+                fixture.game.generateContextOptions(-521);
+                int top = fixture.game.anInt1183 - 1;
+                check(fixture.game.anInt1183 == 2
+                                && "Set @gre@Brightness@whi@: Very bright".equals(fixture.game.rightClickOptions[top])
+                                && fixture.game.anIntArray981[top] == client.OPTIONS_ACTION + 3,
+                        (resizable ? "resizable" : "fixed") + " options tab offers the brightness step under the mouse");
+                int position = fixture.game.outBuffer.position;
+                fixture.game.anInt28 = 1;
+                fixture.game.updateMouseClicks();
+                byte[] sent = fixture.game.outBuffer.buffer;
+                check(fixture.game.outBuffer.position == position + 3
+                                && ((sent[position + 1] & 0xff) << 8 | sent[position + 2] & 0xff) == 912
+                                && fixture.game.localVarps[OptionsPages.BRIGHTNESS_VARP] == 4,
+                        (resizable ? "resizable" : "fixed") + " click sends the options tab's very bright button");
+            }
+        } finally {
+            Varp.varpTable = previousVarps;
+        }
     }
 
     /**

@@ -1,9 +1,9 @@
 /**
  * Scales and draws the minimap at the zoom the player picked with the mouse wheel.
  * <p>
- * The client also varies the minimap scale a little by itself ({@code client.anInt1233}, an anti bot value the server
- * ignores), so the player's zoom is applied on top of it. A zoom is screen pixels per map image pixel, times 256. The
- * map image has four pixels per tile.
+ * The client can also vary the minimap scale a little by itself ({@code client.anInt1233}, an anti bot value the server
+ * ignores, 0 unless {@code client.CAMERA_DRIFT} is on), so the player's zoom is applied on top of it. A zoom is screen
+ * pixels per map image pixel, times 256. The map image has four pixels per tile.
  */
 final class MinimapZoom {
     static final int DEFAULT = 256;

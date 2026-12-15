@@ -35,7 +35,7 @@ public final class ClientRenderTimingTest {
                 cameraShakeCadence();
                 scrollbarDragCadence();
                 unchangedTextures();
-                performanceCommands();
+                performanceSettings();
                 parallelFailureRecovery();
                 supersampledFixedParallel();
                 titleAnimationCadence();
@@ -304,7 +304,11 @@ public final class ClientRenderTimingTest {
         }
     }
 
-    private static void performanceCommands() throws Exception {
+    /**
+     * The settings panel's frame limit, draw distance, render thread and supersampling rows apply at once, persist, and
+     * send nothing to the server.
+     */
+    private static void performanceSettings() throws Exception {
         client game = fixture();
         Field target = JagApplet.class.getDeclaredField("targetFps");
         target.setAccessible(true);
@@ -313,79 +317,67 @@ public final class ClientRenderTimingTest {
         int previousSupersample = SceneSupersampler.factor();
         try {
             for (int rate : new int[] {60, 120, 240}) {
-                check(game.handleClientCommand("::fpslimit " + rate), "render limits are handled locally");
-                check(target.getInt(game) == rate && game.delayTime == 20,
+                game.setFrameLimit(rate);
+                check(target.getInt(game) == rate && game.delayTime == 20 && client.frameLimit() == rate,
                         "live render limits preserve the fixed game update rate");
             }
-            for (String invalid : new String[] {"", "0", "1001", "word"}) {
-                game.handleClientCommand("::fpslimit " + invalid);
+            for (int invalid : new int[] {0, 1001}) {
+                checkThrows(() -> game.setFrameLimit(invalid), "a frame limit of " + invalid + " is refused");
                 check(target.getInt(game) == 240, "invalid render limits retain the previous target");
             }
-            for (String command : new String[] {"::drawdistance", "::scenerydistance"}) {
-                for (int distance : new int[] {15, 0, 27}) {
-                    check(game.handleClientCommand(command + " " + distance),
-                            "both draw-distance command names are handled locally");
-                    check(SceneGraph.getResizableDrawDistanceIncrease() == distance,
-                            "both commands reduce and restore the shared draw distance");
-                    check(game.aStringArray1298[0].contains("terrain and scenery"),
-                            "the distance feedback identifies both synchronized layers");
-                }
-                for (String invalid : new String[] {"", "-1", "28", "word"}) {
-                    game.handleClientCommand(command + " " + invalid);
-                    check(SceneGraph.getResizableDrawDistanceIncrease() == 27,
-                            "invalid draw distances retain the previous value");
-                }
-                check(game.handleClientCommand(command), "missing distance is handled locally");
+            for (int distance : new int[] {15, 0, 27}) {
+                game.setDrawDistance(distance);
+                check(SceneGraph.getResizableDrawDistanceIncrease() == distance,
+                        "the draw distance reduces and restores the shared terrain and scenery distance");
             }
-            check(game.outBuffer.position == 0, "performance commands send no server packets");
+            for (int invalid : new int[] {-1, 28}) {
+                checkThrows(() -> game.setDrawDistance(invalid), "a draw distance of " + invalid + " is refused");
+                check(SceneGraph.getResizableDrawDistanceIncrease() == 27,
+                        "invalid draw distances retain the previous value");
+            }
             for (int threads : new int[] {1, 2, 4}) {
-                check(game.handleClientCommand("::renderthreads " + threads),
-                        "render-worker selection is handled locally");
-                check(ParallelRasterizer.getThreadCount() == threads,
+                game.setRenderThreads(threads);
+                check(ParallelRasterizer.getThreadCount() == threads && !client.autoRenderThreads(),
                         "render-worker selection can enable and disable parallel drawing");
             }
-            for (String invalid : new String[] {"", "-1", "0", String.valueOf(ParallelRasterizer.MAX_THREADS + 1), "word"}) {
-                game.handleClientCommand("::renderthreads " + invalid);
-                check(ParallelRasterizer.getThreadCount() == 4,
-                        "invalid worker counts preserve the existing choice");
-            }
-            check(game.outBuffer.position == 0, "render-worker commands send no server packets");
+            checkThrows(() -> game.setRenderThreads(ParallelRasterizer.MAX_THREADS + 1), "too many workers are refused");
+            check(ParallelRasterizer.getThreadCount() == 4, "invalid worker counts preserve the existing choice");
+            game.setRenderThreads(-1);
+            check(client.autoRenderThreads() && ParallelRasterizer.getThreadCount() == ParallelRasterizer.autoThreadCount(),
+                    "auto picks a worker count from the processor and is saved as auto");
+            game.setRenderThreads(4);
             for (int factor : new int[] {2, 4, 3, 1, 2}) {
-                check(game.handleClientCommand("::supersample " + factor), "supersampling is handled locally");
+                game.setSupersampling(factor);
                 check(SceneSupersampler.factor() == factor, "supersampling applies at once");
-                check(game.aStringArray1298[0].equals("World supersampling: " + (factor == 1 ? "off" : factor + "x") + "."),
-                        "supersampling feedback names the selected factor");
             }
-            ClientLayout previousLayout = game.layout;
-            game.layout = ClientLayout.create(true, 2560, 1369);
-            check(game.handleClientCommand("::supersample 4") && SceneSupersampler.factor() == 4
-                            && game.aStringArray1298[0].equals("World supersampling: 4x (2x at this window size)."),
-                    "supersampling feedback names the factor a large window falls back to");
-            game.layout = previousLayout;
-            game.handleClientCommand("::supersample 2");
-            for (String invalid : new String[] {"", "0", String.valueOf(SceneSupersampler.MAX_FACTOR + 1), "word"}) {
-                check(game.handleClientCommand(("::supersample " + invalid).trim()),
-                        "invalid supersampling factors are handled locally");
+            for (int invalid : new int[] {0, SceneSupersampler.MAX_FACTOR + 1}) {
+                checkThrows(() -> game.setSupersampling(invalid), "a supersampling factor of " + invalid + " is refused");
                 check(SceneSupersampler.factor() == 2, "invalid supersampling factors preserve the existing choice");
-                check(game.aStringArray1298[0].equals("Usage: ::supersample 1.." + SceneSupersampler.MAX_FACTOR),
-                        "invalid supersampling factors show the usage");
             }
-            check(game.outBuffer.position == 0, "supersampling commands send no server packets");
+            check(game.outBuffer.position == 0, "performance settings send no server packets");
             java.util.Properties saved = luna.ClientConfigurationFixture.read(luna.ClientConfiguration.get().path());
             check(saved.getProperty("targetFps").equals("240")
                             && saved.getProperty("renderThreads").equals("4")
                             && saved.getProperty("drawDistance").equals("27")
                             && saved.getProperty("supersample").equals("2"),
-                    "successful performance commands persist together in the selected root file");
+                    "performance settings persist together in the selected root file");
             check(luna.ClientConfiguration.load(luna.ClientConfiguration.get().path())
                             .integer("supersample", 1, luna.ClientConfiguration.MAX_SUPERSAMPLE) == 2,
                     "the saved supersampling preference reloads");
-            check(!game.handleClientCommand("::unrelated"), "unrelated commands retain normal routing");
         } finally {
             SceneGraph.setResizableDrawDistanceIncrease(previousDistance);
             ParallelRasterizer.setThreadCount(previousThreads);
             SceneSupersampler.setFactor(previousSupersample);
         }
+    }
+
+    private static void checkThrows(Runnable action, String message) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError(message);
     }
 
     private static void supersampledFixedParallel() throws Exception {

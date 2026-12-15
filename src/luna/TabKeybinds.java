@@ -1,7 +1,5 @@
 package luna;
 
-import java.util.Locale;
-
 /**
  * The side tab each function key opens. {@code JagApplet} turns F1 to F12 into the key chars 1008 to 1019, and each key
  * holds a side tab index or {@link #NONE}. A tab has at most one key, as in the newer game's keybind settings. The
@@ -16,11 +14,11 @@ public final class TabKeybinds {
     public static final int TAB_COUNT = 14;
     /**
      * F1 Combat, F2 Skills, F3 Quests, F4 Inventory, F5 Equipment, F6 Prayer, F7 Magic, F8 Friends, F9 Ignores,
-     * F10 Options, F11 Emotes, F12 Music. Logout has no key.
+     * F10 Settings, F11 Emotes, F12 Music. Logout has no key.
      */
     public static final String DEFAULT = "0,1,2,3,4,5,6,8,9,11,12,13";
-    private static final String[] TAB_NAMES = {"combat", "skills", "quests", "inventory", "equipment", "prayer",
-            "magic", null, "friends", "ignores", "logout", "options", "emotes", "music"};
+    private static final String[] TAB_NAMES = {"Combat", "Skills", "Quests", "Inventory", "Equipment", "Prayer",
+            "Magic", null, "Friends", "Ignores", "Logout", "Settings", "Emotes", "Music"};
 
     private final int[] tabs;
 
@@ -84,71 +82,11 @@ public final class TabKeybinds {
         tabs[key] = tab;
     }
 
-    /** The key index (0 for F1) of a name such as {@code F4}, or -1. */
-    public static int keyNamed(String name) {
-        String key = name.trim().toLowerCase(Locale.ROOT);
-        if (!key.startsWith("f")) return -1;
-        try {
-            int number = Integer.parseInt(key.substring(1));
-            return number >= 1 && number <= KEY_COUNT ? number - 1 : -1;
-        } catch (NumberFormatException exception) {
-            return -1;
-        }
-    }
-
-    /**
-     * The tab index of a name such as {@code prayer}, {@link #NONE} for {@code none}, or -2 when the name is no tab.
-     * {@code stats}, {@code inv}, {@code worn} and {@code settings} are accepted as well.
-     */
-    public static int tabNamed(String name) {
-        String tab = name.trim().toLowerCase(Locale.ROOT);
-        switch (tab) {
-            case "none":
-                return NONE;
-            case "stats":
-                return 1;
-            case "inv":
-                return 3;
-            case "worn":
-                return 4;
-            case "settings":
-                return 11;
-            default:
-                for (int index = 0; index < TAB_NAMES.length; index++) {
-                    if (tab.equals(TAB_NAMES[index])) return index;
-                }
-                return -2;
-        }
-    }
-
-    /** The name the {@code ::keybind} command uses for a tab, or {@code none}. */
+    /** The name the settings panel shows for a tab, or None. */
     public static String tabName(int tab) {
-        if (tab == NONE) return "none";
-        if (tab < 0 || tab >= TAB_COUNT || TAB_NAMES[tab] == null) return "tab " + tab;
+        if (tab == NONE) return "None";
+        if (tab < 0 || tab >= TAB_COUNT || TAB_NAMES[tab] == null) return "Tab " + tab;
         return TAB_NAMES[tab];
-    }
-
-    /**
-     * The names {@code ::keybind} accepts for the tabs of one row: the top row (combat to magic) or the bottom row
-     * (friends to music), so each fits on one chat line.
-     */
-    public static String tabNames(boolean bottomRow) {
-        StringBuilder names = new StringBuilder();
-        for (int tab = bottomRow ? 8 : 0; tab < (bottomRow ? TAB_COUNT : 7); tab++) {
-            if (names.length() > 0) names.append(", ");
-            names.append(TAB_NAMES[tab]);
-        }
-        return names.toString();
-    }
-
-    /** The bindings of {@code count} keys from F{@code first + 1}, such as {@code F1 combat, F2 skills}. */
-    public String describe(int first, int count) {
-        StringBuilder text = new StringBuilder();
-        for (int key = first; key < first + count && key < KEY_COUNT; key++) {
-            if (text.length() > 0) text.append(", ");
-            text.append('F').append(key + 1).append(' ').append(tabName(tabs[key]));
-        }
-        return text.toString();
     }
 
     /** The saved form: twelve tab indices, F1 first. */

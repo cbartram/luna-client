@@ -1,0 +1,187 @@
+import luna.ClientConfiguration;
+import luna.TabKeybinds;
+
+/**
+ * The pages of the settings panel and what each row changes.
+ * <p>
+ * Rows that the server owns (brightness, volumes, mouse buttons, chat effects, split private chat and accept aid) click
+ * the same buttons as the options tab interface they replace, and read the varps the server sends back, so the server
+ * stays the source of truth. Every other row is a client setting saved in {@code client.properties}.
+ */
+final class OptionsPages {
+    /** Varps of the options tab settings, and the button that sets each of their values. */
+    static final int BRIGHTNESS_VARP = 166, MUSIC_VARP = 168, EFFECTS_VARP = 169, MOUSE_BUTTONS_VARP = 170,
+            CHAT_EFFECTS_VARP = 171, SPLIT_CHAT_VARP = 287, ACCEPT_AID_VARP = 427;
+    /** Dark, normal, bright and very bright, two button ids apart. */
+    static final int FIRST_BRIGHTNESS_BUTTON = 906;
+    /** From off (volume value 4) to full (value 0). */
+    static final int FIRST_MUSIC_BUTTON = 930, FIRST_EFFECTS_BUTTON = 941;
+    static final int ONE_MOUSE_BUTTON = 914, TWO_MOUSE_BUTTONS = 913;
+    static final int CHAT_EFFECTS_ON = 915, CHAT_EFFECTS_OFF = 916;
+    static final int SPLIT_CHAT_ON = 957, SPLIT_CHAT_OFF = 958;
+    static final int ACCEPT_AID_ON = 12464, ACCEPT_AID_OFF = 12465;
+
+    static final String[] BRIGHTNESS = {"Dark", "Normal", "Bright", "Very bright"};
+    static final String[] VOLUME = {"Off", "Low", "Medium", "High", "Full"};
+    static final String[] LAYOUTS = {"Fixed", "Resizable"};
+    static final int[] SCALES = {100, 125, 150};
+    static final int[] FRAME_LIMITS = {20, 30, 50, 60, 75, 90, 120, 144, 165, 240, 1000};
+    /** The original resizable draw distance, which the draw distance setting adds up to 27 tiles to. */
+    static final int BASE_DRAW_DISTANCE = 25, MAX_EXTRA_DRAW_DISTANCE = 27;
+    /** The tabs a key can open, in tab order; tab 7 has no icon and is left out. */
+    static final int[] KEYBIND_TABS = {TabKeybinds.NONE, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13};
+
+    private OptionsPages() {
+    }
+
+    static OptionsPanel build(client game) {
+        OptionsPanel.Page home = new OptionsPanel.Page("Settings");
+        OptionsPanel panel = new OptionsPanel(home);
+        OptionsPanel.Page display = new OptionsPanel.Page("Display");
+        OptionsPanel.Page interfaces = new OptionsPanel.Page("Interfaces");
+        OptionsPanel.Page audio = new OptionsPanel.Page("Audio");
+        OptionsPanel.Page chat = new OptionsPanel.Page("Chat");
+        OptionsPanel.Page controls = new OptionsPanel.Page("Controls");
+        OptionsPanel.Page keybinds = new OptionsPanel.Page("Keybinds");
+
+        brightness(home, game);
+        musicVolume(home, game);
+        effectsVolume(home, game);
+        layout(home, game);
+        home.buttons(panel.link("Display", display), panel.link("Interfaces", interfaces))
+                .buttons(panel.link("Audio", audio), panel.link("Chat", chat))
+                .buttons(panel.link("Controls", controls), panel.link("Keybinds", keybinds));
+
+        layout(display, game);
+        display.choice("UI scaling", names(SCALES, "%"), () -> indexOf(SCALES, game.resizableScale()),
+                        index -> game.setResizableScale(SCALES[index]))
+                .buttons(new OptionsPanel.Button("Reset window size", "Reset @gre@window size",
+                        game::resetWindowSize));
+        brightness(display, game);
+        display.toggle("Hide roofs", () -> client.settings.hideRoofs, game::setHideRoofs)
+                .slider("Draw distance", drawDistances(), SceneGraph::getResizableDrawDistanceIncrease,
+                        game::setDrawDistance)
+                .choice("Frame limit", names(FRAME_LIMITS, " FPS"), () -> floorIndex(FRAME_LIMITS, client.frameLimit()),
+                        index -> game.setFrameLimit(FRAME_LIMITS[index]))
+                .toggle("Show FPS", () -> client.fps, game::setShowFps)
+                .choice("Supersampling", supersampling(), () -> SceneSupersampler.factor() - 1,
+                        index -> game.setSupersampling(index + 1))
+                .choice("Render threads", renderThreads(),
+                        () -> client.autoRenderThreads() ? 0 : Math.max(1, ParallelRasterizer.getThreadCount()),
+                        index -> game.setRenderThreads(index == 0 ? -1 : index));
+
+        interfaces.toggle("Status orbs", () -> client.settings.statusOrbs, game::setStatusOrbs)
+                .toggle("Transparent chatbox", () -> client.settings.transparentChatbox, game::setTransparentChatbox)
+                .toggle("XP drops", () -> client.settings.xpDrops, game::setXpDrops)
+                .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)
+                .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites);
+
+        musicVolume(audio, game);
+        effectsVolume(audio, game);
+        audio.toggle("Title screen music", game::titleMusic, game::setTitleMusic);
+
+        chat.toggle("Chat effects", () -> game.localVarps[CHAT_EFFECTS_VARP] == 0,
+                        on -> game.clickOptionsButton(on ? CHAT_EFFECTS_ON : CHAT_EFFECTS_OFF, CHAT_EFFECTS_VARP,
+                                on ? 0 : 1, "chatEffects"))
+                .toggle("Split private chat", () -> game.localVarps[SPLIT_CHAT_VARP] == 1,
+                        on -> game.clickOptionsButton(on ? SPLIT_CHAT_ON : SPLIT_CHAT_OFF, SPLIT_CHAT_VARP,
+                                on ? 1 : 0, "splitPrivateChat"))
+                .toggle("Colored messages", () -> client.settings.coloredGameMessages, game::setColoredGameMessages);
+
+        controls.toggle("One mouse button", () -> game.localVarps[MOUSE_BUTTONS_VARP] == 1,
+                        on -> game.clickOptionsButton(on ? ONE_MOUSE_BUTTON : TWO_MOUSE_BUTTONS, MOUSE_BUTTONS_VARP,
+                                on ? 1 : 0, "mouseButtons"))
+                .toggle("Shift click drop", () -> client.settings.shiftClickDrop, game::setShiftClickDrop)
+                .toggle("Esc closes interfaces", () -> client.settings.escClosesInterface,
+                        game::setEscClosesInterface)
+                .toggle("Accept aid", () -> game.localVarps[ACCEPT_AID_VARP] == 1,
+                        on -> game.clickOptionsButton(on ? ACCEPT_AID_ON : ACCEPT_AID_OFF, ACCEPT_AID_VARP,
+                                on ? 1 : 0, null));
+
+        String[] tabs = new String[KEYBIND_TABS.length];
+        for (int index = 0; index < tabs.length; index++) tabs[index] = TabKeybinds.tabName(KEYBIND_TABS[index]);
+        for (int key = 0; key < TabKeybinds.KEY_COUNT; key++) {
+            int bound = key;
+            keybinds.choice("F" + (key + 1), tabs,
+                    () -> indexOf(KEYBIND_TABS, client.settings.tabKeybinds.tabOfKey(bound)),
+                    index -> game.bindTabKey(bound, KEYBIND_TABS[index]));
+        }
+        keybinds.buttons(new OptionsPanel.Button("Restore defaults", "Restore @gre@default keys",
+                game::resetTabKeys));
+        return panel;
+    }
+
+    /** Brightness varp values run from 1 (dark) to 4 (very bright). */
+    private static void brightness(OptionsPanel.Page page, client game) {
+        page.slider("Brightness", BRIGHTNESS, () -> brightness(game) - 1,
+                step -> game.clickOptionsButton(FIRST_BRIGHTNESS_BUTTON + step * 2, BRIGHTNESS_VARP, step + 1,
+                        "brightness"));
+    }
+
+    /**
+     * The brightness on screen. The server sends a new account's brightness varp as 0, which the client does not apply,
+     * so the screen keeps the last brightness it applied, or before any the saved default the client started with.
+     */
+    static int brightness(client game) {
+        int value = game.localVarps[BRIGHTNESS_VARP];
+        if (value >= 1 && value <= 4) return value;
+        if (game.appliedBrightness >= 1 && game.appliedBrightness <= 4) return game.appliedBrightness;
+        return ClientConfiguration.get().integer("brightness", 1, 4);
+    }
+
+    /** Volume varp values run from 4 (off) to 0 (full), so the slider runs the other way. */
+    private static void musicVolume(OptionsPanel.Page page, client game) {
+        page.slider("Music volume", VOLUME, () -> 4 - game.localVarps[MUSIC_VARP],
+                step -> game.clickOptionsButton(FIRST_MUSIC_BUTTON + step, MUSIC_VARP, 4 - step, "musicVolume"));
+    }
+
+    private static void effectsVolume(OptionsPanel.Page page, client game) {
+        page.slider("Sound effects", VOLUME, () -> 4 - game.localVarps[EFFECTS_VARP],
+                step -> game.clickOptionsButton(FIRST_EFFECTS_BUTTON + step, EFFECTS_VARP, 4 - step, "soundVolume"));
+    }
+
+    private static void layout(OptionsPanel.Page page, client game) {
+        page.choice("Layout", LAYOUTS, () -> game.clientSize, game::toggleSize);
+    }
+
+    private static String[] names(int[] values, String suffix) {
+        String[] names = new String[values.length];
+        for (int index = 0; index < values.length; index++) names[index] = values[index] + suffix;
+        return names;
+    }
+
+    private static String[] drawDistances() {
+        String[] names = new String[MAX_EXTRA_DRAW_DISTANCE + 1];
+        for (int extra = 0; extra < names.length; extra++) names[extra] = (BASE_DRAW_DISTANCE + extra) + " tiles";
+        return names;
+    }
+
+    private static String[] supersampling() {
+        String[] names = new String[SceneSupersampler.MAX_FACTOR];
+        for (int factor = 1; factor <= names.length; factor++) names[factor - 1] = factor == 1 ? "Off" : factor + "x";
+        return names;
+    }
+
+    private static String[] renderThreads() {
+        String[] names = new String[ParallelRasterizer.MAX_THREADS + 1];
+        names[0] = "Auto";
+        for (int threads = 1; threads < names.length; threads++) names[threads] = String.valueOf(threads);
+        return names;
+    }
+
+    static int indexOf(int[] values, int value) {
+        for (int index = 0; index < values.length; index++) {
+            if (values[index] == value) return index;
+        }
+        return 0;
+    }
+
+    /** The last value that is not above the given one, so a saved value between two choices shows the lower one. */
+    static int floorIndex(int[] values, int value) {
+        int found = 0;
+        for (int index = 0; index < values.length; index++) {
+            if (values[index] <= value) found = index;
+        }
+        return found;
+    }
+}

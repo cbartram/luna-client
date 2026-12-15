@@ -13,7 +13,8 @@ import luna.browser.io.BrowserIO;
  * @author lare96
  */
 public class JagApplet extends Applet implements Runnable {
-    public static final int MIN_CONTENT_WIDTH = 765, MIN_CONTENT_HEIGHT = 503, TARGET_FPS = 60;
+    public static final int MIN_CONTENT_WIDTH = 765, MIN_CONTENT_HEIGHT = 503;
+    public static final int TARGET_FPS = luna.ClientConfiguration.get().integer("targetFps", 1, 1000);
     public JagFrame frame;
     public volatile int resizedWidth = -1, resizedHeight = -1;
     public int width, height;

@@ -76,28 +76,26 @@ also saves your preferences to that file, so check `git diff client.properties` 
 | Start in a fixed size window | `clientSize=0` |
 | Keep the game cache somewhere else | `cacheDirectory`, a path that ends in `luna/cache` |
 
-Several options can be switched while you play by typing a command into the chat box:
+The options tab (the wrench) holds the settings panel. Its home page has brightness, music and sound effect volume,
+the fixed or resizable layout, and a button for each category:
 
-| Command | What it does |
+| Page | Settings |
 | --- | --- |
-| `::resize` and `::regular` | Switches between the resizable and the fixed size window |
-| `::supersample 1` to `::supersample 4` | Renders the world at a multiple of its size and scales it down for smoother edges. `1` is off |
-| `::orbs` | Toggles the hitpoints, prayer, run, and special attack orbs beside the minimap |
-| `::transparentchat` | Toggles the transparent chatbox in resizable mode |
-| `::modernui` | Toggles the orbs and the transparent chatbox together |
-| `::xpdrops` | Toggles the experience drops in the top right corner of the game view |
-| `::xpdrops group` | Shows the experience of one tick as one drop with an icon per skill, or one drop per skill |
-| `::escclose` | Toggles Esc closing the open interface, dialogue or prompt (on by default) |
-| `::shiftdrop` | Toggles Shift click to drop inventory items (off by default) |
-| `::keybind` | Lists the side tab each F key opens. `::keybind F4 prayer` changes a key, `::keybind F4 none` clears it, and `::keybind reset` restores the defaults |
-| `::hideroofs` | Toggles always hiding roofs and upper floors, not only while you stand under a roof (off by default) |
-| `::uiscale 100`, `125`, or `150` | Scales the interface in resizable mode |
-| `::renderthreads auto` or a number | Sets how many threads draw the world |
-| `::fpslimit <fps>` | Caps the frame rate |
+| Display | Layout, UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads |
+| Interfaces | Status orbs, Transparent chatbox, XP drops, Group XP drops (one drop per tick), Newer sprites |
+| Audio | Music volume, Sound effects, Title screen music |
+| Chat | Chat effects, Split private chat, Colored messages |
+| Controls | One mouse button, Shift click drop, Esc closes interfaces, Accept aid |
+| Keybinds | The side tab each of F1 to F12 opens, and Restore defaults |
 
-Supersampling is the most demanding option. If the game feels slow, type `::supersample 1`.
+Click a check box to flip it, a slider to set it (or drag it), and the arrows of a choice to step through its values;
+right click a choice to pick any value. Every change applies at once. Client settings are saved in `client.properties`;
+brightness, volumes, mouse buttons, chat effects, split private chat and accept aid belong to your account on the
+server, and all of them but accept aid are also saved as the defaults the login screen starts with.
 
-F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Options,
+Supersampling is the most demanding option. If the game feels slow, set it to Off.
+
+F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Settings,
 Emotes and Music by default. In the browser, F11 stays the browser's fullscreen key and opens no tab. Tab opens a
 reply to the last player who sent you a private message; on a chat line that starts with `::`, or before anyone has
 messaged you, it brings back the last command instead.

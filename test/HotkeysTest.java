@@ -6,7 +6,7 @@ import java.lang.reflect.Field;
 import java.util.Properties;
 
 /**
- * Checks the F key side tab hotkeys and their {@code ::keybind} command, and Tab replying to the last private message.
+ * Checks the F key side tab hotkeys and their rows in the settings panel, and Tab replying to the last private message.
  * Keys go through the real {@code updateChatbox} and private messages through the real {@code parseIncomingPacket}.
  * The test clients encrypt opcodes with a cipher that adds nothing, so a sent packet is checked by its raw bytes.
  */
@@ -30,7 +30,7 @@ public final class HotkeysTest {
                 functionKeysWhileTyping();
                 functionKeysSkipEmptyTabs();
                 keyMatchesClick();
-                keybindCommand(configurationFixture);
+                keybindRows(configurationFixture);
                 tabWithoutPrivateMessages();
                 privateMessagesRememberTheSender();
                 tabRepliesToTheLastSender();
@@ -79,22 +79,9 @@ public final class HotkeysTest {
         check(keys.tabOfKey(2) == TabKeybinds.NONE && keys.tabOfKey(3) == TabKeybinds.NONE,
                 "several keys can have no tab");
 
-        check(TabKeybinds.keyNamed("F1") == 0 && TabKeybinds.keyNamed("f12") == 11 && TabKeybinds.keyNamed("F13") == -1
-                && TabKeybinds.keyNamed("F0") == -1 && TabKeybinds.keyNamed("4") == -1
-                && TabKeybinds.keyNamed("Fx") == -1, "F key names");
-        check(TabKeybinds.tabNamed("Prayer") == 5 && TabKeybinds.tabNamed("stats") == 1 && TabKeybinds.tabNamed("inv") == 3
-                && TabKeybinds.tabNamed("worn") == 4 && TabKeybinds.tabNamed("settings") == 11
-                && TabKeybinds.tabNamed("logout") == 10 && TabKeybinds.tabNamed("none") == TabKeybinds.NONE
-                && TabKeybinds.tabNamed("bank") == -2, "tab names");
-        for (int tab = 0; tab < TabKeybinds.TAB_COUNT; tab++) {
-            if (tab != 7)
-                check(TabKeybinds.tabNamed(TabKeybinds.tabName(tab)) == tab, "tab " + tab + " has a name that reads back");
-        }
-        check(TabKeybinds.defaults().describe(0, 4).equals("F1 combat, F2 skills, F3 quests, F4 inventory"),
-                "the listing names the keys and tabs");
-        check(TabKeybinds.tabNames(false).equals("combat, skills, quests, inventory, equipment, prayer, magic")
-                && TabKeybinds.tabNames(true).equals("friends, ignores, logout, options, emotes, music"),
-                "the usage lists the tabs of each row");
+        check(TabKeybinds.tabName(TabKeybinds.NONE).equals("None") && TabKeybinds.tabName(5).equals("Prayer")
+                && TabKeybinds.tabName(11).equals("Settings") && TabKeybinds.tabName(13).equals("Music"),
+                "tab names for the settings panel");
     }
 
     private static void settings(ClientConfigurationFixture fixture) throws Exception {
@@ -215,46 +202,42 @@ public final class HotkeysTest {
         }
     }
 
-    private static void keybindCommand(ClientConfigurationFixture fixture) throws Exception {
+    /** The Keybinds page of the settings panel: one choice of tab per F key, and a button that restores them. */
+    private static void keybindRows(ClientConfigurationFixture fixture) throws Exception {
         client game = newClient();
-        check(game.handleClientCommand("::keybind F4 prayer"), "::keybind is a client command");
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Keybinds");
+        int f4 = OptionsRows.row(panel, "F4") * OptionsPanel.PARTS;
+        int prayer = f4 + OptionsPanel.SELECT + OptionsPages.indexOf(OptionsPages.KEYBIND_TABS, 5);
+        check("Set @gre@F4@whi@: Prayer".equals(panel.option(prayer)), "the F4 menu offers the prayer tab");
+        int[] menu = panel.menuElements(f4 + OptionsPanel.NEXT);
+        check(menu.length == OptionsPages.KEYBIND_TABS.length - 1 && menu[menu.length - 1] == f4 + OptionsPanel.NEXT,
+                "the F4 menu lists every other tab once, with the next tab as the left click");
+        panel.use(prayer, false);
         check(client.settings.tabKeybinds.tabFor(F4) == 5 && client.settings.tabKeybinds.tabFor(F6) == TabKeybinds.NONE,
-                "::keybind F4 prayer moves prayer from F6 to F4");
-        check(game.aStringArray1298[0].equals("F4 opens the prayer tab (F6 now opens no tab)."),
-                "the reply names the key that lost its tab");
+                "choosing Prayer for F4 moves prayer from F6 to F4");
         press(game, F4);
         check(game.tabId == 5, "F4 now opens the prayer tab");
         check("0,1,2,5,4,-1,6,8,9,11,12,13".equals(ClientConfigurationFixture.read(fixture.path())
-                .getProperty("tabKeybinds")), "the command saves the bindings");
+                .getProperty("tabKeybinds")), "the row saves the bindings");
 
-        check(game.handleClientCommand("::keybind f10 none") && client.settings.tabKeybinds.tabFor(F1 + 9) == -1
-                && game.aStringArray1298[0].equals("F10 opens no tab."), "::keybind f10 none clears a key");
-        check(game.handleClientCommand("::keybind F12 logout") && client.settings.tabKeybinds.tabFor(F12) == 10,
-                "Logout can be given a key");
+        int f10 = OptionsRows.row(panel, "F10") * OptionsPanel.PARTS;
+        panel.use(f10 + OptionsPanel.SELECT, false);
+        check(client.settings.tabKeybinds.tabFor(F1 + 9) == TabKeybinds.NONE, "F10 can open no tab");
+        int f12 = OptionsRows.row(panel, "F12") * OptionsPanel.PARTS;
+        panel.use(f12 + OptionsPanel.NEXT, false);
+        check(client.settings.tabKeybinds.tabFor(F12) == TabKeybinds.NONE, "the next tab after Music wraps to None");
+        panel.use(f12 + OptionsPanel.PREVIOUS, false);
+        panel.use(f12 + OptionsPanel.PREVIOUS, false);
+        check(client.settings.tabKeybinds.tabFor(F12) == 12, "the previous arrow steps back through the tabs");
+        panel.use(f12 + OptionsPanel.SELECT + OptionsPages.indexOf(OptionsPages.KEYBIND_TABS, 10), false);
+        check(client.settings.tabKeybinds.tabFor(F12) == 10, "Logout can be given a key");
 
-        String before = client.settings.tabKeybinds.toString();
-        for (String bad : new String[]{"::keybind F13 prayer", "::keybind F4 bank", "::keybind F4", "::keybind prayer F4",
-                "::keybind F4 prayer magic", "::keybind clear"}) {
-            check(game.handleClientCommand(bad) && client.settings.tabKeybinds.toString().equals(before),
-                    bad + " changes nothing");
-            check(game.aStringArray1298[2].startsWith("Usage: ::keybind")
-                            && game.aStringArray1298[1].startsWith("Tabs: combat")
-                            && game.aStringArray1298[0].endsWith("music."),
-                    bad + " shows the usage and the tab names");
-        }
-
-        check(game.handleClientCommand("::keybind"), "::keybind alone is taken");
-        check(game.aStringArray1298[2].equals("F1 combat, F2 skills, F3 quests, F4 prayer")
-                        && game.aStringArray1298[1].equals("F5 equipment, F6 none, F7 magic, F8 friends")
-                        && game.aStringArray1298[0].equals("F9 ignores, F10 none, F11 emotes, F12 logout"),
-                "::keybind lists every key");
-
-        check(game.handleClientCommand("::keybind reset")
-                        && client.settings.tabKeybinds.toString().equals(TabKeybinds.DEFAULT)
+        panel.use(OptionsRows.button(panel, "Restore defaults"), false);
+        check(client.settings.tabKeybinds.toString().equals(TabKeybinds.DEFAULT)
                         && TabKeybinds.DEFAULT.equals(ClientConfigurationFixture.read(fixture.path())
                         .getProperty("tabKeybinds")),
-                "::keybind reset restores and saves the defaults");
-        check(!game.handleClientCommand("::keybinds"), "a longer command is not taken");
+                "Restore defaults restores and saves the default keys");
     }
 
     private static void tabWithoutPrivateMessages() throws Exception {

@@ -63,6 +63,10 @@ public class client extends JagApplet {
     private static final int COMPASS_ACTION = 10020;
     /** Menu actions of the bank's deposit buttons: this value plus one of the {@link BankButtons} constants. */
     private static final int BANK_BUTTON_ACTION = 10040;
+    /** Menu actions of the settings panel: this value plus an {@link OptionsPanel} element, up to 11999. */
+    static final int OPTIONS_ACTION = 11000;
+    /** The options side tab and the cache interface the server shows in it, which the settings panel replaces. */
+    static final int OPTIONS_TAB = 11, OPTIONS_INTERFACE = 904;
     /** Menu action of an item's Drop option. */
     private static final int DROP_ITEM_ACTION = 891;
     /** The item container of the inventory tab, the only container whose items Shift click drops. */
@@ -653,6 +657,14 @@ public class client extends JagApplet {
     private final ModernSprites modernSprites = new ModernSprites();
     /** The experience gained each tick, drawn rising in the top right corner of the game view. */
     final XpDrops xpDrops = new XpDrops(Skills.anInt700, settings.xpDrops, settings.groupXpDrops);
+    /** The settings panel drawn in the options tab, built on first use, see {@link #optionsPanel()}. */
+    private OptionsPanel optionsPanel;
+    /** Carries the settings panel's scroll position through the scrollbar input of {@link #method42}. */
+    private JagInterface optionsScrollbar;
+    /** The settings panel element under the mouse, drawn highlighted. */
+    private int optionsHovered = OptionsPanel.NONE;
+    /** The brightness the world is drawn with, from 1 (dark) to 4, or 0 before a brightness varp was applied. */
+    int appliedBrightness;
     /** The skills tab icon of each skill id, drawn beside its experience drops. */
     private RgbSprite[] xpDropIcons;
     private final java.util.function.IntFunction<RgbSprite> xpDropIconLookup = this::xpDropIcon;
@@ -892,230 +904,187 @@ public class client extends JagApplet {
         }
     }
 
-    /**
-     * Handles the commands that only concern the client and are not sent to the server.
-     *
-     * @return true if the input was such a command
-     */
-    public boolean handleClientCommand(String input) {
-        if (input.equals("::regular")) {
-            toggleSize(0);
-            return true;
-        }
-        if (input.equals("::resize")) {
-            toggleSize(1);
-            return true;
-        }
-        if (input.equals("::uiscale") || input.startsWith("::uiscale ")) {
-            int scale = switch (input.substring("::uiscale".length()).trim()) {
-                case "100" -> 100;
-                case "125" -> 125;
-                case "150" -> 150;
-                default -> 0;
-            };
-            if (scale == 0) {
-                pushMessage("", (byte) -123, "Usage: ::uiscale 100, 125, or 150", 0);
-            } else {
-                if (resizableScale != scale) {
-                    resizableScale = scale;
-                    saveClientPreference("resizableScale", scale);
-                    if (clientSize == 1) updateGameArea();
-                }
-                pushMessage("", (byte) -123, "Resizable interface scale: " + scale + "%.", 0);
-            }
-            return true;
-        }
-        if (input.equals("::defaultsize")) {
-            settings.resetResizableSize();
-            if (frame != null)
-                frame.setExtendedState(java.awt.Frame.NORMAL);
-            if (clientSize == 1) {
-                rebuildFrame(1, settings.width, settings.height);
-                settings.save();
-            } else {
-                toggleSize(1);
-            }
-            return true;
-        }
-        if (input.equals("::renderthreads") || input.startsWith("::renderthreads ")) {
-            String argument = input.substring("::renderthreads".length()).trim();
-            try {
-                if (argument.equalsIgnoreCase("auto")) {
-                    int threads = ParallelRasterizer.autoThreadCount();
-                    ParallelRasterizer.setThreadCount(threads);
-                    saveClientPreference("renderThreads", "auto");
-                    pushMessage("", (byte) -123,
-                            "Render threads: auto (" + ParallelRasterizer.getThreadCount() + ").", 0);
-                } else {
-                    int threads = Integer.parseInt(argument);
-                    if (threads <= 0 || threads > ParallelRasterizer.MAX_THREADS)
-                        throw new IllegalArgumentException();
-                    ParallelRasterizer.setThreadCount(threads);
-                    saveClientPreference("renderThreads", threads);
-                    pushMessage("", (byte) -123, "Render threads: " + ParallelRasterizer.getThreadCount() + ".", 0);
-                }
-            } catch (IllegalArgumentException exception) {
-                pushMessage("", (byte) -123,
-                        "Usage: ::renderthreads auto | 0.." + ParallelRasterizer.MAX_THREADS
-                                + " (0 or 1 uses one thread)", 0);
-            }
-            return true;
-        }
-        if (input.equals("::supersample") || input.startsWith("::supersample ")) {
-            try {
-                int factor = Integer.parseInt(input.substring("::supersample".length()).trim());
-                SceneSupersampler.setFactor(factor);
-                saveClientPreference("supersample", factor);
-                int drawn = SceneSupersampler.factorFor(viewportWidth(), viewportHeight());
-                pushMessage("", (byte) -123, "World supersampling: " + supersampleLabel(factor)
-                        + (drawn == factor ? "" : " (" + supersampleLabel(drawn) + " at this window size)") + ".", 0);
-            } catch (IllegalArgumentException exception) {
-                pushMessage("", (byte) -123, "Usage: ::supersample 1.." + SceneSupersampler.MAX_FACTOR, 0);
-            }
-            return true;
-        }
-        if (input.equals("::orbs") || input.startsWith("::orbs ")) {
-            Boolean enabled = parseToggle(input.substring("::orbs".length()), settings.statusOrbs);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::orbs [on|off]", 0);
-            } else {
-                setStatusOrbs(enabled);
-                pushMessage("", (byte) -123, "Status orbs: " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::xpdrops") || input.startsWith("::xpdrops ")) {
-            String argument = input.substring("::xpdrops".length()).trim();
-            if (argument.equals("group") || argument.startsWith("group ")) {
-                Boolean grouped = parseToggle(argument.substring("group".length()), settings.groupXpDrops);
-                if (grouped == null) {
-                    pushMessage("", (byte) -123, "Usage: ::xpdrops group [on|off]", 0);
-                } else {
-                    setGroupXpDrops(grouped);
-                    pushMessage("", (byte) -123, "Experience drops: " + (grouped ? "one per tick" : "one per skill")
-                            + ".", 0);
-                }
-                return true;
-            }
-            Boolean enabled = parseToggle(argument, settings.xpDrops);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::xpdrops [on|off], ::xpdrops group [on|off]", 0);
-            } else {
-                setXpDrops(enabled);
-                pushMessage("", (byte) -123, "Experience drops: " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::escclose") || input.startsWith("::escclose ")) {
-            Boolean enabled = parseToggle(input.substring("::escclose".length()), settings.escClosesInterface);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::escclose [on|off]", 0);
-            } else {
-                setEscClosesInterface(enabled);
-                pushMessage("", (byte) -123, "Esc closes the current interface: " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::shiftdrop") || input.startsWith("::shiftdrop ")) {
-            Boolean enabled = parseToggle(input.substring("::shiftdrop".length()), settings.shiftClickDrop);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::shiftdrop [on|off]", 0);
-            } else {
-                setShiftClickDrop(enabled);
-                pushMessage("", (byte) -123, "Shift click to drop items: " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::keybind") || input.startsWith("::keybind ")) {
-            keybindCommand(input.substring("::keybind".length()));
-            return true;
-        }
-        if (input.equals("::hideroofs") || input.startsWith("::hideroofs ")) {
-            Boolean enabled = parseToggle(input.substring("::hideroofs".length()), settings.hideRoofs);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::hideroofs [on|off]", 0);
-            } else {
-                setHideRoofs(enabled);
-                pushMessage("", (byte) -123, "Hide roofs: " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::transparentchat") || input.startsWith("::transparentchat ")) {
-            Boolean enabled = parseToggle(input.substring("::transparentchat".length()), settings.transparentChatbox);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::transparentchat [on|off]", 0);
-            } else {
-                setTransparentChatbox(enabled);
-                pushMessage("", (byte) -123, "Transparent chatbox: " + (enabled ? "on" : "off")
-                        + (layout.resizable ? "." : " (shown in resizable mode, ::resize)."), 0);
-            }
-            return true;
-        }
-        if (input.equals("::modernsprites") || input.startsWith("::modernsprites ")) {
-            Boolean enabled = parseToggle(input.substring("::modernsprites".length()), settings.modernSprites);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::modernsprites [on|off]", 0);
-            } else if (setModernSprites(enabled)) {
-                pushMessage("", (byte) -123, "Newer sprites: " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::modernui") || input.startsWith("::modernui ")) {
-            // the toggle follows the orbs and the chatbox, so it still switches off when no newer cache is set up
-            Boolean enabled = parseToggle(input.substring("::modernui".length()),
-                    settings.statusOrbs && settings.transparentChatbox);
-            if (enabled == null) {
-                pushMessage("", (byte) -123, "Usage: ::modernui [on|off]", 0);
-            } else {
-                boolean sprites = setModernSprites(enabled);
-                setTransparentChatbox(enabled);
-                setStatusOrbs(enabled);
-                pushMessage("", (byte) -123, "Status orbs, transparent chatbox" + (sprites ? " and newer sprites" : "")
-                        + ": " + (enabled ? "on" : "off") + ".", 0);
-            }
-            return true;
-        }
-        if (input.equals("::fpslimit") || input.startsWith("::fpslimit ")) {
-            try {
-                int target = Integer.parseInt(input.substring("::fpslimit".length()).trim());
-                setFramerate(target);
-                saveClientPreference("targetFps", target);
-                pushMessage("", (byte) -123, "Render target: " + target + " FPS.", 0);
-            } catch (IllegalArgumentException exception) {
-                pushMessage("", (byte) -123, "Usage: ::fpslimit 1..1000", 0);
-            }
-            return true;
-        }
-        if (input.equals("::drawdistance") || input.startsWith("::drawdistance ")
-                || input.equals("::scenerydistance") || input.startsWith("::scenerydistance ")) {
-            try {
-                int separator = input.indexOf(' ');
-                int extra = Integer.parseInt(separator == -1 ? "" : input.substring(separator + 1).trim());
-                if (extra < 0 || extra > 27)
-                    throw new IllegalArgumentException();
-                SceneGraph.setResizableDrawDistanceIncrease(extra);
-                saveClientPreference("drawDistance", extra);
-                pushMessage("", (byte) -123, "Resizable terrain and scenery: " + (25 + extra) + " tiles.", 0);
-            } catch (IllegalArgumentException exception) {
-                pushMessage("", (byte) -123, "Usage: ::drawdistance 0..27 extra tiles", 0);
-            }
-            return true;
-        }
-        return false;
+    /** The resizable interface scale in percent: 100, 125 or 150. */
+    int resizableScale() {
+        return resizableScale;
+    }
+
+    /** Scales the resizable interface to 100, 125 or 150 percent and saves the choice. */
+    void setResizableScale(int scale) {
+        if (scale != 100 && scale != 125 && scale != 150)
+            throw new IllegalArgumentException("Interface scale must be 100, 125 or 150");
+        if (resizableScale == scale) return;
+        resizableScale = scale;
+        saveClientPreference("resizableScale", scale);
+        if (clientSize == 1) updateGameArea();
     }
 
     /**
-     * Reads an optional on or off argument. No argument flips the current value.
-     *
-     * @return the chosen value, or null when the argument is neither
+     * Restores the configured resizable window size. A resizable window takes it at once; the fixed layout keeps it for
+     * the next switch to resizable.
      */
-    private static Boolean parseToggle(String argument, boolean current) {
-        return switch (argument.trim().toLowerCase(java.util.Locale.ROOT)) {
-            case "" -> !current;
-            case "on" -> true;
-            case "off" -> false;
-            default -> null;
-        };
+    void resetWindowSize() {
+        settings.resetResizableSize();
+        if (clientSize == 1) {
+            if (frame != null)
+                frame.setExtendedState(java.awt.Frame.NORMAL);
+            rebuildFrame(1, settings.width, settings.height);
+        }
+        settings.save();
+    }
+
+    /**
+     * Sets how many threads draw the world and saves it.
+     *
+     * @param threads 1 to {@link ParallelRasterizer#MAX_THREADS}, or -1 to pick a count from the processor
+     */
+    void setRenderThreads(int threads) {
+        ParallelRasterizer.setThreadCount(threads < 0 ? ParallelRasterizer.autoThreadCount() : threads);
+        saveClientPreference("renderThreads", threads < 0 ? "auto" : threads);
+    }
+
+    /** True while the render thread count is picked from the processor ({@code renderThreads=auto}). */
+    static boolean autoRenderThreads() {
+        return ClientConfiguration.get().optionalString("renderThreads", "auto").trim().equalsIgnoreCase("auto");
+    }
+
+    /** Renders the world at 1 (off) to {@link SceneSupersampler#MAX_FACTOR} times its size and saves the factor. */
+    void setSupersampling(int factor) {
+        SceneSupersampler.setFactor(factor);
+        saveClientPreference("supersample", factor);
+    }
+
+    /** Caps the frame rate at 1 to 1000 frames a second and saves it. The game still updates every 20 ms. */
+    void setFrameLimit(int target) {
+        setFramerate(target);
+        saveClientPreference("targetFps", target);
+    }
+
+    /** The saved frame rate cap. */
+    static int frameLimit() {
+        return ClientConfiguration.get().integer("targetFps", 1, 1000);
+    }
+
+    /** Draws resizable terrain and scenery 0 to 27 tiles further than the original 25 tiles and saves it. */
+    void setDrawDistance(int extra) {
+        if (extra < 0 || extra > OptionsPages.MAX_EXTRA_DRAW_DISTANCE)
+            throw new IllegalArgumentException("Draw distance must add 0 to " + OptionsPages.MAX_EXTRA_DRAW_DISTANCE
+                    + " tiles");
+        SceneGraph.setResizableDrawDistanceIncrease(extra);
+        saveClientPreference("drawDistance", extra);
+    }
+
+    /** Shows or hides the frame rate in the top right corner of the game view and saves it. */
+    void setShowFps(boolean enabled) {
+        fps = enabled;
+        saveClientPreference("showFps", enabled);
+    }
+
+    void setColoredGameMessages(boolean enabled) {
+        if (settings.coloredGameMessages == enabled) return;
+        settings.coloredGameMessages = enabled;
+        settings.save();
+        aBoolean1240 = true;
+        aBoolean1181 = true;
+    }
+
+    /** True while the login screen plays its music. */
+    boolean titleMusic() {
+        return loginPreferences.loginMusicEnabled();
+    }
+
+    void setTitleMusic(boolean enabled) {
+        loginPreferences.loginMusicEnabled(enabled);
+    }
+
+    /** Binds F{@code key + 1} to a side tab, or to none with {@link TabKeybinds#NONE}, and saves the bindings. */
+    void bindTabKey(int key, int tab) {
+        settings.tabKeybinds.bind(key, tab);
+        settings.save();
+    }
+
+    void resetTabKeys() {
+        settings.tabKeybinds = TabKeybinds.defaults();
+        settings.save();
+    }
+
+    /**
+     * Clicks an options tab button for the settings panel the way the cache interface does: sends the button, then
+     * sets the varp the button sets and applies it at once, before the server echoes it back.
+     *
+     * @param preference the key the value is also saved under as the default before login, or null
+     */
+    void clickOptionsButton(int button, int varp, int value, String preference) {
+        outBuffer.putOpcode(79);
+        outBuffer.putShort(button);
+        if (localVarps[varp] != value) {
+            localVarps[varp] = value;
+            handleVarp(varp);
+        }
+        if (preference != null) saveClientPreference(preference, value);
+        aBoolean1181 = true;
+    }
+
+    /** The settings panel, built the first time it is needed. */
+    OptionsPanel optionsPanel() {
+        if (optionsPanel == null) optionsPanel = OptionsPages.build(this);
+        return optionsPanel;
+    }
+
+    /** True while the options tab is open with the server's options interface, which the settings panel replaces. */
+    boolean optionsPanelShown() {
+        return tabId == OPTIONS_TAB && anInt1089 == -1 && anIntArray1081 != null
+                && anIntArray1081[OPTIONS_TAB] == OPTIONS_INTERFACE;
+    }
+
+    /** Draws the settings panel and, when its rows do not fit, the scrollbar into the side panel image. */
+    private void drawOptionsPanel() {
+        OptionsPanel panel = optionsPanel();
+        panel.draw(font_p11_full, loginScreenFont, isContextMenuActive ? OptionsPanel.NONE : optionsHovered);
+        if (panel.scrollable()) {
+            // true, so method56 leaves anInt921 alone, which sendOutgoingPackets checks
+            method56(true, panel.scroll(), OptionsPanel.SCROLLBAR_X, OptionsPanel.VIEW_HEIGHT, panel.contentHeight(),
+                    OptionsPanel.VIEW_TOP);
+        }
+    }
+
+    /**
+     * Offers the settings panel element under the mouse as the menu, moves a slider while it is dragged, handles the
+     * scrollbar, and redraws the panel when the element under the mouse changes.
+     */
+    private void updateOptionsPanelInput() {
+        OptionsPanel panel = optionsPanel();
+        int x = super.mouseX - layout.inventory.x, y = super.mouseY - layout.inventory.y;
+        boolean over = layout.isInInventory(super.mouseX, super.mouseY);
+        int element = over ? panel.elementAt(x, y) : OptionsPanel.NONE;
+        for (int menuElement : panel.menuElements(element))
+            addClientOption(panel.option(menuElement), OPTIONS_ACTION + menuElement);
+        if (super.anInt21 == 1) {
+            // a pointer outside the game reads as -1, and leaves the slider where it was
+            if (super.screenMouseX >= 0 && super.screenMouseY >= 0 && panel.drag(x)) aBoolean1181 = true;
+        } else {
+            panel.endDrag();
+        }
+        if (over && panel.scrollable()) {
+            if (optionsScrollbar == null) optionsScrollbar = new JagInterface();
+            optionsScrollbar.anInt231 = panel.scroll();
+            method42(panel.contentHeight(), layout.inventory.y + OptionsPanel.VIEW_TOP, optionsScrollbar, (byte) 102,
+                    super.mouseY, 1, super.mouseX, OptionsPanel.VIEW_HEIGHT,
+                    layout.inventory.x + OptionsPanel.SCROLLBAR_X);
+            panel.setScroll(optionsScrollbar.anInt231);
+        }
+        if (element != optionsHovered) {
+            optionsHovered = element;
+            aBoolean1181 = true;
+        }
+    }
+
+    /** Uses the settings panel element chosen from the menu, then clears a selected item or spell as other actions do. */
+    private void useOptionsPanel(int element) {
+        if (!optionsPanelShown()) return;
+        if (optionsPanel().use(element, !isContextMenuActive))
+            aBoolean1181 = true;
+        finishClientAction();
     }
 
     /**
@@ -1215,7 +1184,8 @@ public class client extends JagApplet {
 
     /**
      * Turns the camera to face north at once, as clicking the compass does in the newer game. The small random turns
-     * the client adds to the world view and the minimap are cleared as well, so both line up with the compass.
+     * the client can add to the world view and the minimap ({@link #CAMERA_DRIFT}) are cleared as well, so both line
+     * up with the compass.
      */
     private void faceNorth() {
         anInt1252 = 0;
@@ -1225,6 +1195,88 @@ public class client extends JagApplet {
         // tell the server about the new angle the same way turning with the arrow keys does
         aBoolean1265 = true;
         finishClientAction();
+    }
+
+    /**
+     * Whether the client drifts the camera and the minimap by small random amounts, the original client's anti bot
+     * measure: the camera position ({@code anInt853}, {@code anInt1009}), the camera yaw ({@code anInt1255}), the
+     * minimap angle ({@code anInt916}) and the minimap scale ({@code anInt1233}). Off, as in the newer game, so the
+     * view and the minimap line up with the compass and the minimap keeps its scale. The offsets stay in the code that
+     * reads them, so minimap walk packets keep their shape; the server ignores those bytes.
+     */
+    static final boolean CAMERA_DRIFT = false;
+
+    /**
+     * With {@link #CAMERA_DRIFT} on, moves a random subset of the drift offsets one step every 500 client cycles,
+     * turning back at each offset's limits. Otherwise does nothing, so the offsets stay at 0.
+     */
+    void updateCameraDrift() {
+        if (!CAMERA_DRIFT)
+            return;
+        anInt1118++;
+        if (anInt1118 > 500) {
+            anInt1118 = 0;
+            int k1 = (int) (Math.random() * 8D);
+            if ((k1 & 1) == 1)
+                anInt853 += anInt854;
+            if ((k1 & 2) == 2)
+                anInt1009 += anInt1010;
+            if ((k1 & 4) == 4)
+                anInt1255 += anInt1256;
+        }
+        if (anInt853 < -50)
+            anInt854 = 2;
+        if (anInt853 > 50)
+            anInt854 = -2;
+        if (anInt1009 < -55)
+            anInt1010 = 2;
+        if (anInt1009 > 55)
+            anInt1010 = -2;
+        if (anInt1255 < -40)
+            anInt1256 = 1;
+        if (anInt1255 > 40)
+            anInt1256 = -1;
+        anInt1045++;
+        if (anInt1045 > 500) {
+            anInt1045 = 0;
+            int l1 = (int) (Math.random() * 8D);
+            if ((l1 & 1) == 1)
+                anInt916 += anInt917;
+            if ((l1 & 2) == 2)
+                anInt1233 += anInt1234;
+        }
+        if (anInt916 < -60)
+            anInt917 = 2;
+        if (anInt916 > 60)
+            anInt917 = -2;
+        if (anInt1233 < -20)
+            anInt1234 = 1;
+        if (anInt1233 > 10)
+            anInt1234 = -1;
+    }
+
+    /**
+     * Sets the camera yaw and the drift offsets for a new session: facing exactly north with no offsets and no turn
+     * under way, or, with {@link #CAMERA_DRIFT} on, a random start near north.
+     */
+    void resetCameraDrift() {
+        if (CAMERA_DRIFT) {
+            anInt853 = (int) (Math.random() * 100D) - 50;
+            anInt1009 = (int) (Math.random() * 110D) - 55;
+            anInt1255 = (int) (Math.random() * 80D) - 40;
+            anInt916 = (int) (Math.random() * 120D) - 60;
+            anInt1233 = (int) (Math.random() * 30D) - 20;
+            anInt1252 = (int) (Math.random() * 20D) - 10 & 0x7ff;
+            return;
+        }
+        anInt853 = 0;
+        anInt1009 = 0;
+        anInt1255 = 0;
+        anInt916 = 0;
+        anInt1233 = 0;
+        anInt1252 = 0;
+        // a turn still under way at logout would otherwise carry on into the new session
+        anInt1253 = 0;
     }
 
     /** Closes text entry and drops a selected item or spell, as every menu action does. */
@@ -1238,7 +1290,7 @@ public class client extends JagApplet {
         aBoolean1181 = true;
     }
 
-    private void setStatusOrbs(boolean enabled) {
+    void setStatusOrbs(boolean enabled) {
         if (settings.statusOrbs == enabled) return;
         settings.statusOrbs = enabled;
         settings.save();
@@ -1261,85 +1313,44 @@ public class client extends JagApplet {
         return (layout.statusOrbs ? layout.orbs.x : layout.minimap.x) - layout.viewport.x - XP_DROPS_MARGIN;
     }
 
-    private void setXpDrops(boolean enabled) {
+    void setXpDrops(boolean enabled) {
         xpDrops.setEnabled(enabled);
         if (settings.xpDrops == enabled) return;
         settings.xpDrops = enabled;
         settings.save();
     }
 
-    private void setGroupXpDrops(boolean grouped) {
+    void setGroupXpDrops(boolean grouped) {
         xpDrops.setGrouped(grouped);
         if (settings.groupXpDrops == grouped) return;
         settings.groupXpDrops = grouped;
         settings.save();
     }
 
-    private void setEscClosesInterface(boolean enabled) {
+    void setEscClosesInterface(boolean enabled) {
         if (settings.escClosesInterface == enabled) return;
         settings.escClosesInterface = enabled;
         settings.save();
     }
 
-    private void setShiftClickDrop(boolean enabled) {
+    void setShiftClickDrop(boolean enabled) {
         if (settings.shiftClickDrop == enabled) return;
         settings.shiftClickDrop = enabled;
         settings.save();
     }
 
-    private void setHideRoofs(boolean enabled) {
+    void setHideRoofs(boolean enabled) {
         if (settings.hideRoofs == enabled) return;
         settings.hideRoofs = enabled;
         settings.save();
     }
 
-    /**
-     * Handles {@code ::keybind}: no argument lists the F key bindings, {@code reset} restores the defaults, and
-     * {@code F1..F12 <tab|none>} binds one key.
-     */
-    private void keybindCommand(String argument) {
-        String[] words = argument.trim().split("\\s+");
-        if (words.length == 1 && words[0].isEmpty()) {
-            showKeybinds();
-            return;
-        }
-        if (words.length == 1 && words[0].equalsIgnoreCase("reset")) {
-            settings.tabKeybinds = TabKeybinds.defaults();
-            settings.save();
-            pushMessage("", (byte) -123, "F keys reset to their default tabs.", 0);
-            showKeybinds();
-            return;
-        }
-        int key = words.length == 2 ? TabKeybinds.keyNamed(words[0]) : -1;
-        int tab = words.length == 2 ? TabKeybinds.tabNamed(words[1]) : -2;
-        if (key == -1 || tab == -2) {
-            pushMessage("", (byte) -123, "Usage: ::keybind, ::keybind reset, ::keybind F1..F12 <tab|none>", 0);
-            pushMessage("", (byte) -123, "Tabs: " + TabKeybinds.tabNames(false) + ",", 0);
-            pushMessage("", (byte) -123, TabKeybinds.tabNames(true) + ".", 0);
-            return;
-        }
-        int previousKey = -1;
-        for (int other = 0; other < TabKeybinds.KEY_COUNT; other++) {
-            if (other != key && tab != TabKeybinds.NONE && settings.tabKeybinds.tabOfKey(other) == tab)
-                previousKey = other;
-        }
-        settings.tabKeybinds.bind(key, tab);
-        settings.save();
-        pushMessage("", (byte) -123, "F" + (key + 1) + (tab == TabKeybinds.NONE ? " opens no tab"
-                : " opens the " + TabKeybinds.tabName(tab) + " tab")
-                + (previousKey == -1 ? "." : " (F" + (previousKey + 1) + " now opens no tab)."), 0);
-    }
-
-    private void showKeybinds() {
-        for (int first = 0; first < TabKeybinds.KEY_COUNT; first += 4)
-            pushMessage("", (byte) -123, settings.tabKeybinds.describe(first, 4), 0);
-    }
-
-    private void setTransparentChatbox(boolean enabled) {
+    void setTransparentChatbox(boolean enabled) {
         if (settings.transparentChatbox == enabled) return;
         settings.transparentChatbox = enabled;
         settings.save();
         aBoolean1240 = true;
+        aBoolean1181 = true;
     }
 
     /**
@@ -1348,7 +1359,7 @@ public class client extends JagApplet {
      *
      * @return true when the requested art is now drawn
      */
-    private boolean setModernSprites(boolean enabled) {
+    boolean setModernSprites(boolean enabled) {
         String failure = applyModernSprites(enabled);
         if (failure != null) {
             System.err.println(failure);
@@ -1399,10 +1410,6 @@ public class client extends JagApplet {
         panelArtwork.clear();
         chatButtonsPixels = null;
         return failure;
-    }
-
-    private static String supersampleLabel(int factor) {
-        return factor == 1 ? "off" : factor + "x";
     }
 
     /**
@@ -2296,46 +2303,7 @@ public class client extends JagApplet {
             super.anInt20 -= 500;
             outBuffer.putOpcode(202);
         }
-        anInt1118++;
-        if (anInt1118 > 500) {
-            anInt1118 = 0;
-            int k1 = (int) (Math.random() * 8D);
-            if ((k1 & 1) == 1)
-                anInt853 += anInt854;
-            if ((k1 & 2) == 2)
-                anInt1009 += anInt1010;
-            if ((k1 & 4) == 4)
-                anInt1255 += anInt1256;
-        }
-        if (anInt853 < -50)
-            anInt854 = 2;
-        if (anInt853 > 50)
-            anInt854 = -2;
-        if (anInt1009 < -55)
-            anInt1010 = 2;
-        if (anInt1009 > 55)
-            anInt1010 = -2;
-        if (anInt1255 < -40)
-            anInt1256 = 1;
-        if (anInt1255 > 40)
-            anInt1256 = -1;
-        anInt1045++;
-        if (anInt1045 > 500) {
-            anInt1045 = 0;
-            int l1 = (int) (Math.random() * 8D);
-            if ((l1 & 1) == 1)
-                anInt916 += anInt917;
-            if ((l1 & 2) == 2)
-                anInt1233 += anInt1234;
-        }
-        if (anInt916 < -60)
-            anInt917 = 2;
-        if (anInt916 > 60)
-            anInt917 = -2;
-        if (anInt1233 < -20)
-            anInt1234 = 1;
-        if (anInt1233 > 10)
-            anInt1234 = -1;
+        updateCameraDrift();
         anInt872++;
         if (byte0 != 4)
             opcode = buffer.getByte();
@@ -2667,7 +2635,7 @@ public class client extends JagApplet {
                     }
                 }
             } else if (chatboxInterfaceType == 1) {
-                if (key >= 48 && key <= 57 && chatboxInput.length() < 10) {
+                if (AmountInput.accepts(chatboxInput, key)) {
                     chatboxInput += (char) key;
                     aBoolean1240 = true;
                 }
@@ -2677,13 +2645,8 @@ public class client extends JagApplet {
                 }
                 if (key == 13 || key == 10) {
                     if (chatboxInput.length() > 0) {
-                        int k = 0;
-                        try {
-                            k = Integer.parseInt(chatboxInput);
-                        } catch (Exception _ex) {
-                        }
                         outBuffer.putOpcode(75);
-                        outBuffer.putInt(k);
+                        outBuffer.putInt(AmountInput.parse(chatboxInput));
                     }
                     chatboxInterfaceType = 0;
                     aBoolean1240 = true;
@@ -2757,8 +2720,6 @@ public class client extends JagApplet {
                         if (command.length() > 2)
                             lastCommand = command;
                     }
-                    // client side commands for everyone, these are not sent to the server
-                    boolean clientCommand = handleClientCommand(chatInput);
                     if (playerRights == 2) {
                         if (chatInput.equals("::clientdrop")) {
                             method59(1);
@@ -2810,14 +2771,6 @@ public class client extends JagApplet {
                                 throw new RuntimeException(e);
                             }
                         }
-                        if (chatInput.equals("::fpson")) {
-                            fps = true;
-                            saveClientPreference("showFps", true);
-                        }
-                        if (chatInput.equals("::fpsoff")) {
-                            fps = false;
-                            saveClientPreference("showFps", false);
-                        }
                         if (chatInput.equals("::noclip")) {
                             for (int j1 = 0; j1 < 4; j1++) {
                                 for (int k1 = 1; k1 < 103; k1++) {
@@ -2830,9 +2783,7 @@ public class client extends JagApplet {
 
                         }
                     }
-                    if (clientCommand) {
-                        // already handled by the client
-                    } else if (chatInput.startsWith("::")) {
+                    if (chatInput.startsWith("::")) {
                         outBuffer.putOpcode(56);
                         outBuffer.putByte(chatInput.length() - 1);
                         outBuffer.putString(chatInput.substring(2));
@@ -7726,12 +7677,7 @@ public class client extends JagApplet {
                 xpDrops.reset();
                 loadingStage = 0;
                 anInt1035 = 0;
-                anInt853 = (int) (Math.random() * 100D) - 50;
-                anInt1009 = (int) (Math.random() * 110D) - 55;
-                anInt1255 = (int) (Math.random() * 80D) - 40;
-                anInt916 = (int) (Math.random() * 120D) - 60;
-                anInt1233 = (int) (Math.random() * 30D) - 20;
-                anInt1252 = (int) (Math.random() * 20D) - 10 & 0x7ff;
+                resetCameraDrift();
                 minimapState = 0;
                 anInt1276 = -1;
                 anInt1120 = 0;
@@ -8787,7 +8733,11 @@ public class client extends JagApplet {
         }
         anInt915 = 0;
         anInt1315 = 0;
-        if (layout.isInInventory(super.mouseX, super.mouseY))
+        if (optionsPanel != null && !optionsPanelShown())
+            optionsPanel.endDrag();
+        if (optionsPanelShown()) {
+            updateOptionsPanelInput();
+        } else if (layout.isInInventory(super.mouseX, super.mouseY))
             if (anInt1089 != -1) {
                 method66(layout.inventory.y, JagInterface.forId(anInt1089), 1, 0, layout.inventory.x, super.mouseX, 23658, super.mouseY);
             } else if (anIntArray1081[tabId] != -1) {
@@ -9724,6 +9674,8 @@ public class client extends JagApplet {
             return;
         int value = localVarps[id];
         if (varpType == 1) {
+            if (value >= 1 && value <= 4)
+                appliedBrightness = value;
             if (value == 1)
                 ThreeDimensionalCanvas.initColorTable(0.90000000000000002D, (byte) 6);
             if (value == 2)
@@ -10484,9 +10436,7 @@ public class client extends JagApplet {
         int id = anIntArray982[i];
         if (i1 == GAME_MESSAGE_COLORS_ACTION) {
             if (isContextMenuActive && anInt1304 == ClientLayout.AREA_CHATBOX && canToggleGameMessageColors()) {
-                settings.coloredGameMessages = !settings.coloredGameMessages;
-                aBoolean1240 = true;
-                settings.save();
+                setColoredGameMessages(!settings.coloredGameMessages);
             }
             return;
         }
@@ -10510,6 +10460,10 @@ public class client extends JagApplet {
         }
         if (i1 == COMPASS_ACTION) {
             faceNorth();
+            return;
+        }
+        if (i1 >= OPTIONS_ACTION && i1 <= OPTIONS_ACTION + OptionsPanel.BACK) {
+            useOptionsPanel(i1 - OPTIONS_ACTION);
             return;
         }
         if (j < anInt921 || j > anInt921)
@@ -12511,6 +12465,8 @@ public class client extends JagApplet {
         drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1185, 0, 0, false);
         if (anInt1089 != -1)
             drawInterface(0, 0, JagInterface.forId(anInt1089), 0, 8);
+        else if (optionsPanelShown())
+            drawOptionsPanel();
         else if (anIntArray1081[tabId] != -1)
             drawInterface(0, 0, JagInterface.forId(anIntArray1081[tabId]), 0, 8);
         drawPanel(inventoryImage, layout.inventory, ClientLayout.INVENTORY_ALPHA);
