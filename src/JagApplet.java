@@ -86,6 +86,15 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	private final java.util.concurrent.atomic.AtomicInteger pendingWheelUnits = new java.util.concurrent.atomic.AtomicInteger();
 	/** Part of a wheel unit carried to the next wheel event, so fine trackpad movement adds up. AWT thread only. */
 	private double wheelFraction;
+	/** Whether the middle mouse button is down, for {@link CameraDrag}. Written by AWT. */
+	private volatile boolean middleHeld;
+	/** Middle button presses the game thread has not seen yet. */
+	private final java.util.concurrent.atomic.AtomicInteger middlePresses = new java.util.concurrent.atomic.AtomicInteger();
+	/** Screen pixels dragged with the middle button down that the game thread has not applied yet. */
+	private final java.util.concurrent.atomic.AtomicInteger pendingDragX = new java.util.concurrent.atomic.AtomicInteger();
+	private final java.util.concurrent.atomic.AtomicInteger pendingDragY = new java.util.concurrent.atomic.AtomicInteger();
+	/** Where the last middle button event was, in screen pixels. AWT thread only. */
+	private int middleX, middleY;
 	public int keyStatus[];
 	public int inputBuffer[];
 	/** Held state indexed by AWT key code, so it is not affected by shift or caps lock. */
@@ -663,6 +672,7 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 				anInt24 = 0;
 				updateMouseInput();
 				applyMouseWheel();
+				applyCameraDrag();
 				method7((byte) -111);
 				anInt34 = anInt35;
 			}
@@ -825,6 +835,14 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		i -= insetLeft() + inputOffsetX();
 		j -= insetTop() + inputOffsetY();
 		anInt20 = 0;
+		if (SwingUtilities.isMiddleMouseButton(mouseevent)) {
+			// the middle button only drives the camera: it never clicks, so a held left or right button is untouched
+			middleX = i;
+			middleY = j;
+			middleHeld = true;
+			middlePresses.incrementAndGet();
+			return;
+		}
 		anInt25 = i;
 		anInt26 = j;
 		aLong27 = System.currentTimeMillis();
@@ -841,6 +859,10 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 
 	public void mouseReleased(MouseEvent mouseevent) {
 		anInt20 = 0;
+		if (SwingUtilities.isMiddleMouseButton(mouseevent)) {
+			middleHeld = false;
+			return;
+		}
 		anInt21 = 0;
 	}
 
@@ -864,6 +886,12 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		anInt20 = 0;
 		screenMouseX = i;
 		screenMouseY = j;
+		if (middleHeld) {
+			pendingDragX.addAndGet(i - middleX);
+			pendingDragY.addAndGet(j - middleY);
+			middleX = i;
+			middleY = j;
+		}
 	}
 
 	public void mouseMoved(MouseEvent mouseevent) {
@@ -892,6 +920,19 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		int units = pendingWheelUnits.getAndSet(0);
 		if (units != 0 && this instanceof client game)
 			game.mouseWheel.scroll(game, units);
+	}
+
+	/**
+	 * Hands middle button drags from AWT to the camera, on the game thread, after the mouse position has been sampled
+	 * so a new drag can check what is under the mouse.
+	 */
+	private void applyCameraDrag() {
+		boolean pressed = middlePresses.getAndSet(0) > 0;
+		boolean held = middleHeld;
+		int dx = pendingDragX.getAndSet(0);
+		int dy = pendingDragY.getAndSet(0);
+		if (this instanceof client game)
+			game.cameraDrag.input(game, pressed, held, dx, dy);
 	}
 
 	/**
@@ -1002,6 +1043,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 
 	public void focusLost(FocusEvent focusevent) {
 		awtFocus = false;
+		// a release that happens in another window never arrives
+		middleHeld = false;
 		for (int i = 0; i < 128; i++)
 			keyStatus[i] = 0;
 		for (int i = 0; i < keyCodeHeld.length; i++)

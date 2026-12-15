@@ -63,6 +63,11 @@ public class client extends JagApplet {
     private static final int COMPASS_ACTION = 10020;
     /** Menu actions of the bank's deposit buttons: this value plus one of the {@link BankButtons} constants. */
     private static final int BANK_BUTTON_ACTION = 10040;
+    /** Menu actions of the bank tab row and the placeholder switch, see {@link BankTabs}. */
+    private static final int BANK_TAB_ACTION = 10045, BANK_TAB_COLLAPSE_ACTION = 10046,
+            PLACEHOLDER_SWITCH_ACTION = 10047, PLACEHOLDER_RELEASE_ACTION = 10048;
+    /** Menu action of a bank placeholder's "Release" option. */
+    private static final int PLACEHOLDER_ACTION = 10049;
     /** Menu actions of the settings panel: this value plus an {@link OptionsPanel} element, up to 11999. */
     static final int OPTIONS_ACTION = 11000;
     /** The options side tab and the cache interface the server shows in it, which the settings panel replaces. */
@@ -649,6 +654,11 @@ public class client extends JagApplet {
     final MouseWheel mouseWheel = new MouseWheel();
 
     /**
+     * Turns the camera while the middle mouse button is dragged over the game view.
+     */
+    final CameraDrag cameraDrag = new CameraDrag();
+
+    /**
      * Separate presentation buffers for the rounded resizable panels.
      */
     private ResizableUi resizableUi;
@@ -684,6 +694,10 @@ public class client extends JagApplet {
     boolean quickPrayerSetup;
     /** The icon each bank deposit button shows, chosen again every frame for the 377 or newer art. */
     private final IndexedSprite[] bankButtonIcons = new IndexedSprite[BankButtons.COUNT];
+    /** The bank's tab row, tab views and placeholder switch. */
+    final BankTabs bankTabs = new BankTabs();
+    /** Set at login, so the next game update tells the server this client draws bank tabs. */
+    private boolean announceBankTabs;
     /** The "Use Special Attack" button of the special bar shown in the combat tab, or -1 when none is shown. */
     private int specialAttackButton = -1;
     /** The combat tab interface last searched for a special bar, and the bar found in it or -1. */
@@ -1183,6 +1197,91 @@ public class client extends JagApplet {
     }
 
     /**
+     * Puts the bank's item grid below the tab row and shows the selected tab while the player's own bank is open with
+     * tabs, or puts both back. Runs before the bank is drawn, before its menu is built and before a drag ends.
+     */
+    void prepareBank() {
+        boolean shown = BankButtons.shown(anInt1169, anInt1089);
+        bankTabs.prepare(shown, shown ? JagInterface.forId(BankButtons.BANK_INTERFACE) : null);
+    }
+
+    /** The mouse relative to the bank interface, whose origin is given in the game view. */
+    private int bankX(java.awt.Point origin) {
+        return super.mouseX - layout.viewport.x - origin.x;
+    }
+
+    private int bankY(java.awt.Point origin) {
+        return super.mouseY - layout.viewport.y - origin.y;
+    }
+
+    /**
+     * The tab a bank item dragged to the mouse is dropped on: 0 for the main tab, 1 to 9 for a tab, or
+     * {@link BankTabs#NEW_TAB}; -1 when the mouse is not over the tab row.
+     */
+    private int bankTabDropTarget() {
+        if (!bankTabs.shown() || anInt1169 == -1) return -1;
+        JagInterface modal = JagInterface.forId(anInt1169);
+        int place = bankTabOver(layout.modalOrigin(modal.width, modal.height));
+        return place == -1 ? -1 : bankTabs.target(place);
+    }
+
+    /** The place in the bank tab row under the mouse, or -1. */
+    int bankTabOver(java.awt.Point origin) {
+        if (!bankTabs.shown() || !layout.isInViewport(super.mouseX, super.mouseY)) return -1;
+        return bankTabs.placeAt(bankX(origin), bankY(origin));
+    }
+
+    /** True if the mouse is over the bank's placeholder switch. */
+    boolean bankSwitchOver(java.awt.Point origin) {
+        return bankTabs.shown() && layout.isInViewport(super.mouseX, super.mouseY)
+                && bankTabs.overSwitch(bankX(origin), bankY(origin));
+    }
+
+    /** Adds the menu rows of the bank tab or placeholder switch under the mouse; the last one added is the left click. */
+    private void addBankTabOptions(java.awt.Point origin) {
+        int place = bankTabOver(origin);
+        if (place != -1) {
+            int target = bankTabs.target(place);
+            if (target >= 1 && target <= BankTabs.MAX_TABS) {
+                addClientOption("Collapse tab " + target, BANK_TAB_COLLAPSE_ACTION, target);
+            }
+            String view = bankTabs.viewOption(place);
+            if (view != null) addClientOption(view, BANK_TAB_ACTION, target);
+        }
+        if (bankSwitchOver(origin)) {
+            addClientOption("Release all placeholders", PLACEHOLDER_RELEASE_ACTION, 0);
+            addClientOption((bankTabs.placeholdersEnabled() ? "Disable" : "Enable") + " placeholders",
+                    PLACEHOLDER_SWITCH_ACTION, 0);
+        }
+    }
+
+    /** Shows a bank tab from the top, and tells the server which tab new items go to. */
+    private void viewBankTab(int tab) {
+        bankTabs.select(tab);
+        JagInterface scroll = JagInterface.forId(BankTabs.BANK_SCROLL);
+        if (scroll != null) scroll.anInt231 = 0;
+        outBuffer.putOpcode(79);
+        outBuffer.putShort(BankTabs.VIEW_TAB_BUTTON + bankTabs.selected());
+        finishClientAction();
+    }
+
+    /** Sends the arrange message of a bank drag: which slot moved where, in swap (0) or insert (1) mode. */
+    private void sendArrange(int widget, int from, int to, int mode) {
+        outBuffer.putOpcode(123);
+        outBuffer.putLEShortAdded(to);
+        outBuffer.putByteAdded(mode);
+        outBuffer.putShortAdded(widget);
+        outBuffer.putLEShortDup(from);
+    }
+
+    /** Draws the bank tab row and placeholder switch over the bank. */
+    private void drawBankTabs(java.awt.Point origin) {
+        int hovered = isContextMenuActive ? -1 : bankTabOver(origin);
+        boolean switchHovered = !isContextMenuActive && bankSwitchOver(origin);
+        bankTabs.draw(origin.x, origin.y, hovered, switchHovered, font_p11_full);
+    }
+
+    /**
      * Turns the camera to face north at once, as clicking the compass does in the newer game. The small random turns
      * the client can add to the world view and the minimap ({@link #CAMERA_DRIFT}) are cleared as well, so both line
      * up with the compass.
@@ -1336,6 +1435,12 @@ public class client extends JagApplet {
     void setShiftClickDrop(boolean enabled) {
         if (settings.shiftClickDrop == enabled) return;
         settings.shiftClickDrop = enabled;
+        settings.save();
+    }
+
+    void setMiddleMouseCamera(boolean enabled) {
+        if (settings.middleMouseCamera == enabled) return;
+        settings.middleMouseCamera = enabled;
         settings.save();
     }
 
@@ -1910,6 +2015,7 @@ public class client extends JagApplet {
                 anInt1254 += (-12 - anInt1254) / 2;
             else
                 anInt1254 /= 2;
+            cameraDrag.steer(this);
             anInt1252 = anInt1252 + anInt1253 / 2 & 0x7ff;
             anInt1251 += anInt1254 / 2;
             if (anInt1251 < 128)
@@ -2160,6 +2266,12 @@ public class client extends JagApplet {
             outBuffer.putLEShortDup(anInt1251);
             outBuffer.putLEShortDup(anInt1252);
         }
+        if (announceBankTabs) {
+            // servers that know no bank tabs ignore an unknown button
+            announceBankTabs = false;
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(BankTabs.LAYOUT_CLIENT_BUTTON);
+        }
         if (super.awtFocus && !aBoolean1275) {
             aBoolean1275 = true;
             outBuffer.putOpcode(187);
@@ -2209,23 +2321,31 @@ public class client extends JagApplet {
                 if (aBoolean1155 && anInt1269 >= 5) {
                     anInt1064 = -1;
                     generateContextOptions(-521);
-                    if (anInt1064 == anInt1111 && anInt1063 != anInt1112) {
+                    int bankTab = anInt1111 == BankTabs.BANK_ITEMS ? bankTabDropTarget() : -1;
+                    // while a tab is shown, the grid's slots stand for bank slots further on
+                    int dragTo = bankTabs.dropSlot(anInt1111, anInt1063);
+                    int dragFrom = bankTabs.realSlot(anInt1111, anInt1112);
+                    if (bankTab != -1) {
+                        if (dragFrom >= 0) sendArrange(anInt1111, dragFrom, BankTabs.TAB_TARGET + bankTab, 0);
+                    } else if (anInt1064 == anInt1111 && anInt1063 != anInt1112 && dragTo >= 0 && dragFrom >= 0) {
+                        if (anInt1111 == BankTabs.BANK_ITEMS)
+                            bankTabs.restoreView();
                         JagInterface class13 = JagInterface.forId(anInt1111);
                         int i1 = 0;
                         if (anInt955 == 1 && class13.anInt242 == 206)
                             i1 = 1;
-                        if (class13.itemIds[anInt1063] <= 0)
+                        if (class13.itemIds[dragTo] <= 0)
                             i1 = 0;
                         if (class13.aBoolean217) {
-                            int k2 = anInt1112;
-                            int k3 = anInt1063;
+                            int k2 = dragFrom;
+                            int k3 = dragTo;
                             class13.itemIds[k3] = class13.itemIds[k2];
                             class13.itemAmounts[k3] = class13.itemAmounts[k2];
                             class13.itemIds[k2] = -1;
                             class13.itemAmounts[k2] = 0;
                         } else if (i1 == 1) {
-                            int l2 = anInt1112;
-                            for (int l3 = anInt1063; l2 != l3; )
+                            int l2 = dragFrom;
+                            for (int l3 = dragTo; l2 != l3; )
                                 if (l2 > l3) {
                                     class13.swapItems(l2 - 1, l2);
                                     l2--;
@@ -2235,14 +2355,10 @@ public class client extends JagApplet {
                                 }
 
                         } else {
-                            class13.swapItems(anInt1063, anInt1112);
+                            class13.swapItems(dragTo, dragFrom);
                         }
-                        System.out.println("123, " + anInt1063 + ", " + i1 + ", " + anInt1111 + ", " + anInt1112);
-                        outBuffer.putOpcode(123);
-                        outBuffer.putLEShortAdded(anInt1063);
-                        outBuffer.putByteAdded(i1);
-                        outBuffer.putShortAdded(anInt1111);
-                        outBuffer.putLEShortDup(anInt1112);
+                        System.out.println("123, " + dragTo + ", " + i1 + ", " + anInt1111 + ", " + dragFrom);
+                        sendArrange(anInt1111, dragFrom, dragTo, i1);
                     }
                 } else if ((anInt1300 == 1 || method126(anInt1183 - 1, aByte1161)) && anInt1183 > 2)
                     method108(811);
@@ -3410,6 +3526,20 @@ public class client extends JagApplet {
             if (opcode == 134) { // set items in interface
                 aBoolean1181 = true;
                 int interfaceId = buffer.getShort();
+                if (interfaceId == BankTabs.LAYOUT_WIDGET) {
+                    while (buffer.position < size) {
+                        int slot = buffer.getSmart();
+                        buffer.getShort();
+                        int amount = buffer.getByte();
+                        if (amount == 255)
+                            amount = buffer.getInt();
+                        bankTabs.readLayout(slot, amount);
+                    }
+                    opcode = -1;
+                    return true;
+                }
+                if (interfaceId == BankTabs.BANK_ITEMS)
+                    bankTabs.restoreView();
                 JagInterface inter = JagInterface.forId(interfaceId);
                 while (buffer.position < size) {
                     int slot = buffer.getSmart();
@@ -3666,6 +3796,20 @@ public class client extends JagApplet {
             if (opcode == 206) { // update all items in interface
                 aBoolean1181 = true;
                 int interfaceId = buffer.getShort();
+                if (interfaceId == BankTabs.LAYOUT_WIDGET) {
+                    int slots = buffer.getShort();
+                    for (int slot = 0; slot < slots; slot++) {
+                        buffer.getLEShortA();
+                        int amount = buffer.getByteNegated();
+                        if (amount == 255)
+                            amount = buffer.getLittleInt();
+                        bankTabs.readLayout(slot, amount);
+                    }
+                    opcode = -1;
+                    return true;
+                }
+                if (interfaceId == BankTabs.BANK_ITEMS)
+                    bankTabs.restoreView();
                 JagInterface inter = JagInterface.forId(interfaceId);
                 int items = buffer.getShort();
                 for (int item = 0; item < items; item++) {
@@ -5204,7 +5348,7 @@ public class client extends JagApplet {
             if (j == 1 && anInt1183 > 0) {
                 int i1 = anIntArray981[anInt1183 - 1];
                 if (i1 == 9 || i1 == 225 || i1 == 444 || i1 == 564 || i1 == 894 || i1 == 961 || i1 == 399 || i1 == 324
-                        || i1 == 227 || i1 == 891 || i1 == 52 || i1 == 1094) {
+                        || i1 == 227 || i1 == 891 || i1 == 52 || i1 == 1094 || i1 == PLACEHOLDER_ACTION) {
                     int l1 = anIntArray979[anInt1183 - 1];
                     int j2 = anIntArray980[anInt1183 - 1];
                     JagInterface class13 = JagInterface.forId(j2);
@@ -5266,6 +5410,13 @@ public class client extends JagApplet {
         rightClickOptions[anInt1183] = text;
         anIntArray981[anInt1183] = action;
         anInt1183++;
+    }
+
+    /** Adds a client menu row that carries a value, read back as the row's slot. */
+    private void addClientOption(String text, int action, int value) {
+        if (anInt1183 >= rightClickOptions.length) return;
+        anIntArray979[anInt1183] = value;
+        addClientOption(text, action);
     }
 
     /**
@@ -6477,7 +6628,9 @@ public class client extends JagApplet {
                                                 }
 
                                         }
-                                        if (class13_1.options != null) {
+                                        boolean placeholder = class13_1.options != null
+                                                && BankTabs.isPlaceholder(class13_1, l2);
+                                        if (class13_1.options != null && !placeholder) {
                                             for (int k4 = 4; k4 >= 0; k4--)
                                                 if (class13_1.options[k4] != null) {
                                                     rightClickOptions[anInt1183] = class13_1.options[k4]
@@ -6505,6 +6658,15 @@ public class client extends JagApplet {
                                         anIntArray979[anInt1183] = l2;
                                         anIntArray980[anInt1183] = class13_1.id;
                                         anInt1183++;
+                                        if (placeholder) {
+                                            // added after Examine, so it stays the left click once rows above 1000 sort
+                                            rightClickOptions[anInt1183] = "Release @lre@" + def.name;
+                                            anIntArray981[anInt1183] = PLACEHOLDER_ACTION;
+                                            anIntArray982[anInt1183] = def.id;
+                                            anIntArray979[anInt1183] = l2;
+                                            anIntArray980[anInt1183] = class13_1.id;
+                                            anInt1183++;
+                                        }
                                     }
                                 }
                             }
@@ -7649,6 +7811,8 @@ public class client extends JagApplet {
                 aBoolean1275 = true;
                 isLoggedIn = true;
                 outBuffer.position = 0;
+                bankTabs.reset();
+                announceBankTabs = true;
                 buffer.position = 0;
                 opcode = -1;
                 anInt903 = -1;
@@ -7825,6 +7989,8 @@ public class client extends JagApplet {
             if (returnCode == 15) {
                 isLoggedIn = true;
                 outBuffer.position = 0;
+                bankTabs.reset();
+                announceBankTabs = true;
                 buffer.position = 0;
                 opcode = -1;
                 anInt903 = -1;
@@ -8709,6 +8875,7 @@ public class client extends JagApplet {
         method111(anInt1178);
         anInt915 = 0;
         anInt1315 = 0;
+        prepareBank();
         if (layout.isInViewport(super.mouseX, super.mouseY)) {
             if (anInt1169 != -1) {
                 JagInterface modal = JagInterface.forId(anInt1169);
@@ -8717,6 +8884,7 @@ public class client extends JagApplet {
                         super.mouseX, 23658, super.mouseY);
                 int bankButton = bankButtonOver(origin);
                 if (bankButton != -1) addClientOption(BankButtons.OPTIONS[bankButton], BANK_BUTTON_ACTION + bankButton);
+                addBankTabOptions(origin);
             } else {
                 generateContextOptions43((byte) 7);
                 if (layout.resizable && ViewportHudLayout.supports(walkableInterfaceId)) {
@@ -9880,12 +10048,14 @@ public class client extends JagApplet {
                 WildernessBracket.draw(layout, thisPlayer.anInt1753);
         }
         xpDrops.draw(loginScreenFont, xpDropIconLookup, xpDropsRight(), XP_DROPS_TOP, System.nanoTime());
+        prepareBank();
         if (anInt1169 != -1) {
             updateInterfaceAnimations(anInt951, anInt1169);
             JagInterface modal = JagInterface.forId(anInt1169);
             java.awt.Point origin = layout.modalOrigin(modal.width, modal.height);
             drawInterface(origin.y, origin.x, modal, 0, 8);
             if (BankButtons.shown(anInt1169, anInt1089)) drawBankButtons(origin);
+            if (bankTabs.shown()) drawBankTabs(origin);
         }
         method107(-7);
         if (!isContextMenuActive) {
@@ -10458,6 +10628,30 @@ public class client extends JagApplet {
             useBankButton(i1 - BANK_BUTTON_ACTION);
             return;
         }
+        if (i1 == BANK_TAB_ACTION) {
+            viewBankTab(slot);
+            return;
+        }
+        if (i1 == BANK_TAB_COLLAPSE_ACTION) {
+            if (slot == bankTabs.selected()) bankTabs.select(0);
+            sendArrange(BankTabs.BANK_ITEMS, BankTabs.TAB_TARGET + slot, BankTabs.TAB_TARGET, 0);
+            finishClientAction();
+            return;
+        }
+        if (i1 == PLACEHOLDER_ACTION) {
+            int real = bankTabs.realSlot(interfaceId, slot);
+            if (real >= 0)
+                sendArrange(interfaceId, real, BankTabs.TAB_TARGET + BankTabs.RELEASE_TARGET, 0);
+            finishClientAction();
+            return;
+        }
+        if (i1 == PLACEHOLDER_SWITCH_ACTION || i1 == PLACEHOLDER_RELEASE_ACTION) {
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(i1 == PLACEHOLDER_SWITCH_ACTION ? BankTabs.TOGGLE_PLACEHOLDERS_BUTTON
+                    : BankTabs.RELEASE_PLACEHOLDERS_BUTTON);
+            finishClientAction();
+            return;
+        }
         if (i1 == COMPASS_ACTION) {
             faceNorth();
             return;
@@ -10572,7 +10766,7 @@ public class client extends JagApplet {
             outBuffer.putOpcode(3);
             outBuffer.putShortAdded(id);
             outBuffer.putShort(interfaceId);
-            outBuffer.putShort(slot);
+            outBuffer.putShort(bankTabs.realSlot(interfaceId, slot));
             anInt1329 = 0;
             anInt1330 = interfaceId;
             anInt1331 = slot;
@@ -10888,7 +11082,7 @@ public class client extends JagApplet {
         }
         if (i1 == 225) {
             outBuffer.putOpcode(177); // second item action
-            outBuffer.putShortAdded(slot);
+            outBuffer.putShortAdded(bankTabs.realSlot(interfaceId, slot));
             outBuffer.putLEShortDup(id);
             outBuffer.putLEShortDup(interfaceId);
             anInt1329 = 0;
@@ -10937,7 +11131,7 @@ public class client extends JagApplet {
         }
         if (i1 == 894) {
             outBuffer.putOpcode(158); // fifth item action event
-            outBuffer.putLEShortAdded(slot);
+            outBuffer.putLEShortAdded(bankTabs.realSlot(interfaceId, slot));
             outBuffer.putLEShortAdded(id);
             outBuffer.putLEShortDup(interfaceId);
             anInt1329 = 0;
@@ -11114,7 +11308,7 @@ public class client extends JagApplet {
         if (i1 == 444) {
             outBuffer.putOpcode(91); // third item action
             outBuffer.putLEShortDup(id);
-            outBuffer.putLEShortAdded(slot);
+            outBuffer.putLEShortAdded(bankTabs.realSlot(interfaceId, slot));
             outBuffer.putShort(interfaceId);
             anInt1329 = 0;
             anInt1330 = interfaceId;
@@ -11148,7 +11342,7 @@ public class client extends JagApplet {
         if (i1 == 564) {
             outBuffer.putOpcode(231); // fourth item action event
             outBuffer.putLEShortAdded(interfaceId);
-            outBuffer.putLEShortDup(slot);
+            outBuffer.putLEShortDup(bankTabs.realSlot(interfaceId, slot));
             outBuffer.putShort(id);
             anInt1329 = 0;
             anInt1330 = interfaceId;
@@ -12803,9 +12997,13 @@ public class client extends JagApplet {
                                             }
                                         } else if (anInt1332 != 0 && anInt1331 == i3 && anInt1330 == class13_1.id)
                                             class50_sub1_sub1_sub1_2.method463(0, i6, l6, 128);
+                                        else if (BankTabs.isPlaceholder(class13_1, i3))
+                                            class50_sub1_sub1_sub1_2.method463(0, i6, l6, BankTabs.PLACEHOLDER_ALPHA);
                                         else
                                             class50_sub1_sub1_sub1_2.method461(l6, i6, -488);
-                                        if (class50_sub1_sub1_sub1_2.width_1494 == 33 || class13_1.itemAmounts[i3] != 1) {
+                                        // a placeholder shows its item faded, with no amount
+                                        if ((class50_sub1_sub1_sub1_2.width_1494 == 33 || class13_1.itemAmounts[i3] != 1)
+                                                && !BankTabs.isPlaceholder(class13_1, i3)) {
                                             int k12 = class13_1.itemAmounts[i3];
                                             font_p11_full.drawString_474(addMoneySuffix(k12, -243), 2245, i6 + 1 + i7, 0, l6 + 10 + j8
                                             );

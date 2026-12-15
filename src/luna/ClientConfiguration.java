@@ -34,6 +34,7 @@ public final class ClientConfiguration {
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
             "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "tabKeybinds", "hideRoofs",
+            "middleMouseCamera",
             "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects", "splitPrivateChat");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
@@ -61,6 +62,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("shiftClickDrop", "false");
         values.putIfAbsent("tabKeybinds", TabKeybinds.DEFAULT);
         values.putIfAbsent("hideRoofs", "false");
+        values.putIfAbsent("middleMouseCamera", "true");
         validate();
     }
 
@@ -383,7 +385,7 @@ public final class ClientConfiguration {
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
-                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs"))
+                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera"))
             bool(key);
         tabKeybinds();
         if (bool("rsaEnabled")) {

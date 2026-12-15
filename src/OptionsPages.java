@@ -91,6 +91,7 @@ final class OptionsPages {
         controls.toggle("One mouse button", () -> game.localVarps[MOUSE_BUTTONS_VARP] == 1,
                         on -> game.clickOptionsButton(on ? ONE_MOUSE_BUTTON : TWO_MOUSE_BUTTONS, MOUSE_BUTTONS_VARP,
                                 on ? 1 : 0, "mouseButtons"))
+                .toggle("Middle mouse camera", () -> client.settings.middleMouseCamera, game::setMiddleMouseCamera)
                 .toggle("Shift click drop", () -> client.settings.shiftClickDrop, game::setShiftClickDrop)
                 .toggle("Esc closes interfaces", () -> client.settings.escClosesInterface,
                         game::setEscClosesInterface)

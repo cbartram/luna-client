@@ -27,6 +27,7 @@ public final class ClientSettings {
     public boolean shiftClickDrop = ClientConfiguration.get().bool("shiftClickDrop");
     public TabKeybinds tabKeybinds = ClientConfiguration.get().tabKeybinds();
     public boolean hideRoofs = ClientConfiguration.get().bool("hideRoofs");
+    public boolean middleMouseCamera = ClientConfiguration.get().bool("middleMouseCamera");
 
     public ClientSettings() {
         resetResizableSize();
@@ -50,7 +51,8 @@ public final class ClientSettings {
                     Map.entry("escClosesInterface", Boolean.toString(escClosesInterface)),
                     Map.entry("shiftClickDrop", Boolean.toString(shiftClickDrop)),
                     Map.entry("tabKeybinds", tabKeybinds.toString()),
-                    Map.entry("hideRoofs", Boolean.toString(hideRoofs))));
+                    Map.entry("hideRoofs", Boolean.toString(hideRoofs)),
+                    Map.entry("middleMouseCamera", Boolean.toString(middleMouseCamera))));
         } catch (IOException exception) {
             System.err.println("Unable to save browser client preferences.");
         }

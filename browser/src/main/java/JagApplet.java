@@ -43,6 +43,9 @@ public class JagApplet extends Applet implements Runnable {
     private long stopDeadline;
     /** Browser wheel pixels not yet applied; {@link MouseWheel} treats 100 as one notch. */
     private int wheelDelta;
+    /** Middle button state for {@link CameraDrag}: input types 11 (down) and 12 (up) from platform.js. */
+    private boolean middleHeld, middleAnchored;
+    private int middlePresses, pendingDragX, pendingDragY, middleX, middleY;
     private boolean rendering;
     private int contentWidth = MIN_CONTENT_WIDTH, contentHeight = MIN_CONTENT_HEIGHT;
     private int pendingWidth = -1, pendingHeight = -1, pendingMode = -1;
@@ -162,7 +165,7 @@ public class JagApplet extends Applet implements Runnable {
                 for (int update = 0; update < updates; update++) {
                     anInt28 = anInt24; anInt29 = anInt25; anInt30 = anInt26;
                     screenClickX = anInt29; screenClickY = anInt30; aLong31 = aLong27; anInt24 = 0;
-                    updateMouseInput(); method7((byte) -111); anInt34 = anInt35;
+                    updateMouseInput(); applyCameraDrag(); method7((byte) -111); anInt34 = anInt35;
                     statisticsUpdates++;
                     totalUpdates++;
                 }
@@ -295,6 +298,16 @@ public class JagApplet extends Applet implements Runnable {
         mouseX = screenMouseX; mouseY = screenMouseY; anInt29 = screenClickX; anInt30 = screenClickY;
     }
 
+    /** Hands middle button drags to the camera after the mouse position has been sampled, as the desktop does. */
+    private void applyCameraDrag() {
+        boolean pressed = middlePresses > 0;
+        int dx = pendingDragX, dy = pendingDragY;
+        middlePresses = 0;
+        pendingDragX = 0;
+        pendingDragY = 0;
+        if (this instanceof client game) game.cameraDrag.input(game, pressed, middleHeld, dx, dy);
+    }
+
     public int readCharFromChatbox() {
         if (anInt34 == anInt35) return -1;
         int value = inputBuffer[anInt34]; anInt34 = anInt34 + 1 & 127; return value;
@@ -317,6 +330,17 @@ public class JagApplet extends Applet implements Runnable {
             needsUIRedraw();
         } else if (type == 0 || type == 6) {
             screenMouseX = x - inputOffsetX(); screenMouseY = y - inputOffsetY(); anInt20 = 0;
+            if (type == 6) {
+                // the canvas reports no moves outside it, so the next move inside starts from where it re-enters
+                middleAnchored = false;
+            } else if (middleHeld) {
+                if (middleAnchored) { pendingDragX += x - middleX; pendingDragY += y - middleY; }
+                middleX = x; middleY = y; middleAnchored = true;
+            }
+        } else if (type == 11) {
+            middleX = x; middleY = y; middleAnchored = true; middleHeld = true; middlePresses++; anInt20 = 0;
+        } else if (type == 12) {
+            middleHeld = false; anInt20 = 0;
         } else if (type == 1) {
             anInt25 = x - inputOffsetX(); anInt26 = y - inputOffsetY();
             aLong27 = System.currentTimeMillis(); anInt24 = anInt21 = keyCode; anInt20 = 0;
@@ -324,6 +348,7 @@ public class JagApplet extends Applet implements Runnable {
         else if (type == 3) {
             awtFocus = false;
             anInt21 = anInt24 = 0;
+            middleHeld = false;
             java.util.Arrays.fill(keyStatus, 0); java.util.Arrays.fill(keyCodeHeld, false);
         } else if (type == 4 || type == 5) {
             awtFocus = true; anInt20 = 0;

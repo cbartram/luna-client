@@ -34,6 +34,7 @@ public final class ResizableClientInputTest {
                 statusOrbInput();
                 compassInput();
                 bankButtonInput();
+                bankTabInput();
                 optionsPanelInput();
                 loginAndFullscreenInput();
                 dragOwnership();
@@ -41,6 +42,7 @@ public final class ResizableClientInputTest {
                 menuOwnership();
                 gameMessageColourMenu();
                 awtInputCapture();
+                middleButtonCapture();
                 panelPresentation();
             } finally {
                 client.clientWidth = previousWidth;
@@ -320,6 +322,93 @@ public final class ResizableClientInputTest {
                 fixture.game.anInt1089 = -1;
                 fixture.game.generateContextOptions(-521);
                 check(fixture.game.anInt1183 == 1, "a bank layout without the bank's inventory has no buttons in " + mode);
+            }
+        } finally {
+            JagInterface.interfaces = previous;
+        }
+    }
+
+    /**
+     * The bank tab row and placeholder switch offer their menus in both layouts, view a tab with its virtual button,
+     * and take a dragged item onto the new tab slot. The item grid moves down below the row.
+     */
+    private static void bankTabInput() throws Exception {
+        JagInterface[] previous = JagInterface.interfaces;
+        try {
+            JagInterface.interfaces = new JagInterface[BankTabs.BANK_SCROLL + 1];
+            JagInterface bank = new JagInterface();
+            bank.id = BankButtons.BANK_INTERFACE;
+            bank.type = 0;
+            bank.width = 512;
+            bank.height = 334;
+            bank.anIntArray258 = new int[] {BankTabs.BANK_SCROLL};
+            bank.anIntArray232 = new int[] {37};
+            bank.anIntArray276 = new int[] {55};
+            JagInterface scroll = new JagInterface();
+            scroll.id = BankTabs.BANK_SCROLL;
+            scroll.type = 0;
+            scroll.width = 427;
+            scroll.height = 229;
+            scroll.anIntArray258 = new int[] {BankTabs.BANK_ITEMS};
+            scroll.anIntArray232 = new int[] {38};
+            scroll.anIntArray276 = new int[] {3};
+            JagInterface grid = new JagInterface();
+            grid.id = BankTabs.BANK_ITEMS;
+            grid.type = 2;
+            grid.width = 8;
+            grid.height = 44;
+            grid.itemIds = new int[352];
+            grid.itemAmounts = new int[352];
+            grid.anIntArray221 = new int[20];
+            grid.anIntArray213 = new int[20];
+            JagInterface.interfaces[BankButtons.BANK_INTERFACE] = bank;
+            JagInterface.interfaces[BankTabs.BANK_SCROLL] = scroll;
+            JagInterface.interfaces[BankTabs.BANK_ITEMS] = grid;
+            Method dropTarget = client.class.getDeclaredMethod("bankTabDropTarget");
+            dropTarget.setAccessible(true);
+            for (boolean resizable : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, true);
+                ClientLayout layout = fixture.game.layout;
+                String mode = resizable ? "resizable" : "fixed";
+                fixture.game.anInt1169 = BankButtons.BANK_INTERFACE;
+                fixture.game.anInt1089 = BankButtons.BANK_INVENTORY_INTERFACE;
+                Point origin = layout.modalOrigin(bank.width, bank.height);
+                Point tabOne = new Point(layout.viewport.x + origin.x + 40 + 38 + 10, layout.viewport.y + origin.y + 70);
+                fixture.sample(tabOne, tabOne);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1 && bank.anIntArray276[0] == 55,
+                        "a server without tabs gets no tab row in " + mode);
+
+                fixture.game.bankTabs.readLayout(0, 2);
+                fixture.game.bankTabs.readLayout(1, 1);
+                fixture.game.generateContextOptions(-521);
+                check(bank.anIntArray276[0] == 55 + BankTabs.ROW_HEIGHT, "the grid moves below the tab row in " + mode);
+                check(fixture.game.anInt1183 == 3 && fixture.game.rightClickOptions[2].equals("View tab 1")
+                                && fixture.game.rightClickOptions[1].equals("Collapse tab 1"),
+                        "tab 1 offers View tab 1 first and Collapse tab 1 in " + mode);
+                checkButtonClick(fixture, BankTabs.VIEW_TAB_BUTTON + 1, "View tab 1 in " + mode);
+                check(fixture.game.bankTabs.selected() == 1, "viewing tab 1 shows it in " + mode);
+
+                Point newTab = new Point(layout.viewport.x + origin.x + 40 + 3 * 38 + 10, layout.viewport.y + origin.y + 70);
+                fixture.sample(newTab, newTab);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "the new tab slot has no menu in " + mode);
+                check((int) dropTarget.invoke(fixture.game) == BankTabs.NEW_TAB,
+                        "an item dropped on the new tab slot goes to a new tab in " + mode);
+
+                Point placeholderSwitch = new Point(layout.viewport.x + origin.x + 450,
+                        layout.viewport.y + origin.y + 300);
+                fixture.sample(placeholderSwitch, placeholderSwitch);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 3 && fixture.game.rightClickOptions[2].equals("Enable placeholders")
+                                && fixture.game.rightClickOptions[1].equals("Release all placeholders"),
+                        "the placeholder switch offers Enable placeholders first in " + mode);
+                checkButtonClick(fixture, BankTabs.TOGGLE_PLACEHOLDERS_BUTTON, "Enable placeholders in " + mode);
+
+                fixture.game.anInt1089 = -1;
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1 && bank.anIntArray276[0] == 55,
+                        "a bank layout without the bank's inventory has no tab row in " + mode);
             }
         } finally {
             JagInterface.interfaces = previous;
@@ -779,6 +868,53 @@ public final class ResizableClientInputTest {
         fixture.game.screenClickY = login.y;
         fixture.game.updateMouseInput();
         fixture.assertMapped(login, login, "AWT login offset is applied exactly once before sampling");
+    }
+
+    /**
+     * The middle button only turns the camera: it never clicks, leaves a held left button alone, and its drag reaches
+     * the camera on the game thread.
+     */
+    private static void middleButtonCapture() throws Exception {
+        Fixture fixture = new Fixture(true);
+        boolean previousSetting = client.settings.middleMouseCamera;
+        client.settings.middleMouseCamera = true;
+        try {
+            Method apply = JagApplet.class.getDeclaredMethod("applyCameraDrag");
+            apply.setAccessible(true);
+            Rectangle view = fixture.game.layout.viewport;
+            Point logical = new Point(view.x + view.width / 3, view.y + view.height / 3);
+            Point physical = fixture.ui.toScreen(logical.x, logical.y, ClientLayout.AREA_VIEWPORT);
+            fixture.game.mouseMoved(mouse(fixture.game, MouseEvent.MOUSE_MOVED, physical, MouseEvent.NOBUTTON));
+            fixture.game.updateMouseInput();
+            fixture.game.anInt24 = 0;
+            fixture.game.anInt21 = 0;
+            fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, physical, MouseEvent.BUTTON2));
+            check(fixture.game.anInt24 == 0 && fixture.game.anInt21 == 0,
+                    "a middle press is not a click and holds no click button");
+            apply.invoke(fixture.game);
+            check(fixture.game.cameraDrag.dragging(), "a middle press over the game view starts a drag");
+
+            Point dragged = new Point(physical.x + 40, physical.y + 10);
+            fixture.game.mouseDragged(mouse(fixture.game, MouseEvent.MOUSE_DRAGGED, dragged, MouseEvent.NOBUTTON));
+            apply.invoke(fixture.game);
+            fixture.game.anInt1252 = 0;
+            fixture.game.anInt1253 = 0;
+            fixture.game.cameraDrag.steer(fixture.game);
+            check(fixture.game.anInt1253 == CameraDrag.yawSpeed(40) && fixture.game.anInt1254 == CameraDrag.pitchSpeed(10),
+                    "the drag sets the camera speeds on the game thread");
+
+            fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, dragged, MouseEvent.BUTTON1));
+            check(fixture.game.anInt24 == 1 && fixture.game.anInt21 == 1, "a left press while dragging still clicks");
+            fixture.game.mouseReleased(mouse(fixture.game, MouseEvent.MOUSE_RELEASED, dragged, MouseEvent.BUTTON2));
+            check(fixture.game.anInt21 == 1, "letting go of the middle button keeps the left button held");
+            apply.invoke(fixture.game);
+            check(!fixture.game.cameraDrag.dragging(), "letting go of the middle button ends the drag");
+            fixture.game.mouseReleased(mouse(fixture.game, MouseEvent.MOUSE_RELEASED, dragged, MouseEvent.BUTTON1));
+            check(fixture.game.anInt21 == 0, "letting go of the left button clears it");
+            fixture.game.anInt24 = 0;
+        } finally {
+            client.settings.middleMouseCamera = previousSetting;
+        }
     }
 
     private static MouseEvent mouse(client game, int id, Point point, int button) {

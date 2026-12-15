@@ -477,13 +477,23 @@
             canvas.addEventListener('contextmenu', event => event.preventDefault());
             canvas.addEventListener('mousemove', event => send(0, ...point(event)));
             canvas.addEventListener('mousedown', event => {
+                if (event.button === 1) {
+                    // the middle button turns the camera; stop the browser's autoscroll
+                    canvas.focus({preventScroll: true});
+                    send(11, ...point(event));
+                    event.preventDefault();
+                    return;
+                }
                 if (event.button !== 0 && event.button !== 2) return;
                 window.LunaPerformance?.input(event.timeStamp, 1);
                 canvas.focus({preventScroll: true});
                 send(1, ...point(event), event.button === 2 ? 2 : 1);
                 event.preventDefault();
             });
-            window.addEventListener('mouseup', () => send(2));
+            window.addEventListener('mouseup', event => send(event.button === 1 ? 12 : 2));
+            canvas.addEventListener('auxclick', event => {
+                if (event.button === 1) event.preventDefault();
+            });
             canvas.addEventListener('mouseleave', () => send(6, -1, -1));
             canvas.addEventListener('blur', () => send(3));
             canvas.addEventListener('focus', () => send(10));

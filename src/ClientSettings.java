@@ -42,6 +42,8 @@ public final class ClientSettings {
     public TabKeybinds tabKeybinds = ClientConfiguration.get().tabKeybinds();
     /** Always hides the roofs and floors above the player's plane, not only while the player is under a roof. */
     public boolean hideRoofs = ClientConfiguration.get().bool("hideRoofs");
+    /** Dragging with the middle mouse button held over the game view turns and tilts the camera. */
+    public boolean middleMouseCamera = ClientConfiguration.get().bool("middleMouseCamera");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -72,6 +74,7 @@ public final class ClientSettings {
         settings.shiftClickDrop = configuration.bool("shiftClickDrop");
         settings.tabKeybinds = configuration.tabKeybinds();
         settings.hideRoofs = configuration.bool("hideRoofs");
+        settings.middleMouseCamera = configuration.bool("middleMouseCamera");
         return settings;
     }
 
@@ -89,7 +92,8 @@ public final class ClientSettings {
                     Map.entry("escClosesInterface", String.valueOf(escClosesInterface)),
                     Map.entry("shiftClickDrop", String.valueOf(shiftClickDrop)),
                     Map.entry("tabKeybinds", tabKeybinds.toString()),
-                    Map.entry("hideRoofs", String.valueOf(hideRoofs))));
+                    Map.entry("hideRoofs", String.valueOf(hideRoofs)),
+                    Map.entry("middleMouseCamera", String.valueOf(middleMouseCamera))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }

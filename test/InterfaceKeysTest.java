@@ -639,6 +639,10 @@ public final class InterfaceKeysTest {
         if (JagInterface.interfaces == null || JagInterface.interfaces.length < 20000)
             JagInterface.interfaces = new JagInterface[20000];
         client game = (client) unsafe().allocateInstance(client.class);
+        // field initializers do not run in an allocated client; the menu reads the bank tabs every frame
+        Field bankTabs = client.class.getDeclaredField("bankTabs");
+        bankTabs.setAccessible(true);
+        bankTabs.set(game, new BankTabs());
         game.inputBuffer = new int[128];
         game.keyCodeHeld = new boolean[256];
         game.outBuffer = new JagBuffer(new byte[5000]);

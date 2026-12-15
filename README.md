@@ -85,7 +85,7 @@ the fixed or resizable layout, and a button for each category:
 | Interfaces | Status orbs, Transparent chatbox, XP drops, Group XP drops (one drop per tick), Newer sprites |
 | Audio | Music volume, Sound effects, Title screen music |
 | Chat | Chat effects, Split private chat, Colored messages |
-| Controls | One mouse button, Shift click drop, Esc closes interfaces, Accept aid |
+| Controls | One mouse button, Middle mouse camera, Shift click drop, Esc closes interfaces, Accept aid |
 | Keybinds | The side tab each of F1 to F12 opens, and Restore defaults |
 
 Click a check box to flip it, a slider to set it (or drag it), and the arrows of a choice to step through its values;
@@ -94,6 +94,9 @@ brightness, volumes, mouse buttons, chat effects, split private chat and accept 
 server, and all of them but accept aid are also saved as the defaults the login screen starts with.
 
 Supersampling is the most demanding option. If the game feels slow, set it to Off.
+
+With Middle mouse camera on (the default), hold the middle mouse button over the game view and drag to turn the camera
+left and right and tilt it up and down.
 
 F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Settings,
 Emotes and Music by default. In the browser, F11 stays the browser's fullscreen key and opens no tab. Tab opens a
