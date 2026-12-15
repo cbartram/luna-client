@@ -89,11 +89,18 @@ Several options can be switched while you play by typing a command into the chat
 | `::xpdrops group` | Shows the experience of one tick as one drop with an icon per skill, or one drop per skill |
 | `::escclose` | Toggles Esc closing the open interface, dialogue or prompt (on by default) |
 | `::shiftdrop` | Toggles Shift click to drop inventory items (off by default) |
+| `::keybind` | Lists the side tab each F key opens. `::keybind F4 prayer` changes a key, `::keybind F4 none` clears it, and `::keybind reset` restores the defaults |
+| `::hideroofs` | Toggles always hiding roofs and upper floors, not only while you stand under a roof (off by default) |
 | `::uiscale 100`, `125`, or `150` | Scales the interface in resizable mode |
 | `::renderthreads auto` or a number | Sets how many threads draw the world |
 | `::fpslimit <fps>` | Caps the frame rate |
 
 Supersampling is the most demanding option. If the game feels slow, type `::supersample 1`.
+
+F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Options,
+Emotes and Music by default. In the browser, F11 stays the browser's fullscreen key and opens no tab. Tab opens a
+reply to the last player who sent you a private message; on a chat line that starts with `::`, or before anyone has
+messaged you, it brings back the last command instead.
 
 # Share a client
 

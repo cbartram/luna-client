@@ -35,6 +35,7 @@ import luna.LoginPreferences;
 import luna.TitleFlamePalette;
 import luna.SeasonalTitleMusic;
 import luna.SeasonalTitleTheme;
+import luna.TabKeybinds;
 import sign.signlink;
 import sign.MusicController;
 
@@ -372,6 +373,8 @@ public class client extends JagApplet {
     public RgbSprite aClass50_Sub1_Sub1_Sub1_1103;
     public String chatInput;
     private String lastCommand = "";
+    /** The name, in base 37, of the last player who sent a private message this session, which Tab replies to; or 0. */
+    private long lastPrivateSender;
     /** Whether the public chat line takes keystrokes. Toggled by pressing enter, so WASD can move the camera. */
     public boolean chatActive;
     public int cameraJitter[];
@@ -1023,6 +1026,20 @@ public class client extends JagApplet {
             }
             return true;
         }
+        if (input.equals("::keybind") || input.startsWith("::keybind ")) {
+            keybindCommand(input.substring("::keybind".length()));
+            return true;
+        }
+        if (input.equals("::hideroofs") || input.startsWith("::hideroofs ")) {
+            Boolean enabled = parseToggle(input.substring("::hideroofs".length()), settings.hideRoofs);
+            if (enabled == null) {
+                pushMessage("", (byte) -123, "Usage: ::hideroofs [on|off]", 0);
+            } else {
+                setHideRoofs(enabled);
+                pushMessage("", (byte) -123, "Hide roofs: " + (enabled ? "on" : "off") + ".", 0);
+            }
+            return true;
+        }
         if (input.equals("::transparentchat") || input.startsWith("::transparentchat ")) {
             Boolean enabled = parseToggle(input.substring("::transparentchat".length()), settings.transparentChatbox);
             if (enabled == null) {
@@ -1268,6 +1285,54 @@ public class client extends JagApplet {
         if (settings.shiftClickDrop == enabled) return;
         settings.shiftClickDrop = enabled;
         settings.save();
+    }
+
+    private void setHideRoofs(boolean enabled) {
+        if (settings.hideRoofs == enabled) return;
+        settings.hideRoofs = enabled;
+        settings.save();
+    }
+
+    /**
+     * Handles {@code ::keybind}: no argument lists the F key bindings, {@code reset} restores the defaults, and
+     * {@code F1..F12 <tab|none>} binds one key.
+     */
+    private void keybindCommand(String argument) {
+        String[] words = argument.trim().split("\\s+");
+        if (words.length == 1 && words[0].isEmpty()) {
+            showKeybinds();
+            return;
+        }
+        if (words.length == 1 && words[0].equalsIgnoreCase("reset")) {
+            settings.tabKeybinds = TabKeybinds.defaults();
+            settings.save();
+            pushMessage("", (byte) -123, "F keys reset to their default tabs.", 0);
+            showKeybinds();
+            return;
+        }
+        int key = words.length == 2 ? TabKeybinds.keyNamed(words[0]) : -1;
+        int tab = words.length == 2 ? TabKeybinds.tabNamed(words[1]) : -2;
+        if (key == -1 || tab == -2) {
+            pushMessage("", (byte) -123, "Usage: ::keybind, ::keybind reset, ::keybind F1..F12 <tab|none>", 0);
+            pushMessage("", (byte) -123, "Tabs: " + TabKeybinds.tabNames(false) + ",", 0);
+            pushMessage("", (byte) -123, TabKeybinds.tabNames(true) + ".", 0);
+            return;
+        }
+        int previousKey = -1;
+        for (int other = 0; other < TabKeybinds.KEY_COUNT; other++) {
+            if (other != key && tab != TabKeybinds.NONE && settings.tabKeybinds.tabOfKey(other) == tab)
+                previousKey = other;
+        }
+        settings.tabKeybinds.bind(key, tab);
+        settings.save();
+        pushMessage("", (byte) -123, "F" + (key + 1) + (tab == TabKeybinds.NONE ? " opens no tab"
+                : " opens the " + TabKeybinds.tabName(tab) + " tab")
+                + (previousKey == -1 ? "." : " (F" + (previousKey + 1) + " now opens no tab)."), 0);
+    }
+
+    private void showKeybinds() {
+        for (int first = 0; first < TabKeybinds.KEY_COUNT; first += 4)
+            pushMessage("", (byte) -123, settings.tabKeybinds.describe(first, 4), 0);
     }
 
     private void setTransparentChatbox(boolean enabled) {
@@ -1566,6 +1631,16 @@ public class client extends JagApplet {
             return coins / 1000 + "K";
         else
             return coins / 0xf4240 + "M";
+    }
+
+    /**
+     * The colour of an item stack amount, matching the suffix {@link #addMoneySuffix} gives it: yellow for plain
+     * amounts, white from 100K and green from 10M, as in the newer game.
+     */
+    static int stackColour(int amount) {
+        if (amount < 100_000)
+            return 0xffff00;
+        return amount < 10_000_000 ? 0xffffff : 0x00ff80;
     }
 
     public void cleanupShutdown() {
@@ -2485,6 +2560,44 @@ public class client extends JagApplet {
         outBuffer.putShort(interfaceId);
     }
 
+    /**
+     * F1 to F12 open the side tab bound to them in {@code tabKeybinds}, also while text is typed, as in the newer game.
+     * Like a click on the tabs, they do nothing while a fullscreen interface is open.
+     *
+     * @return true when the key is an F key, which nothing else reads
+     */
+    boolean pressTabKey(int key) {
+        if (!TabKeybinds.isFunctionKey(key))
+            return false;
+        if (anInt1053 == -1)
+            openTab(settings.tabKeybinds.tabFor(key));
+        return true;
+    }
+
+    /**
+     * Opens a side tab the way clicking its stone does, so a flashing tab stops flashing and tells the server. Tabs the
+     * server left empty are not opened.
+     */
+    void openTab(int tab) {
+        if (tab < 0 || tab >= anIntArray1081.length || anIntArray1081[tab] == -1)
+            return;
+        tabId = tab;
+        aBoolean1181 = true;
+        aBoolean950 = true;
+    }
+
+    /** Opens the private message prompt for the last player who sent one, as their "Message" option does. */
+    private void replyToLastPrivateMessage() {
+        aBoolean1240 = true;
+        chatboxInterfaceType = 0;
+        aBoolean866 = true;
+        userInputString = "";
+        anInt1221 = 3;
+        aLong1141 = lastPrivateSender;
+        aString937 = "Enter message to send to "
+                + StringUtils.formatPlayerName(StringUtils.decodeBase37(lastPrivateSender));
+    }
+
     public void updateChatbox() {
         if (heldOptionKey != 0 && super.keyStatus[heldOptionKey] == 0)
             heldOptionKey = 0;
@@ -2492,6 +2605,8 @@ public class client extends JagApplet {
             int key = readCharFromChatbox();
             if (key == -1)
                 break;
+            if (pressTabKey(key))
+                continue;
             if (key == ESCAPE_KEY && settings.escClosesInterface && closeWithEscape())
                 continue;
             if (pressDialogueKey(key))
@@ -2600,10 +2715,16 @@ public class client extends JagApplet {
                     aBoolean1240 = true;
                 }
             } else if (anInt988 == -1 && anInt1053 == -1) {
-                if (key == 9 && !lastCommand.isEmpty()) {
-                    chatInput = lastCommand;
-                    chatActive = true;
-                    aBoolean1240 = true;
+                if (key == 9) {
+                    // Tab replies to the last private message; on a "::" line, or with no one to reply to, it
+                    // brings back the last command
+                    if (lastPrivateSender != 0 && !chatInput.startsWith("::")) {
+                        replyToLastPrivateMessage();
+                    } else if (!lastCommand.isEmpty()) {
+                        chatInput = lastCommand;
+                        chatActive = true;
+                        aBoolean1240 = true;
+                    }
                     continue;
                 }
                 if (!chatActive) {
@@ -3488,6 +3609,7 @@ public class client extends JagApplet {
                                         s9, 7);
                             else
                                 pushMessage(StringUtils.formatPlayerName(StringUtils.decodeBase37(recipientName)), (byte) -123, s9, 3);
+                        lastPrivateSender = recipientName;
                     } catch (Exception exception1) {
                         signlink.reporterror("cde1");
                     }
@@ -5725,7 +5847,11 @@ public class client extends JagApplet {
             JagBuffer appearance = new JagBuffer(bytes);
             vec.getBytesReverse(bytes, 0, size);
             cachedAppearances[id] = appearance;
+            int combatLevel = plr.anInt1753;
             plr.updateAppearance(appearance, 0);
+            // the attack style tab shows the combat level, and the side panel only redraws when asked to
+            if (plr == thisPlayer && plr.anInt1753 != combatLevel)
+                aBoolean1181 = true;
         }
         if ((mask & 0x400) != 0) {
             int l1 = vec.getByteAdded();
@@ -6242,7 +6368,7 @@ public class client extends JagApplet {
             JagInterface class13_1 = JagInterface.forId(class13.anIntArray258[i2]);
             j2 += class13_1.anInt228;
             k2 += class13_1.anInt259;
-            if (layout.resizable && class13.id == walkableInterfaceId) {
+            if (class13.id == walkableInterfaceId) {
                 java.awt.Point offset = ViewportHudLayout.childOffset(layout, class13.id, class13_1.id);
                 j2 += offset.x;
                 k2 += offset.y;
@@ -7635,6 +7761,8 @@ public class client extends JagApplet {
                 gameObjectSpawnsRequestList = new LinkedList();
                 anInt860 = 0;
                 friendsCount = 0;
+                // Tab replies only to messages sent to this account
+                lastPrivateSender = 0;
                 method44(anInt1191);
                 anInt1191 = -1;
                 method44(anInt988);
@@ -9796,6 +9924,8 @@ public class client extends JagApplet {
             updateInterfaceAnimations(anInt951, walkableInterfaceId);
             JagInterface overlay = JagInterface.forId(walkableInterfaceId);
             drawInterface(0, 0, overlay, 0, 8);
+            if (walkableInterfaceId == WildernessBracket.INTERFACE && thisPlayer != null)
+                WildernessBracket.draw(layout, thisPlayer.anInt1753);
         }
         xpDrops.draw(loginScreenFont, xpDropIconLookup, xpDropsRight(), XP_DROPS_TOP, System.nanoTime());
         if (anInt1169 != -1) {
@@ -10262,6 +10392,16 @@ public class client extends JagApplet {
             return plane;
         else
             return 3;
+    }
+
+    /**
+     * The highest plane the world view draws. Every plane is drawn unless a roof is over the player or between the
+     * player and the camera (or over a scripted camera), when planes above the player's are left out. With Hide roofs
+     * on they are always left out. The roof checks run either way, because method117 also sends a periodic packet.
+     */
+    int highestDrawnPlane() {
+        int highest = aBoolean1211 ? method118(-276) : method117((byte) 1);
+        return settings.hideRoofs ? plane : highest;
     }
 
     public void startThread(Runnable runnable, int priority) {
@@ -12630,7 +12770,7 @@ public class client extends JagApplet {
             JagInterface class13_1 = JagInterface.forId(jagInterface.anIntArray258[j2]);
             k2 += class13_1.anInt228;
             l2 += class13_1.anInt259;
-            if (layout.resizable && jagInterface.id == walkableInterfaceId) {
+            if (jagInterface.id == walkableInterfaceId) {
                 java.awt.Point offset = ViewportHudLayout.childOffset(layout, jagInterface.id, class13_1.id);
                 k2 += offset.x;
                 l2 += offset.y;
@@ -12713,7 +12853,7 @@ public class client extends JagApplet {
                                             int k12 = class13_1.itemAmounts[i3];
                                             font_p11_full.drawString_474(addMoneySuffix(k12, -243), 2245, i6 + 1 + i7, 0, l6 + 10 + j8
                                             );
-                                            font_p11_full.drawString_474(addMoneySuffix(k12, -243), 2245, i6 + i7, 0xffff00,
+                                            font_p11_full.drawString_474(addMoneySuffix(k12, -243), 2245, i6 + i7, stackColour(k12),
                                                     l6 + 9 + j8);
                                         }
                                     }
@@ -12843,6 +12983,8 @@ public class client extends JagApplet {
                     class50_sub1_sub1_sub1 = modernSprites.interfaceSprite(class50_sub1_sub1_sub1);
                     if (class50_sub1_sub1_sub1 != null)
                         class50_sub1_sub1_sub1.method461(l2, k2, -488);
+                    if (SpellOutline.shown(class13_1, anInt1171, spellId))
+                        SpellOutline.draw(k2, l2, class13_1.width, class13_1.height);
                 } else if (class13_1.type == 6) {
                     int k3 = ThreeDimensionalCanvas.halfParentWidth;
                     int k4 = ThreeDimensionalCanvas.halfParentHeight;
@@ -13377,12 +13519,7 @@ public class client extends JagApplet {
             updateCamera94(getFloorDrawHeight(((Actor) (thisPlayer)).unitY, ((Actor) (thisPlayer)).unitX,
                     plane) - 50, anInt1262, j, 600 + j * 3, l, anInt1263, (byte) -103);
         }
-        int k;
-        if (!aBoolean1211) {
-            k = method117((byte) 1);
-        } else {
-            k = method118(-276);
-        }
+        int k = highestDrawnPlane();
         int i1 = anInt1216;
         int j1 = anInt1217;
         int k1 = anInt1218;

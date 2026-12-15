@@ -143,13 +143,15 @@
         // Keep browser shortcuts available while preserving the client's own arrow-key handling.
         if (event.metaKey || event.ctrlKey
                 && !['Control', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        // F11 stays the browser's fullscreen key, so it opens no side tab in the game
+        if (event.key === 'F11') return;
         let code = event.keyCode;
         if (code === 13) code = 10;
         if (code === 46) code = 127;
         const character = event.key.length === 1 ? event.key.charCodeAt(0) : 0;
         if (pressed) window.LunaPerformance?.input(event.timeStamp, 4);
         send(pressed ? 4 : 5, 0, 0, code, character);
-        if (event.key !== 'F11') event.preventDefault();
+        event.preventDefault();
     }
 
     function presentFrame() {

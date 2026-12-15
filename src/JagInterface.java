@@ -340,6 +340,7 @@ public class JagInterface {
 					inter.tooltip = "Continue";
 			}
 		}
+		CombatLevelLabels.apply(inter);
 		return inter;
 	}
 

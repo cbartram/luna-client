@@ -24,11 +24,13 @@ public final class ViewportHudLayout {
 
     /**
      * Returns the translation of an immediate root child, preserving local offsets and dimensions within its native
-     * HUD group. Groups align to the bottom of the status row.
+     * HUD group. Groups align to the bottom of the status row. The fixed layout keeps native positions, except that
+     * the Wilderness group rises one line to fit the attackable combat levels under it (see {@link WildernessBracket}).
      */
     public static Point childOffset(ClientLayout layout, int rootId, int childId) {
         if (!layout.resizable) {
-            return new Point();
+            return rootId == WildernessBracket.INTERFACE && childId == WildernessBracket.GROUP
+                    ? new Point(0, -WildernessBracket.LINE_HEIGHT) : new Point();
         }
         boolean move = switch (rootId) {
             // Wilderness variants keep the skull and level together within their native container.
@@ -73,7 +75,9 @@ public final class ViewportHudLayout {
      */
     private static Rectangle groupBounds(int rootId) {
         return switch (rootId) {
-            case 193, 197 -> new Rectangle(457, 256, 53, 41);
+            case 193 -> new Rectangle(457, 256, 53, 41);
+            // one more line under the level text, for the attackable combat levels
+            case 197 -> new Rectangle(457, 256, 53, 41 + WildernessBracket.LINE_HEIGHT);
             case 201, 203 -> new Rectangle(472, 296, 25, 25);
             case 4535 -> new Rectangle(418, 303, 75, 14);
             case 11146, 11344 -> new Rectangle(470, 317, 35, 11);

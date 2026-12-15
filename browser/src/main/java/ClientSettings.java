@@ -2,6 +2,7 @@ import java.io.IOException;
 import java.util.Map;
 
 import luna.ClientConfiguration;
+import luna.TabKeybinds;
 import luna.browser.awt.BrowserDisplay;
 
 /**
@@ -24,6 +25,8 @@ public final class ClientSettings {
     public boolean groupXpDrops = ClientConfiguration.get().bool("groupXpDrops");
     public boolean escClosesInterface = ClientConfiguration.get().bool("escClosesInterface");
     public boolean shiftClickDrop = ClientConfiguration.get().bool("shiftClickDrop");
+    public TabKeybinds tabKeybinds = ClientConfiguration.get().tabKeybinds();
+    public boolean hideRoofs = ClientConfiguration.get().bool("hideRoofs");
 
     public ClientSettings() {
         resetResizableSize();
@@ -45,7 +48,9 @@ public final class ClientSettings {
                     Map.entry("xpDrops", Boolean.toString(xpDrops)),
                     Map.entry("groupXpDrops", Boolean.toString(groupXpDrops)),
                     Map.entry("escClosesInterface", Boolean.toString(escClosesInterface)),
-                    Map.entry("shiftClickDrop", Boolean.toString(shiftClickDrop))));
+                    Map.entry("shiftClickDrop", Boolean.toString(shiftClickDrop)),
+                    Map.entry("tabKeybinds", tabKeybinds.toString()),
+                    Map.entry("hideRoofs", Boolean.toString(hideRoofs))));
         } catch (IOException exception) {
             System.err.println("Unable to save browser client preferences.");
         }

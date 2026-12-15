@@ -33,7 +33,7 @@ public final class ClientConfiguration {
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
-            "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop");
+            "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "tabKeybinds", "hideRoofs");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -58,6 +58,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("groupXpDrops", "true");
         values.putIfAbsent("escClosesInterface", "true");
         values.putIfAbsent("shiftClickDrop", "false");
+        values.putIfAbsent("tabKeybinds", TabKeybinds.DEFAULT);
+        values.putIfAbsent("hideRoofs", "false");
         validate();
     }
 
@@ -228,6 +230,17 @@ public final class ClientConfiguration {
         throw invalid("renderThreads", "must be auto or an integer between 0 and " + maximum);
     }
 
+    /**
+     * The side tab each F key opens: twelve tab indices from F1, each 0 to 13 or -1 for no tab.
+     */
+    public TabKeybinds tabKeybinds() {
+        try {
+            return TabKeybinds.parse(string("tabKeybinds"));
+        } catch (IllegalArgumentException exception) {
+            throw invalid("tabKeybinds", "must list twelve tab indices (0 to 13, or -1 for none), one per F key");
+        }
+    }
+
     public BigInteger rsaModulus() {
         return publicInteger("rsaModulus");
     }
@@ -369,8 +382,9 @@ public final class ClientConfiguration {
         integer("cacheStoreId", 0, 255);
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
-                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop"))
+                "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs"))
             bool(key);
+        tabKeybinds();
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();
             BigInteger exponent = rsaExponent();

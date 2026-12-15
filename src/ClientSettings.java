@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Map;
 
 import luna.ClientConfiguration;
+import luna.TabKeybinds;
 
 /**
  * Remembers window and game-message preferences in the selected root configuration.
@@ -37,6 +38,10 @@ public final class ClientSettings {
     public boolean escClosesInterface = ClientConfiguration.get().bool("escClosesInterface");
     /** Holding Shift makes Drop the left click option of inventory items. */
     public boolean shiftClickDrop = ClientConfiguration.get().bool("shiftClickDrop");
+    /** The side tab each F key opens. */
+    public TabKeybinds tabKeybinds = ClientConfiguration.get().tabKeybinds();
+    /** Always hides the roofs and floors above the player's plane, not only while the player is under a roof. */
+    public boolean hideRoofs = ClientConfiguration.get().bool("hideRoofs");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -65,6 +70,8 @@ public final class ClientSettings {
         settings.groupXpDrops = configuration.bool("groupXpDrops");
         settings.escClosesInterface = configuration.bool("escClosesInterface");
         settings.shiftClickDrop = configuration.bool("shiftClickDrop");
+        settings.tabKeybinds = configuration.tabKeybinds();
+        settings.hideRoofs = configuration.bool("hideRoofs");
         return settings;
     }
 
@@ -80,7 +87,9 @@ public final class ClientSettings {
                     Map.entry("xpDrops", String.valueOf(xpDrops)),
                     Map.entry("groupXpDrops", String.valueOf(groupXpDrops)),
                     Map.entry("escClosesInterface", String.valueOf(escClosesInterface)),
-                    Map.entry("shiftClickDrop", String.valueOf(shiftClickDrop))));
+                    Map.entry("shiftClickDrop", String.valueOf(shiftClickDrop)),
+                    Map.entry("tabKeybinds", tabKeybinds.toString()),
+                    Map.entry("hideRoofs", String.valueOf(hideRoofs))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }
