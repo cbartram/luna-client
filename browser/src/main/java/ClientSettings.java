@@ -17,6 +17,9 @@ public final class ClientSettings {
     public int clientSize = BrowserDisplay.initialMode();
     public int width;
     public int height;
+    /** The page has its own fullscreen button, so the browser keeps the windowed mode and never saves these. */
+    public int windowMode = WindowMode.WINDOWED;
+    public boolean maximized;
     public boolean coloredGameMessages = ClientConfiguration.get().bool("coloredGameMessages");
     public boolean statusOrbs = ClientConfiguration.get().bool("statusOrbs");
     public boolean transparentChatbox = ClientConfiguration.get().bool("transparentChatbox");

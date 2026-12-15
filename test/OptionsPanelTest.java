@@ -285,7 +285,7 @@ public final class OptionsPanelTest {
             }
         }
         // every client setting that used to have a :: command, and every control of the options tab interface
-        for (String label : List.of("Layout", "UI scaling", "Brightness", "Hide roofs", "Draw distance", "Frame limit",
+        for (String label : List.of("Layout", "Window mode", "UI scaling", "Brightness", "Hide roofs", "Draw distance", "Frame limit",
                 "Show FPS", "Supersampling", "Render threads", "Status orbs", "Transparent chatbox", "XP drops",
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
@@ -428,6 +428,14 @@ public final class OptionsPanelTest {
         panel.use(scale + OptionsPanel.PREVIOUS, false);
         check(game.resizableScale() == 150, "the scale before 100% wraps to 150%");
         check(panel.page().rows.get(OptionsRows.row(panel, "Layout")).index() == 0, "the layout row shows fixed");
+        int windowMode = OptionsRows.row(panel, "Window mode") * OptionsPanel.PARTS;
+        // a screen filling mode moves the fixed layout to the resizable one, which would open a window here
+        game.clientSize = 1;
+        panel.use(windowMode + OptionsPanel.SELECT + WindowMode.BORDERLESS, false);
+        check(client.settings.windowMode == WindowMode.BORDERLESS
+                && panel.page().rows.get(windowMode / OptionsPanel.PARTS).index() == WindowMode.BORDERLESS,
+                "the window mode row picks borderless");
+        game.clientSize = 0;
 
         OptionsRows.open(panel, "Interfaces");
         boolean transparent = client.settings.transparentChatbox;
@@ -473,6 +481,7 @@ public final class OptionsPanelTest {
                         && "10".equals(saved.getProperty("drawDistance")) && "1".equals(saved.getProperty("supersample"))
                         && "auto".equals(saved.getProperty("renderThreads"))
                         && "150".equals(saved.getProperty("resizableScale"))
+                        && "1".equals(saved.getProperty("windowMode"))
                         && String.valueOf(!transparent).equals(saved.getProperty("transparentChatbox"))
                         && "false".equals(saved.getProperty("xpDrops"))
                         && "false".equals(saved.getProperty("groupXpDrops"))
@@ -486,7 +495,8 @@ public final class OptionsPanelTest {
                 "every client row is saved in client.properties");
         ClientSettings reloaded = ClientSettings.load();
         check(reloaded.transparentChatbox == !transparent && !reloaded.xpDrops && reloaded.xpDropsColour == 3
-                && reloaded.npcAttackOptions == AttackOptions.HIDDEN, "the saved settings reload");
+                && reloaded.npcAttackOptions == AttackOptions.HIDDEN && reloaded.windowMode == WindowMode.BORDERLESS,
+                "the saved settings reload");
     }
 
     /**

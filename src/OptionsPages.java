@@ -62,6 +62,8 @@ final class OptionsPages {
                 .buttons(panel.link("Controls", controls), panel.link("Keybinds", keybinds));
 
         layout(display, game);
+        if (JagApplet.WINDOW_MODES)
+            display.choice("Window mode", WindowMode.NAMES, () -> client.settings.windowMode, game::setWindowMode);
         display.choice("UI scaling", names(SCALES, "%"), () -> indexOf(SCALES, game.resizableScale()),
                         index -> game.setResizableScale(SCALES[index]))
                 .buttons(new OptionsPanel.Button("Reset window size", "Reset @gre@window size",

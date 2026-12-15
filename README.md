@@ -81,7 +81,7 @@ the fixed or resizable layout, and a button for each category:
 
 | Page | Settings |
 | --- | --- |
-| Display | Layout, UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads |
+| Display | Layout, Window mode (windowed, no border or fullscreen; desktop only), UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads |
 | Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, XP drops, XP drop setup, Skill XP tooltips, Newer sprites |
 | XP drops (from XP drop setup) | Show XP drops, Group XP drops (one drop per tick), Position (right, centre or left of the game view), Text size, Speed, Colour, Skill icons |
 | Audio | Music volume, Sound effects, Title screen music |
@@ -95,6 +95,12 @@ brightness, volumes, mouse buttons, chat effects, split private chat and accept 
 server, and all of them but accept aid are also saved as the defaults the login screen starts with.
 
 Supersampling is the most demanding option. If the game feels slow, set it to Off.
+
+Window mode makes the desktop window cover the screen it is on: No border is a borderless window, and Fullscreen is
+exclusive fullscreen, which minimises when you switch to another window. Both use the resizable layout: a fixed layout
+comes back when you return to a normal window, and choosing Fixed returns to one. Alt+Enter switches between a normal
+window and the full screen mode you last picked (No border at first). Leaving a full screen mode puts the window back where it was, at its old size, and the client
+remembers the mode and whether the window was maximised. In the browser, use the page's Fullscreen button instead.
 
 The XP button left of the compass shows or hides the XP drops with a left click; right click it and choose Setup to open
 the XP drops page.

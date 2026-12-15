@@ -23,6 +23,13 @@ public final class ClientSettings {
     public int clientSize = ClientConfiguration.get().integer("clientSize", 0, 1);
     public int width = clampWidth(ClientConfiguration.get().integer("width", 765, 32768));
     public int height = clampHeight(ClientConfiguration.get().integer("height", 503, 32768));
+    /**
+     * One of the {@link WindowMode} modes. Width and height stay the windowed size while the window is borderless,
+     * fullscreen or maximised.
+     */
+    public int windowMode = ClientConfiguration.get().integer("windowMode", 0, 2);
+    /** Whether the windowed window is maximised. */
+    public boolean maximized = ClientConfiguration.get().bool("maximized");
     public boolean coloredGameMessages = ClientConfiguration.get().bool("coloredGameMessages");
     /** Draws the hitpoints, prayer, run energy and special attack orbs beside the minimap. */
     public boolean statusOrbs = ClientConfiguration.get().bool("statusOrbs");
@@ -89,6 +96,8 @@ public final class ClientSettings {
         settings.clientSize = configuration.integer("clientSize", 0, 1);
         settings.width = clampWidth(configuration.integer("width", 765, 32768));
         settings.height = clampHeight(configuration.integer("height", 503, 32768));
+        settings.windowMode = configuration.integer("windowMode", 0, 2);
+        settings.maximized = configuration.bool("maximized");
         settings.coloredGameMessages = configuration.bool("coloredGameMessages");
         settings.statusOrbs = configuration.bool("statusOrbs");
         settings.transparentChatbox = configuration.bool("transparentChatbox");
@@ -120,6 +129,8 @@ public final class ClientSettings {
             ClientConfiguration.get().savePreferences(Map.ofEntries(
                     Map.entry("clientSize", String.valueOf(clientSize)), Map.entry("width", String.valueOf(width)),
                     Map.entry("height", String.valueOf(height)),
+                    Map.entry("windowMode", String.valueOf(windowMode)),
+                    Map.entry("maximized", String.valueOf(maximized)),
                     Map.entry("coloredGameMessages", String.valueOf(coloredGameMessages)),
                     Map.entry("statusOrbs", String.valueOf(statusOrbs)),
                     Map.entry("transparentChatbox", String.valueOf(transparentChatbox)),

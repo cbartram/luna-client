@@ -137,7 +137,7 @@ tasks.named('test') {
 }
 
 def appletFixtures = ['ClientRenderTimingTest', 'JagAppletTimingTest',
-        'ResizableClientInputTest'] as Set
+        'ResizableClientInputTest', 'WindowModeTest'] as Set
 def clientTestTasks = []
 fileTree('test').matching { include '**/*Test.java' }.files.sort().each { source ->
     def packageMatch = source.getText('UTF-8') =~ /(?m)^package\s+([\w.]+)\s*;/

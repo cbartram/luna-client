@@ -24,6 +24,9 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	/** Smallest drawable area allowed for the resizable window (the fixed-mode size). */
 	public static final int MIN_CONTENT_WIDTH = 765, MIN_CONTENT_HEIGHT = 503;
 
+	/** Whether this build can change the {@link WindowMode}. The browser page has its own fullscreen button. */
+	public static final boolean WINDOW_MODES = true;
+
 	/**
 	 * Target rendering rate. Game updates always run at their original 50 Hz.
 	 */
@@ -95,6 +98,16 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	private final java.util.concurrent.atomic.AtomicInteger pendingDragY = new java.util.concurrent.atomic.AtomicInteger();
 	/** Where the last middle button event was, in screen pixels. AWT thread only. */
 	private int middleX, middleY;
+	/** Alt+Enter presses the game thread has not handled yet. */
+	private final java.util.concurrent.atomic.AtomicInteger windowModeToggles = new java.util.concurrent.atomic.AtomicInteger();
+	/** Whether Enter is still held after an Alt+Enter, and when the last Alt+Enter event came. AWT thread only. */
+	private boolean altEnterHeld;
+	private long lastAltEnter;
+	/**
+	 * A held key repeats about 30 times a second. A release can be lost while the window is shown again, so after a
+	 * pause this long an Alt+Enter counts as a new press even without one.
+	 */
+	private static final long ALT_ENTER_REPEAT_MILLIS = 1000L;
 	public int keyStatus[];
 	public int inputBuffer[];
 	/** Held state indexed by AWT key code, so it is not affected by shift or caps lock. */
@@ -160,6 +173,51 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		resizedWidth = resizedHeight = -1;
 		screenGraphics = luna.ClientStartup.hidden() ? null : frame.getGraphics();
 		ensureBackBuffer();
+	}
+
+	/** The {@link WindowMode} the window is in. */
+	public int windowMode() {
+		return frame != null ? frame.windowMode() : WindowMode.WINDOWED;
+	}
+
+	/** True when a resize of the window is a new windowed size to remember, not a maximised or screen filling one. */
+	public boolean keepsWindowedSize() {
+		return frame == null || frame.isNormalWindow();
+	}
+
+	/** Whether the windowed window is maximised, or will be when it returns from a screen filling mode. */
+	public boolean windowMaximized() {
+		return frame != null && frame.isMaximized();
+	}
+
+	/** Maximises or restores the windowed window, or the window it returns to from a screen filling mode. */
+	public void setWindowMaximized(boolean maximized) {
+		if (frame != null) frame.setMaximized(maximized);
+	}
+
+	/**
+	 * Switches the window to one of the {@link WindowMode} modes. The game carries on in the same window; the next
+	 * {@link client#checkSize} lays it out for the new size.
+	 *
+	 * @param width  the drawable width the window takes if it returns to the windowed mode
+	 * @param height the drawable height the window takes if it returns to the windowed mode
+	 */
+	public void changeWindowMode(int mode, int width, int height) {
+		if (frame == null || frame.windowMode() == mode) return;
+		drainAsyncPresentation();
+		invalidateFramePresentation();
+		frame.setWindowMode(mode, width, height);
+		Graphics output = luna.ClientStartup.hidden() ? null : frame.getGraphics();
+		synchronized (presentLock) {
+			// the window was shown again, and between borderless and fullscreen its size does not change, so no resize
+			// event brings the new window's graphics
+			resizedWidth = frame.getContentWidth();
+			resizedHeight = frame.getContentHeight();
+			presentationGeneration++;
+			screenGraphics = output;
+		}
+		clearBackground = true;
+		needsUIRedraw();
 	}
 
 	/**
@@ -673,6 +731,7 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 				updateMouseInput();
 				applyMouseWheel();
 				applyCameraDrag();
+				applyWindowModeToggle();
 				method7((byte) -111);
 				anInt34 = anInt35;
 			}
@@ -935,6 +994,12 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 			game.cameraDrag.input(game, pressed, held, dx, dy);
 	}
 
+	/** Hands Alt+Enter from AWT to the game thread, which owns the window mode. */
+	private void applyWindowModeToggle() {
+		if (windowModeToggles.getAndSet(0) > 0 && this instanceof client game)
+			game.toggleFullScreen();
+	}
+
 	/**
 	 * Samples physical input without changing the fixed-mode coordinate system.
 	 */
@@ -948,6 +1013,16 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	public void keyPressed(KeyEvent keyevent) {
 		anInt20 = 0;
 		int keycode = keyevent.getKeyCode();
+		if (keycode == KeyEvent.VK_ENTER && keyevent.isAltDown()) {
+			// Alt+Enter switches between the windowed mode and a screen filling one; the game never sees it
+			long when = keyevent.getWhen();
+			if (!altEnterHeld || when - lastAltEnter > ALT_ENTER_REPEAT_MILLIS)
+				windowModeToggles.incrementAndGet();
+			altEnterHeld = true;
+			lastAltEnter = when;
+			keyevent.consume();
+			return;
+		}
 		if (keycode >= 0 && keycode < keyCodeHeld.length)
 			keyCodeHeld[keycode] = true;
 		int keychar = keyevent.getKeyChar();
@@ -994,6 +1069,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	public void keyReleased(KeyEvent keyevent) {
 		anInt20 = 0;
 		int i = keyevent.getKeyCode();
+		if (i == KeyEvent.VK_ENTER)
+			altEnterHeld = false;
 		if (i >= 0 && i < keyCodeHeld.length)
 			keyCodeHeld[i] = false;
 		char c = keyevent.getKeyChar();

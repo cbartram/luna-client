@@ -14,6 +14,8 @@ import luna.browser.io.BrowserIO;
  */
 public class JagApplet extends Applet implements Runnable {
     public static final int MIN_CONTENT_WIDTH = 765, MIN_CONTENT_HEIGHT = 503;
+    /** The page has its own fullscreen button, so the browser never changes the {@link WindowMode}. */
+    public static final boolean WINDOW_MODES = false;
     public static final int TARGET_FPS = luna.ClientConfiguration.get().integer("targetFps", 1, 1000);
     public JagFrame frame;
     public volatile int resizedWidth = -1, resizedHeight = -1;
@@ -124,6 +126,11 @@ public class JagApplet extends Applet implements Runnable {
     }
 
     protected final void invalidateFramePresentation() { }
+    public int windowMode() { return WindowMode.WINDOWED; }
+    public boolean keepsWindowedSize() { return true; }
+    public boolean windowMaximized() { return false; }
+    public void setWindowMaximized(boolean maximized) { }
+    public void changeWindowMode(int mode, int width, int height) { }
     public int getContentWidth() { return contentWidth; }
     public int getContentHeight() { return contentHeight; }
     public int inputOffsetX() { return 0; }

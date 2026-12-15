@@ -36,7 +36,7 @@ Build properties: `-PcacheZip=/path/cache.zip` uses a local cache instead of the
 
 ### Tests
 
-Fixtures in `test/` are plain classes with a `main()` method, not JUnit. The Gradle `test` task is disabled. A fixture fails by throwing, and usually prints `<Name> passed` on success. Each `*Test.java` file automatically gets its own `run...` task. They run headless except `ClientRenderTimingTest`, `JagAppletTimingTest` and `ResizableClientInputTest`. Most fixtures call `luna.ClientConfigurationFixture` to point `client.properties` and `user.home` at temp folders so the real cache and settings are not touched; use it in new fixtures. `clientTest` has had baseline failures on `master`, so compare against `master` before assuming a failure came from your change.
+Fixtures in `test/` are plain classes with a `main()` method, not JUnit. The Gradle `test` task is disabled. A fixture fails by throwing, and usually prints `<Name> passed` on success. Each `*Test.java` file automatically gets its own `run...` task. They run headless except `ClientRenderTimingTest`, `JagAppletTimingTest`, `ResizableClientInputTest` and `WindowModeTest` (the `appletFixtures` list in `build.gradle`; they construct a real `client` but open no window). Most fixtures call `luna.ClientConfigurationFixture` to point `client.properties` and `user.home` at temp folders so the real cache and settings are not touched; use it in new fixtures. `clientTest` has had baseline failures on `master`, so compare against `master` before assuming a failure came from your change.
 
 Hand built `Model`s in fixtures silently draw nothing unless they are small (under about 530 units), set all three face colour arrays (`faceColorsA/B/C`), and are hovered above their origin.
 

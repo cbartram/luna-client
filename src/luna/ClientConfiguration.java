@@ -39,7 +39,7 @@ public final class ClientConfiguration {
             "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
-            "splitPrivateChat");
+            "splitPrivateChat", "windowMode", "maximized");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -79,6 +79,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("xpDropsIcons", "true");
         values.putIfAbsent("playerAttackOptions", "0");
         values.putIfAbsent("npcAttackOptions", "0");
+        values.putIfAbsent("windowMode", "0");
+        values.putIfAbsent("maximized", "false");
         validate();
     }
 
@@ -414,7 +416,7 @@ public final class ClientConfiguration {
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
-                "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons"))
+                "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);
@@ -428,6 +430,7 @@ public final class ClientConfiguration {
         }
         cacheDirectory();
         integer("clientSize", 0, 1);
+        integer("windowMode", 0, 2);
         for (String key : List.of("width", "defaultWidth")) integer(key, 765, 32768);
         for (String key : List.of("height", "defaultHeight")) integer(key, 503, 32768);
         integer("targetFps", 1, 1000);

@@ -729,6 +729,12 @@ public class client extends JagApplet {
      * The mode that was saved last time, applied once the client has finished loading
      */
     private int startupClientSize = 0;
+    /** Whether the saved window mode and maximised state have been applied, once the client has loaded. */
+    private boolean windowRestored;
+    /** Whether Alt+Enter enters exclusive fullscreen rather than borderless: the screen filling mode last picked. */
+    private boolean exclusiveFullScreen;
+    /** Whether a screen filling mode borrowed the resizable layout from the fixed one, which comes back after it. */
+    private boolean fixedUnderFullScreen;
 
     /**
      * Whether the window around the login screen has been cleared since the game was last on screen
@@ -808,6 +814,11 @@ public class client extends JagApplet {
             clientWidth = width;
             clientHeight = height;
             rebuildFrame(width, height, clientSize == 1);
+            if (clientSize == 1 && getContentWidth() > 0 && getContentHeight() > 0) {
+                // a window is never made larger than its screen, so it can be smaller than asked for
+                clientWidth = getContentWidth();
+                clientHeight = getContentHeight();
+            }
             updateGameArea();
             super.mouseX = super.mouseY = -1;
             super.screenMouseX = super.screenMouseY = -1;
@@ -910,10 +921,24 @@ public class client extends JagApplet {
     }
 
     /**
-     * Switches between the fixed (0) and the resizable (1) mode.
+     * Switches between the fixed (0) and the resizable (1) mode. The fixed layout cannot fill a screen, so it first
+     * brings a borderless or fullscreen window back to a plain window.
      */
     public void toggleSize(int size) {
+        if (size == 1 && fixedUnderFullScreen) {
+            // picking resizable while a screen filling mode borrows it keeps it after that mode
+            fixedUnderFullScreen = false;
+            settings.clientSize = 1;
+            settings.save();
+        }
         if (clientSize != size) {
+            if (size == 0 && WindowMode.coversScreen(settings.windowMode)) {
+                // leaving for a plain window brings the fixed layout back
+                fixedUnderFullScreen = true;
+                setWindowMode(WindowMode.WINDOWED);
+                return;
+            }
+            if (size == 0 && frame != null) frame.setExtendedState(java.awt.Frame.NORMAL);
             clientSize = size;
             int width = REGULAR_WIDTH;
             int height = REGULAR_HEIGHT;
@@ -944,17 +969,71 @@ public class client extends JagApplet {
     }
 
     /**
-     * Restores the configured resizable window size. A resizable window takes it at once; the fixed layout keeps it for
-     * the next switch to resizable.
+     * Restores the configured resizable window size. A resizable window takes it at once; the fixed layout, and a
+     * borderless or fullscreen window, keep it for the next return to a resizable window.
      */
     void resetWindowSize() {
         settings.resetResizableSize();
-        if (clientSize == 1) {
+        if (clientSize == 1 && settings.windowMode == WindowMode.WINDOWED) {
             if (frame != null)
                 frame.setExtendedState(java.awt.Frame.NORMAL);
             rebuildFrame(1, settings.width, settings.height);
+        } else if (WindowMode.coversScreen(settings.windowMode)) {
+            // the plain window comes back at the reset size, not maximised
+            setWindowMaximized(false);
+            settings.maximized = false;
         }
         settings.save();
+    }
+
+    /**
+     * Switches the desktop window to one of the {@link WindowMode} modes and saves the choice. The screen filling modes
+     * use the resizable layout, since the fixed one cannot grow; a fixed layout they borrow it from comes back when the
+     * window does, and stays the saved layout meanwhile. The browser has its page's fullscreen button instead, so there
+     * this does nothing.
+     */
+    void setWindowMode(int mode) {
+        if (mode < WindowMode.WINDOWED || mode > WindowMode.FULLSCREEN)
+            throw new IllegalArgumentException("Window mode must be 0 (windowed), 1 (borderless) or 2 (fullscreen)");
+        if (!WINDOW_MODES) return;
+        if (WindowMode.coversScreen(mode)) {
+            exclusiveFullScreen = mode == WindowMode.FULLSCREEN;
+            if (clientSize == 0) {
+                toggleSize(1);
+                fixedUnderFullScreen = true;
+                settings.clientSize = 0;
+            }
+        }
+        try {
+            changeWindowMode(mode, settings.width, settings.height);
+        } catch (RuntimeException failure) {
+            System.err.println("Unable to change the window mode to " + WindowMode.NAMES[mode] + ": " + failure);
+            failure.printStackTrace();
+        }
+        // the window can end in another mode than asked for, such as borderless when the screen refuses fullscreen
+        settings.windowMode = frame != null ? windowMode() : mode;
+        if (settings.windowMode == WindowMode.WINDOWED && fixedUnderFullScreen) {
+            fixedUnderFullScreen = false;
+            toggleSize(0);
+        }
+        settings.save();
+    }
+
+    /** Alt+Enter: back to a plain window, or into the screen filling mode last picked, borderless at first. */
+    void toggleFullScreen() {
+        if (WindowMode.coversScreen(settings.windowMode)) setWindowMode(WindowMode.WINDOWED);
+        else setWindowMode(exclusiveFullScreen ? WindowMode.FULLSCREEN : WindowMode.BORDERLESS);
+    }
+
+    /**
+     * Applies the saved window mode and maximised state once the client has loaded. A window that starts borderless or
+     * fullscreen keeps the maximised state for when it returns to a plain window.
+     */
+    private void restoreWindow() {
+        windowRestored = true;
+        boolean maximized = settings.maximized;
+        if (WindowMode.coversScreen(settings.windowMode)) setWindowMode(settings.windowMode);
+        if (clientSize == 1 && maximized) setWindowMaximized(true);
     }
 
     /**
@@ -1688,10 +1767,16 @@ public class client extends JagApplet {
         int width = super.resizedWidth;
         int height = super.resizedHeight;
         if (clientSize == 1 && width > 0 && height > 0 && (width != clientWidth || height != clientHeight)) {
-            clientWidth = settings.width = width;
-            clientHeight = settings.height = height;
+            clientWidth = width;
+            clientHeight = height;
+            // a maximised, borderless or fullscreen window keeps the plain window's size for when it returns
+            if (settings.windowMode == WindowMode.WINDOWED && keepsWindowedSize()) {
+                settings.width = width;
+                settings.height = height;
+            }
             updateGameArea();
         }
+        if (settings.windowMode == WindowMode.WINDOWED) settings.maximized = windowMaximized();
     }
 
     /**
@@ -9043,6 +9128,7 @@ public class client extends JagApplet {
             startupClientSize = 0;
             toggleSize(size);
         }
+        if (!windowRestored) restoreWindow();
         checkSize();
         if (!isLoggedIn) {
             music.setEnabled(musicEnabled && loginPreferences.loginMusicEnabled() && !lowMemory);
