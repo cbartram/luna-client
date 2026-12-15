@@ -35,6 +35,14 @@ public final class ClientSettings {
     public boolean clickThroughChatbox = ClientConfiguration.get().bool("clickThroughChatbox");
     public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
+    public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
+    public int xpDropsSize = ClientConfiguration.get().integer("xpDropsSize", 0, 2);
+    public int xpDropsSpeed = ClientConfiguration.get().integer("xpDropsSpeed", 0, 2);
+    public int xpDropsColour = ClientConfiguration.get().integer("xpDropsColour", 0,
+            ClientConfiguration.XP_DROP_COLOURS - 1);
+    public boolean xpDropsIcons = ClientConfiguration.get().bool("xpDropsIcons");
+    public int playerAttackOptions = ClientConfiguration.get().integer("playerAttackOptions", 0, 3);
+    public int npcAttackOptions = ClientConfiguration.get().integer("npcAttackOptions", 0, 3);
 
     public ClientSettings() {
         resetResizableSize();
@@ -64,7 +72,14 @@ public final class ClientSettings {
                     Map.entry("minimapZoom", Integer.toString(minimapZoom)),
                     Map.entry("clickThroughChatbox", Boolean.toString(clickThroughChatbox)),
                     Map.entry("chatboxShadow", Boolean.toString(chatboxShadow)),
-                    Map.entry("skillTooltips", Boolean.toString(skillTooltips))));
+                    Map.entry("skillTooltips", Boolean.toString(skillTooltips)),
+                    Map.entry("xpDropsPosition", Integer.toString(xpDropsPosition)),
+                    Map.entry("xpDropsSize", Integer.toString(xpDropsSize)),
+                    Map.entry("xpDropsSpeed", Integer.toString(xpDropsSpeed)),
+                    Map.entry("xpDropsColour", Integer.toString(xpDropsColour)),
+                    Map.entry("xpDropsIcons", Boolean.toString(xpDropsIcons)),
+                    Map.entry("playerAttackOptions", Integer.toString(playerAttackOptions)),
+                    Map.entry("npcAttackOptions", Integer.toString(npcAttackOptions))));
         } catch (IOException exception) {
             System.err.println("Unable to save browser client preferences.");
         }

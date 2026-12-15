@@ -20,6 +20,9 @@ public final class StatusOrbsTest {
         drawing();
         valueColours();
         keyedPanel();
+        xpButtonGeometry();
+        xpButtonInput();
+        xpButtonDrawing();
         System.out.println("StatusOrbsTest passed");
     }
 
@@ -278,6 +281,127 @@ public final class StatusOrbsTest {
 
         ui.beginFrame();
         check(render(ui).getRGB(centreX, centreY) == 0, "a new frame clears the orb panel");
+    }
+
+    /**
+     * The XP drops button sits left of the compass, clear of every orb in both arrangements and both styles, of the
+     * compass and of the round minimap, on the stone frame in the fixed layout.
+     */
+    private static void xpButtonGeometry() {
+        MinimapButton button = MinimapButton.XP_DROPS;
+        Rectangle box = button.bounds();
+        int hits = 0;
+        for (int y = box.y - 3; y < box.y + box.height + 3; y++) {
+            for (int x = box.x - 3; x < box.x + box.width + 3; x++) {
+                if (!button.contains(x, y)) continue;
+                hits++;
+                check(box.contains(x, y), "every point of the button is inside its box");
+                check(!ResizableMinimap.contains(x, y), "the button never covers the round minimap");
+                for (boolean artwork : new boolean[] {false, true}) {
+                    StatusOrbs.useArtworkLayout(artwork);
+                    try {
+                        check(StatusOrbs.orbAt(x, y, false) == -1 && StatusOrbs.orbAt(x, y, true) == -1,
+                                "the button never covers an orb, " + (artwork ? "newer" : "built in") + " at " + x + "," + y);
+                    } finally {
+                        StatusOrbs.useArtworkLayout(false);
+                    }
+                }
+            }
+        }
+        check(hits > 500, "the button has a usable hit area: " + hits);
+
+        for (boolean orbs : new boolean[] {false, true}) {
+            ClientLayout fixed = ClientLayout.create(false, 765, 503, orbs);
+            Rectangle frameAndMinimap = new Rectangle(fixed.frameMinimapLeft.x, fixed.minimap.y,
+                    fixed.minimap.x + fixed.minimap.width - fixed.frameMinimapLeft.x, fixed.minimap.height);
+            check(frameAndMinimap.contains(fixed.xpButton), "the fixed button sits on the frame: " + fixed.xpButton);
+            check(!fixed.xpButton.intersects(fixed.viewport), "the fixed button never covers the game view");
+            check(fixed.orbs.contains(fixed.xpButton), "the orb area holds the button with orbs " + orbs);
+            check(!orbs || fixed.orbs.contains(new Rectangle(fixed.minimap.x + StatusOrbs.BOUNDS.x,
+                    fixed.minimap.y + StatusOrbs.BOUNDS.y, StatusOrbs.BOUNDS.width, StatusOrbs.BOUNDS.height)),
+                    "the orb area still holds every orb");
+            for (int[] size : new int[][] {{765, 503}, {1257, 681}, {1920, 1080}}) {
+                ClientLayout layout = ClientLayout.create(true, size[0], size[1], orbs);
+                check(new Rectangle(0, 0, size[0], size[1]).contains(layout.xpButton)
+                                && !layout.xpButton.intersects(layout.inventoryBlock)
+                                && !layout.xpButton.intersects(layout.chatboxBlock),
+                        "the resizable button fits beside the minimap at " + size[0] + "x" + size[1]);
+                check(layout.orbs.contains(layout.xpButton), "the resizable orb area holds the button");
+            }
+            for (ClientLayout layout : new ClientLayout[] {fixed, ClientLayout.create(true, 1366, 768, orbs)}) {
+                for (int y = layout.xpButton.y; y < layout.xpButton.y + MinimapButton.SIZE; y++) {
+                    for (int x = layout.xpButton.x; x < layout.xpButton.x + MinimapButton.SIZE; x++) {
+                        if (!layout.isOverXpButton(x, y)) continue;
+                        check(!layout.isOverCompass(x, y) && layout.statusOrbOver(x, y) == -1,
+                                "the button is never the compass or an orb as well");
+                    }
+                }
+            }
+        }
+    }
+
+    /** In the resizable layout the button blocks world input and takes input with the orb panel, orbs or not. */
+    private static void xpButtonInput() {
+        for (boolean orbs : new boolean[] {false, true}) {
+            ClientLayout layout = ClientLayout.create(true, 1366, 768, orbs);
+            ResizableUi ui = new ResizableUi(layout, 1366, 768);
+            int x = layout.xpButton.x + MinimapButton.SIZE / 2, y = layout.xpButton.y + MinimapButton.SIZE / 2;
+            String with = orbs ? " with the orbs" : " without the orbs";
+            check(layout.isOverXpButton(x, y) && layout.isOverPanel(x, y) && !layout.isInViewport(x, y),
+                    "the button blocks world input" + with);
+            check(ui.panelAt(x, y) == ResizableUi.ORBS, "the button is part of the orb panel" + with);
+            check(!layout.isOverXpButton(layout.xpButton.x, layout.xpButton.y)
+                            && layout.isInViewport(layout.xpButton.x, layout.xpButton.y)
+                            && ui.panelAt(layout.xpButton.x, layout.xpButton.y) == ResizableUi.NONE,
+                    "the corner of the button's box stays part of the world" + with);
+        }
+    }
+
+    private static void xpButtonDrawing() {
+        MinimapButton button = MinimapButton.XP_DROPS;
+        int size = MinimapButton.SIZE + 4;
+        int originX = 2 - button.left, originY = 2 - button.top;
+        int[] plain = blank(size * size), lit = blank(size * size), hovered = blank(size * size);
+        button.draw(plain, size, size, originX, originY, false, false, null);
+        button.draw(lit, size, size, originX, originY, true, false, null);
+        button.draw(hovered, size, size, originX, originY, false, true, null);
+        int drawn = 0;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int pixel = plain[x + y * size];
+                if (pixel == ResizableUi.TRANSPARENT_PIXEL) continue;
+                drawn++;
+                check(button.contains(x - originX, y - originY), "nothing is drawn outside the button");
+                check((pixel & 0xff000000) == 0, "button pixels are plain colours");
+            }
+        }
+        check(drawn > 500, "the button is drawn: " + drawn);
+        int centre = 2 + MinimapButton.SIZE / 2;
+        // a pixel of the X, and the top of the ring, which is lit from above
+        int letter = centre - 3 + centre * size, ring = centre + (centre - 11) * size;
+        check(brightness(lit[letter]) > brightness(plain[letter]), "the letters light up while the drops are shown");
+        check(lit[ring] != plain[ring], "the ring lights up while the drops are shown");
+        check(brightness(hovered[ring]) > brightness(plain[ring]), "the ring brightens under the mouse");
+
+        RgbSprite[] artwork = new RgbSprite[4];
+        for (int state = 0; state < 4; state++) {
+            artwork[state] = new RgbSprite(MinimapButton.SIZE, MinimapButton.SIZE);
+            Arrays.fill(artwork[state].pixels_1489, 0x101010 * (state + 1));
+        }
+        int[] sprite = blank(size * size);
+        button.draw(sprite, size, size, originX, originY, true, true, artwork);
+        check(sprite[centre + centre * size] == 0x404040, "the switched on, hovered sprite is drawn");
+        check(sprite[2 + 2 * size] == 0x404040 && sprite[1 + size] == ResizableUi.TRANSPARENT_PIXEL,
+                "a sprite fills its box and nothing outside it");
+        artwork[MinimapButton.ACTIVE_HOVERED] = null;
+        button.draw(sprite, size, size, originX, originY, true, true, artwork);
+        check(sprite[centre + centre * size] == 0x202020, "a missing hovered sprite falls back to the switched on one");
+        button.draw(sprite, size, size, originX, originY, false, false, artwork);
+        check(sprite[centre + centre * size] == 0x101010, "the plain sprite is drawn while the drops are hidden");
+    }
+
+    private static int brightness(int rgb) {
+        return (rgb >> 16 & 0xff) + (rgb >> 8 & 0xff) + (rgb & 0xff);
     }
 
     private static int[] blank(int length) {

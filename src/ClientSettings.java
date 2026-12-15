@@ -54,6 +54,21 @@ public final class ClientSettings {
     public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
     /** Hovering a skill in the skills tab shows its experience and the experience of the next level beside the mouse. */
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
+    /** Where the experience drops rise: 0 at the right of the game view, 1 in its middle, 2 at its left. */
+    public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
+    /** The font of the experience drops: 0 small, 1 medium, 2 large. */
+    public int xpDropsSize = ClientConfiguration.get().integer("xpDropsSize", 0, 2);
+    /** How fast the experience drops rise: 0 slow, 1 normal, 2 fast. */
+    public int xpDropsSpeed = ClientConfiguration.get().integer("xpDropsSpeed", 0, 2);
+    /** The colour of the experience drop amounts, an index into {@link XpDrops#COLOURS}. */
+    public int xpDropsColour = ClientConfiguration.get().integer("xpDropsColour", 0,
+            ClientConfiguration.XP_DROP_COLOURS - 1);
+    /** Draws the skill icons beside the experience drop amounts. */
+    public boolean xpDropsIcons = ClientConfiguration.get().bool("xpDropsIcons");
+    /** When Attack is the left click on another player, one of the {@link AttackOptions} modes. */
+    public int playerAttackOptions = ClientConfiguration.get().integer("playerAttackOptions", 0, 3);
+    /** When Attack is the left click on an NPC, one of the {@link AttackOptions} modes. */
+    public int npcAttackOptions = ClientConfiguration.get().integer("npcAttackOptions", 0, 3);
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -90,6 +105,13 @@ public final class ClientSettings {
         settings.clickThroughChatbox = configuration.bool("clickThroughChatbox");
         settings.chatboxShadow = configuration.bool("chatboxShadow");
         settings.skillTooltips = configuration.bool("skillTooltips");
+        settings.xpDropsPosition = configuration.integer("xpDropsPosition", 0, 2);
+        settings.xpDropsSize = configuration.integer("xpDropsSize", 0, 2);
+        settings.xpDropsSpeed = configuration.integer("xpDropsSpeed", 0, 2);
+        settings.xpDropsColour = configuration.integer("xpDropsColour", 0, ClientConfiguration.XP_DROP_COLOURS - 1);
+        settings.xpDropsIcons = configuration.bool("xpDropsIcons");
+        settings.playerAttackOptions = configuration.integer("playerAttackOptions", 0, 3);
+        settings.npcAttackOptions = configuration.integer("npcAttackOptions", 0, 3);
         return settings;
     }
 
@@ -113,7 +135,14 @@ public final class ClientSettings {
                     Map.entry("minimapZoom", String.valueOf(minimapZoom)),
                     Map.entry("clickThroughChatbox", String.valueOf(clickThroughChatbox)),
                     Map.entry("chatboxShadow", String.valueOf(chatboxShadow)),
-                    Map.entry("skillTooltips", String.valueOf(skillTooltips))));
+                    Map.entry("skillTooltips", String.valueOf(skillTooltips)),
+                    Map.entry("xpDropsPosition", String.valueOf(xpDropsPosition)),
+                    Map.entry("xpDropsSize", String.valueOf(xpDropsSize)),
+                    Map.entry("xpDropsSpeed", String.valueOf(xpDropsSpeed)),
+                    Map.entry("xpDropsColour", String.valueOf(xpDropsColour)),
+                    Map.entry("xpDropsIcons", String.valueOf(xpDropsIcons)),
+                    Map.entry("playerAttackOptions", String.valueOf(playerAttackOptions)),
+                    Map.entry("npcAttackOptions", String.valueOf(npcAttackOptions))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }

@@ -30,6 +30,14 @@ final class OptionsPages {
     static final int BASE_DRAW_DISTANCE = 25, MAX_EXTRA_DRAW_DISTANCE = 27;
     /** The tabs a key can open, in tab order; tab 7 has no icon and is left out. */
     static final int[] KEYBIND_TABS = {TabKeybinds.NONE, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13};
+    /** The title of the XP drops page, which the XP drops button's Setup option opens. */
+    static final String XP_DROPS = "XP drops";
+    /** The values of the XP drops page's choices, in the order of the settings they set. */
+    static final String[] XP_DROP_POSITIONS = {"Right", "Centre", "Left"};
+    static final String[] XP_DROP_SIZES = {"Small", "Medium", "Large"};
+    static final String[] XP_DROP_SPEEDS = {"Slow", "Normal", "Fast"};
+    static final String[] XP_DROP_COLOURS = {"White", "Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Cyan",
+            "Green"};
 
     private OptionsPages() {
     }
@@ -43,6 +51,7 @@ final class OptionsPages {
         OptionsPanel.Page chat = new OptionsPanel.Page("Chat");
         OptionsPanel.Page controls = new OptionsPanel.Page("Controls");
         OptionsPanel.Page keybinds = new OptionsPanel.Page("Keybinds");
+        OptionsPanel.Page xpDrops = new OptionsPanel.Page(XP_DROPS);
 
         brightness(home, game);
         musicVolume(home, game);
@@ -76,9 +85,17 @@ final class OptionsPages {
                         game::setClickThroughChatbox)
                 .toggle("Chatbox shadow", () -> client.settings.chatboxShadow, game::setChatboxShadow)
                 .toggle("XP drops", () -> client.settings.xpDrops, game::setXpDrops)
-                .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)
+                .buttons(panel.link("XP drop setup", xpDrops))
                 .toggle("Skill XP tooltips", () -> client.settings.skillTooltips, game::setSkillTooltips)
                 .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites);
+
+        xpDrops.toggle("Show XP drops", () -> client.settings.xpDrops, game::setXpDrops)
+                .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)
+                .choice("Position", XP_DROP_POSITIONS, () -> client.settings.xpDropsPosition, game::setXpDropsPosition)
+                .choice("Text size", XP_DROP_SIZES, () -> client.settings.xpDropsSize, game::setXpDropsSize)
+                .choice("Speed", XP_DROP_SPEEDS, () -> client.settings.xpDropsSpeed, game::setXpDropsSpeed)
+                .choice("Colour", XP_DROP_COLOURS, () -> client.settings.xpDropsColour, game::setXpDropsColour)
+                .toggle("Skill icons", () -> client.settings.xpDropsIcons, game::setXpDropsIcons);
 
         musicVolume(audio, game);
         effectsVolume(audio, game);
@@ -95,6 +112,10 @@ final class OptionsPages {
         controls.toggle("One mouse button", () -> game.localVarps[MOUSE_BUTTONS_VARP] == 1,
                         on -> game.clickOptionsButton(on ? ONE_MOUSE_BUTTON : TWO_MOUSE_BUTTONS, MOUSE_BUTTONS_VARP,
                                 on ? 1 : 0, "mouseButtons"))
+                .choice("Player attack", AttackOptions.NAMES, () -> client.settings.playerAttackOptions,
+                        game::setPlayerAttackOptions)
+                .choice("NPC attack", AttackOptions.NAMES, () -> client.settings.npcAttackOptions,
+                        game::setNpcAttackOptions)
                 .toggle("Middle mouse camera", () -> client.settings.middleMouseCamera, game::setMiddleMouseCamera)
                 .toggle("Shift click drop", () -> client.settings.shiftClickDrop, game::setShiftClickDrop)
                 .toggle("Esc closes interfaces", () -> client.settings.escClosesInterface,

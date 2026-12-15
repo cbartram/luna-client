@@ -32,6 +32,8 @@ public final class XpDropsTest {
             drawing();
             clipping();
             scaledDrawing();
+            positions();
+            speedColourAndIcons();
             placement();
             cacheIcons();
             System.out.println("XpDropsTest passed");
@@ -286,6 +288,91 @@ public final class XpDropsTest {
         loaded.xpDrops = true;
         loaded.groupXpDrops = true;
         loaded.save();
+
+        check(defaults.xpDropsPosition == XpDrops.RIGHT && defaults.xpDropsSize == 1 && defaults.xpDropsSpeed == 1
+                        && defaults.xpDropsColour == 0 && defaults.xpDropsIcons,
+                "the setup defaults are right, medium, normal speed, white and with icons");
+        XpDrops original = client.newXpDrops(defaults);
+        check(original.position() == XpDrops.RIGHT && original.speed() == XpDrops.SPEED
+                        && original.colour() == XpDrops.COLOUR && original.icons(),
+                "the default setup draws the drops as before the setup existed");
+        check(XpDrops.SPEEDS.length == OptionsPages.XP_DROP_SPEEDS.length
+                        && XpDrops.COLOURS.length == OptionsPages.XP_DROP_COLOURS.length
+                        && XpDrops.COLOURS.length == luna.ClientConfiguration.XP_DROP_COLOURS,
+                "every speed and colour has a name and a valid saved index");
+        check(XpDrops.speed(-1) == XpDrops.SPEEDS[0] && XpDrops.speed(9) == XpDrops.SPEEDS[2]
+                && XpDrops.colour(99) == XpDrops.COLOUR, "out of range choices fall back");
+
+        loaded.xpDropsPosition = XpDrops.LEFT;
+        loaded.xpDropsSize = 2;
+        loaded.xpDropsSpeed = 0;
+        loaded.xpDropsColour = 3;
+        loaded.xpDropsIcons = false;
+        loaded.save();
+        saved = ClientConfigurationFixture.read(fixture.path());
+        check("2".equals(saved.getProperty("xpDropsPosition")) && "2".equals(saved.getProperty("xpDropsSize"))
+                        && "0".equals(saved.getProperty("xpDropsSpeed")) && "3".equals(saved.getProperty("xpDropsColour"))
+                        && "false".equals(saved.getProperty("xpDropsIcons")),
+                "the setup is written to client.properties");
+        ClientSettings reloaded = ClientSettings.load();
+        XpDrops chosen = client.newXpDrops(reloaded);
+        check(chosen.position() == XpDrops.LEFT && chosen.speed() == XpDrops.SPEEDS[0]
+                        && chosen.colour() == XpDrops.COLOURS[3] && !chosen.icons() && reloaded.xpDropsSize == 2,
+                "the setup is read back and applied");
+        reloaded.xpDropsPosition = XpDrops.RIGHT;
+        reloaded.xpDropsSize = 1;
+        reloaded.xpDropsSpeed = 1;
+        reloaded.xpDropsColour = 0;
+        reloaded.xpDropsIcons = true;
+        reloaded.save();
+    }
+
+    /** Centred drops are centred on the anchor and left drops start at it, icons included. */
+    private static void positions() throws Exception {
+        JagFont font = blockFont();
+        int anchor = 100, top = 10;
+        for (int position : new int[] {XpDrops.CENTRE, XpDrops.LEFT}) {
+            XpDrops drops = withBaselines(true);
+            drops.setPosition(position);
+            drops.experienceChanged(ATTACK, 1_040, T0);
+            drops.experienceChanged(HITPOINTS, 1_013, T0);
+            int[] pixels = canvas();
+            drops.draw(font, XpDropsTest::icon, anchor, top, T0);
+            int[] text = bounds(pixels, TEXT), attack = bounds(pixels, ATTACK_ICON);
+            int width = drops.width(font, XpDropsTest::icon, drops.drops(T0).get(0));
+            // the block digits leave one empty column after the last digit
+            int left = attack[0], right = text[2] + 1;
+            check(right - left + 1 == width, "a drop is as wide as its amount and icons: " + width);
+            if (position == XpDrops.LEFT) {
+                check(left == anchor, "left drops start at the anchor: " + left);
+            } else {
+                check(Math.abs((left + right + 1) / 2.0 - anchor) <= 1, "centred drops sit on the anchor: " + left + "-" + right);
+            }
+        }
+        XpDrops drops = withBaselines(true);
+        drops.setPosition(7);
+        check(drops.position() == XpDrops.RIGHT, "an unknown position draws on the right");
+    }
+
+    private static void speedColourAndIcons() throws Exception {
+        XpDrops drops = withBaselines(true);
+        drops.setSpeed(XpDrops.SPEEDS[2]);
+        drops.experienceChanged(ATTACK, 1_040, T0);
+        XpDrops.Drop drop = drops.drops(T0 + 1_000 * MILLIS).get(0);
+        check(near(drop.offset, -XpDrops.SPEEDS[2]), "a fast drop rises " + XpDrops.SPEEDS[2] + " pixels a second");
+
+        drops = withBaselines(true);
+        drops.setColour(XpDrops.COLOURS[1]);
+        drops.setIcons(false);
+        drops.experienceChanged(ATTACK, 1_040, T0);
+        int[] pixels = canvas();
+        drops.draw(blockFont(), XpDropsTest::icon, 190, 10, T0);
+        check(bounds(pixels, TEXT) == null, "a coloured drop has no white text");
+        int[] text = bounds(pixels, XpDrops.COLOURS[1]);
+        check(text != null && text[2] < 190 && text[2] >= 187, "a coloured drop still ends at the right edge");
+        check(bounds(pixels, ATTACK_ICON) == null, "without icons only the amount is drawn");
+        check(drops.width(blockFont(), XpDropsTest::icon, drops.drops(T0).get(0)) == text[2] - text[0] + 2,
+                "without icons a drop is as wide as its amount");
     }
 
     private static void placement() throws Exception {
@@ -302,12 +389,45 @@ public final class XpDropsTest {
                 game.layout = layout;
                 int edge = game.xpDropsRight();
                 check(edge < layout.minimap.x, "resizable drops stay left of the minimap");
-                check(!orbs || edge < layout.orbs.x, "resizable drops stay left of the orbs");
-                check(layout.minimap.x - edge <= 8 + (orbs ? -StatusOrbs.BOUNDS.x : 0),
-                        "resizable drops sit right beside the minimap or orbs: " + edge);
+                check(edge + 8 <= layout.xpButton.x, "resizable drops stay left of the XP drops button");
+                check(edge == layout.orbs.x - 8, "resizable drops sit right beside the orbs or the button: " + edge);
+                if (orbs) {
+                    check(edge == layout.minimap.x + StatusOrbs.BOUNDS.x - 8,
+                            "with the orbs shown the drops sit where they did before the button existed");
+                }
                 check(4 + XpDrops.TRAVEL + XpDrops.ROW_HEIGHT < layout.inventoryBlock.y,
                         "a new resizable drop starts above the inventory");
             }
+        }
+
+        Field drops = client.class.getDeclaredField("xpDrops");
+        drops.setAccessible(true);
+        XpDrops positioned = new XpDrops(25, true, true);
+        drops.set(game, positioned);
+        for (boolean resizable : new boolean[] {false, true}) {
+            game.layout = ClientLayout.create(resizable, resizable ? 1257 : 765, resizable ? 681 : 503, false);
+            check(game.xpDropsAnchor() == game.xpDropsRight(), "right drops line up beside the minimap");
+            positioned.setPosition(XpDrops.CENTRE);
+            check(game.xpDropsAnchor() == game.layout.viewport.width / 2, "centred drops line up in the game view");
+            positioned.setPosition(XpDrops.LEFT);
+            check(game.xpDropsAnchor() == 8, "left drops start 8 pixels inside the game view");
+            positioned.setPosition(XpDrops.RIGHT);
+        }
+
+        JagFont small = blockFont(), medium = blockFont(), large = blockFont();
+        game.font_p11_full = small;
+        game.loginScreenFont = medium;
+        game.font_q9_full = large;
+        ClientSettings previous = client.settings;
+        try {
+            client.settings = new ClientSettings();
+            check(game.xpDropsFont() == medium, "drops keep the bold font by default");
+            client.settings.xpDropsSize = 0;
+            check(game.xpDropsFont() == small, "small drops use the small font");
+            client.settings.xpDropsSize = 2;
+            check(game.xpDropsFont() == large, "large drops use the large font");
+        } finally {
+            client.settings = previous;
         }
     }
 

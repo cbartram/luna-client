@@ -30,12 +30,16 @@ public final class ClientConfiguration {
      * Largest world supersampling factor the {@code supersample} setting accepts.
      */
     public static final int MAX_SUPERSAMPLE = 4;
+    /** How many colours the {@code xpDropsColour} setting chooses between. */
+    public static final int XP_DROP_COLOURS = 9;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
             "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "tabKeybinds", "hideRoofs",
             "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
-            "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects", "splitPrivateChat");
+            "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
+            "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
+            "splitPrivateChat");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -68,6 +72,13 @@ public final class ClientConfiguration {
         values.putIfAbsent("clickThroughChatbox", "false");
         values.putIfAbsent("chatboxShadow", "true");
         values.putIfAbsent("skillTooltips", "true");
+        values.putIfAbsent("xpDropsPosition", "0");
+        values.putIfAbsent("xpDropsSize", "1");
+        values.putIfAbsent("xpDropsSpeed", "1");
+        values.putIfAbsent("xpDropsColour", "0");
+        values.putIfAbsent("xpDropsIcons", "true");
+        values.putIfAbsent("playerAttackOptions", "0");
+        values.putIfAbsent("npcAttackOptions", "0");
         validate();
     }
 
@@ -403,9 +414,12 @@ public final class ClientConfiguration {
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
-                "clickThroughChatbox", "chatboxShadow", "skillTooltips"))
+                "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons"))
             bool(key);
         tabKeybinds();
+        for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);
+        integer("xpDropsColour", 0, XP_DROP_COLOURS - 1);
+        for (String key : List.of("playerAttackOptions", "npcAttackOptions")) integer(key, 0, 3);
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();
             BigInteger exponent = rsaExponent();

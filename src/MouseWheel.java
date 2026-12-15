@@ -87,7 +87,7 @@ final class MouseWheel {
             }
             return;
         }
-        if (layout.isOverStatusOrb(x, y)) {
+        if (layout.isOverStatusOrb(x, y) || layout.isOverXpButton(x, y)) {
             return;
         }
         if (layout.minimap.contains(x, y)

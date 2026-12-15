@@ -149,6 +149,8 @@ final class OptionsPanel {
     }
 
     private final Page home;
+    /** Every page a {@link #link} button opens, so the client can open one directly. */
+    private final List<Page> linked = new ArrayList<>();
     private Page page;
     private int scroll;
     /** The slider row a left click started dragging, or -1. */
@@ -181,7 +183,16 @@ final class OptionsPanel {
 
     /** A button that opens a page. */
     Button link(String label, Page target) {
+        if (!linked.contains(target)) linked.add(target);
         return new Button(label, "Open @gre@" + label, () -> open(target));
+    }
+
+    /** The page a link button opens that has a title, or null when no link opens such a page. */
+    Page page(String title) {
+        for (Page linkedPage : linked) {
+            if (linkedPage.title.equals(title)) return linkedPage;
+        }
+        return null;
     }
 
     int scroll() {

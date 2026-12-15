@@ -396,6 +396,20 @@ public final class ModernSpritesTest {
                     "the middle of the minimap cover is see-through");
             StatusOrbs.Artwork orbs = ModernSprites.readOrbs(cache);
             check(orbs != null, "the cache has every orb sprite");
+            RgbSprite[] xpButton = ModernSprites.readXpButton(cache);
+            check(xpButton != null && xpButton.length == 4, "the cache has the XP drops button");
+            for (int state = 0; state < xpButton.length; state++) {
+                RgbSprite sprite = xpButton[state];
+                check(sprite != null && sprite.width_1494 == MinimapButton.SIZE && sprite.height_1495 == MinimapButton.SIZE
+                                && sprite.attrib_492 >= 0 && sprite.attrib_1493 >= 0
+                                && sprite.attrib_492 + sprite.width_1490 <= MinimapButton.SIZE
+                                && sprite.attrib_1493 + sprite.height_1491 <= MinimapButton.SIZE,
+                        "XP drops button sprite " + state + " fills the button's box and stays inside it");
+                for (int other = 0; other < state; other++) {
+                    check(!java.util.Arrays.equals(sprite.pixels_1489, xpButton[other].pixels_1489),
+                            "XP drops button sprites " + other + " and " + state + " differ");
+                }
+            }
             for (int tab = 0; tab < ModernSprites.TABS; tab++) {
                 check(tab == 7 || cache.contains("side_icons," + tab), "the cache has the icon of tab " + tab);
             }

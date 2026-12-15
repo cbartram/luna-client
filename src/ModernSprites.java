@@ -84,6 +84,8 @@ final class ModernSprites {
     private final IndexedSprite[] tabStones = new IndexedSprite[TABS];
     private final IndexedSprite[] tabIcons = new IndexedSprite[TABS];
     private StatusOrbs.Artwork orbs;
+    /** The XP drops button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
+    private RgbSprite[] xpButton;
     /** The newer interface sprites read so far by sheet and index, null for those the newer cache lacks. */
     private final Map<String, RgbSprite> interfaceSprites = new HashMap<>();
     /** What each 377 interface sprite seen so far is drawn as. */
@@ -202,6 +204,11 @@ final class ModernSprites {
     /** The newer orb sprites, or null when the 377 art is drawn or the cache lacks them. */
     StatusOrbs.Artwork orbArtwork() {
         return active ? orbs : null;
+    }
+
+    /** The newer XP drops button sprites, or null when the 377 art is drawn or the cache lacks them. */
+    RgbSprite[] xpButtonArtwork() {
+        return active ? xpButton : null;
     }
 
     /** The stone highlight of a selected tab. */
@@ -327,10 +334,12 @@ final class ModernSprites {
             }
         }
         StatusOrbs.Artwork orbArt = readOrbs(cache);
+        RgbSprite[] xpButtonArt = readXpButton(cache);
         // everything is read before anything is kept, so a cache that lacks a sprite leaves no half built art
         System.arraycopy(stones, 0, tabStones, 0, TABS);
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
         orbs = orbArt;
+        xpButton = xpButtonArt;
         sidebarRows = rows;
         modernResizable = resizableArt;
         modernFixed = fixedArt;
@@ -470,6 +479,18 @@ final class ModernSprites {
             art.activeIcon[orb] = activeIcons[orb] < 0 ? null : rgbSprite(cache, "orb_icon", activeIcons[orb]);
         }
         return art.complete() ? art : null;
+    }
+
+    /**
+     * Reads the four sprites of the XP drops button ({@code orb_xp} 0 to 3: plain, switched on, hovered, switched on
+     * and hovered).
+     *
+     * @return the sprites in {@link MinimapButton} order, or null when the cache lacks the plain one
+     */
+    static RgbSprite[] readXpButton(OsrsSpriteCache cache) throws IOException {
+        RgbSprite[] sprites = new RgbSprite[4];
+        for (int state = 0; state < sprites.length; state++) sprites[state] = rgbSprite(cache, "orb_xp", state);
+        return sprites[MinimapButton.PLAIN] == null ? null : sprites;
     }
 
     private static RgbSprite rgbSprite(OsrsSpriteCache cache, String name, int index) throws IOException {

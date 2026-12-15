@@ -51,6 +51,7 @@ public final class OptionsPanelTest {
                 clientRows(configurationFixture);
                 shown();
                 menuInput();
+                xpButtonSetup();
                 cacheChecks();
             } finally {
                 Varp.varpTable = previousVarps;
@@ -268,8 +269,10 @@ public final class OptionsPanelTest {
         check(titles.equals(List.of("Display", "Interfaces", "Audio", "Chat", "Controls", "Keybinds")),
                 "the home page links every category: " + titles);
         Set<String> labels = new HashSet<>();
-        for (String title : titles) {
-            OptionsRows.open(panel, title);
+        List<String> pages = new ArrayList<>(titles);
+        pages.add(OptionsPages.XP_DROPS);
+        for (String title : pages) {
+            openPage(panel, title);
             for (int index = 0; index < panel.page().rows.size(); index++) {
                 OptionsPanel.Row row = panel.page().rows.get(index);
                 if (row.label != null) labels.add(row.label);
@@ -286,13 +289,28 @@ public final class OptionsPanelTest {
                 "Show FPS", "Supersampling", "Render threads", "Status orbs", "Transparent chatbox", "XP drops",
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
-                "F12")) {
+                "F12", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
+                "Skill icons")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");
         OptionsRows.button(panel, "Reset window size");
         OptionsRows.open(panel, "Keybinds");
         check(panel.scrollable(), "the keybinds page scrolls");
+        openPage(panel, OptionsPages.XP_DROPS);
+        check(panel.page(OptionsPages.XP_DROPS) == panel.page(), "the XP drops page can be found by its title");
+        check(panel.page("No such page") == null, "a title no link opens finds nothing");
+    }
+
+    /** Opens a category from the home page, or the XP drops page with its button on the Interfaces page. */
+    private static void openPage(OptionsPanel panel, String title) {
+        if (!title.equals(OptionsPages.XP_DROPS)) {
+            OptionsRows.open(panel, title);
+            return;
+        }
+        OptionsRows.open(panel, "Interfaces");
+        panel.use(OptionsRows.button(panel, "XP drop setup"), false);
+        check(panel.page().title.equals(OptionsPages.XP_DROPS), "the XP drop setup button opens the XP drops page");
     }
 
     /**
@@ -416,9 +434,29 @@ public final class OptionsPanelTest {
         panel.use(OptionsRows.element(panel, "Transparent chatbox", 0), false);
         check(client.settings.transparentChatbox != transparent, "the transparent chatbox row flips it");
         panel.use(OptionsRows.element(panel, "XP drops", 0), false);
+        openPage(panel, OptionsPages.XP_DROPS);
         panel.use(OptionsRows.element(panel, "Group XP drops", 0), false);
         check(!client.settings.xpDrops && !client.settings.groupXpDrops && !game.xpDrops.enabled(),
                 "the experience drop rows turn both off at once");
+        check(panel.page().rows.get(OptionsRows.row(panel, "Show XP drops")).value.getAsInt() == 0,
+                "the XP drops page shows the drops hidden from the Interfaces page");
+        panel.use(OptionsRows.element(panel, "Position", OptionsPanel.SELECT + XpDrops.CENTRE), false);
+        panel.use(OptionsRows.element(panel, "Text size", OptionsPanel.SELECT + 2), false);
+        panel.use(OptionsRows.element(panel, "Speed", OptionsPanel.NEXT), false);
+        panel.use(OptionsRows.element(panel, "Colour", OptionsPanel.SELECT + 3), false);
+        panel.use(OptionsRows.element(panel, "Skill icons", 0), false);
+        check(game.xpDrops.position() == XpDrops.CENTRE && client.settings.xpDropsSize == 2
+                        && game.xpDrops.speed() == XpDrops.SPEEDS[2] && game.xpDrops.colour() == XpDrops.COLOURS[3]
+                        && !game.xpDrops.icons(),
+                "the XP drops page sets the position, size, speed, colour and icons at once");
+
+        OptionsRows.open(panel, "Controls");
+        panel.use(OptionsRows.element(panel, "Player attack", OptionsPanel.SELECT + AttackOptions.LEFT_CLICK_WHERE_AVAILABLE),
+                false);
+        panel.use(OptionsRows.element(panel, "NPC attack", OptionsPanel.PREVIOUS), false);
+        check(client.settings.playerAttackOptions == AttackOptions.LEFT_CLICK_WHERE_AVAILABLE
+                        && client.settings.npcAttackOptions == AttackOptions.HIDDEN,
+                "the attack option rows pick a mode, and the arrows wrap around");
 
         OptionsRows.open(panel, "Chat");
         boolean colored = client.settings.coloredGameMessages;
@@ -438,11 +476,47 @@ public final class OptionsPanelTest {
                         && String.valueOf(!transparent).equals(saved.getProperty("transparentChatbox"))
                         && "false".equals(saved.getProperty("xpDrops"))
                         && "false".equals(saved.getProperty("groupXpDrops"))
+                        && "1".equals(saved.getProperty("xpDropsPosition")) && "2".equals(saved.getProperty("xpDropsSize"))
+                        && "2".equals(saved.getProperty("xpDropsSpeed")) && "3".equals(saved.getProperty("xpDropsColour"))
+                        && "false".equals(saved.getProperty("xpDropsIcons"))
+                        && "2".equals(saved.getProperty("playerAttackOptions"))
+                        && "3".equals(saved.getProperty("npcAttackOptions"))
                         && String.valueOf(!colored).equals(saved.getProperty("coloredGameMessages"))
                         && "false".equals(saved.getProperty("loginMusicEnabled")),
                 "every client row is saved in client.properties");
         ClientSettings reloaded = ClientSettings.load();
-        check(reloaded.transparentChatbox == !transparent && !reloaded.xpDrops, "the saved settings reload");
+        check(reloaded.transparentChatbox == !transparent && !reloaded.xpDrops && reloaded.xpDropsColour == 3
+                && reloaded.npcAttackOptions == AttackOptions.HIDDEN, "the saved settings reload");
+    }
+
+    /**
+     * The XP drops button's left click hides or shows the drops, and its Setup option switches to the options tab at the
+     * XP drops page, sending nothing to the server.
+     */
+    private static void xpButtonSetup() throws Exception {
+        client game = newClient();
+        game.tabId = 3;
+        game.mouseX = game.layout.xpButton.x + MinimapButton.SIZE / 2;
+        game.mouseY = game.layout.xpButton.y + MinimapButton.SIZE / 2;
+        boolean shown = game.xpDrops.enabled();
+        game.generateContextOptions(-521);
+        int top = game.anInt1183 - 1;
+        check(game.anInt1183 == 3 && game.anIntArray981[top] == client.XP_BUTTON_ACTION
+                        && game.rightClickOptions[top].equals((shown ? "Hide" : "Show") + " @gre@XP drops")
+                        && game.anIntArray981[top - 1] == client.XP_BUTTON_SETUP_ACTION
+                        && game.rightClickOptions[top - 1].equals("Setup @gre@XP drops"),
+                "the button offers its two rows, showing or hiding as the left click");
+        game.sendOutgoingPackets(top, 8);
+        check(game.xpDrops.enabled() != shown && client.settings.xpDrops != shown, "the left click switches the drops");
+        game.generateContextOptions(-521);
+        check(game.rightClickOptions[top].equals((shown ? "Show" : "Hide") + " @gre@XP drops"),
+                "the left click row follows the drops");
+        game.sendOutgoingPackets(top - 1, 8);
+        check(game.tabId == client.OPTIONS_TAB && game.optionsPanelShown()
+                        && game.optionsPanel().page().title.equals(OptionsPages.XP_DROPS),
+                "Setup opens the options tab at the XP drops page");
+        check(game.outBuffer.position == 0, "the button sends nothing to the server");
+        game.setXpDrops(shown);
     }
 
     /** The panel replaces only interface 904 in the options tab, and only while nothing covers the side panel. */
@@ -574,6 +648,8 @@ public final class OptionsPanelTest {
                         "the " + button.label + " page's text fits: " + panel.overflow(small, bold));
             }
         }
+        openPage(panel, OptionsPages.XP_DROPS);
+        check(panel.overflow(small, bold) == null, "the XP drops page's text fits: " + panel.overflow(small, bold));
     }
 
     /** Collects the select buttons of an interface tree that set a varp and that the panel does not click. */

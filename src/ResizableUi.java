@@ -208,8 +208,9 @@ public final class ResizableUi {
                 || ResizableSidebar.contains(x - inventory.source.x, y - inventory.source.y))) return ClientLayout.AREA_INVENTORY;
         if (chatboxBounds.contains(screenX, screenY) && !(chatClickThrough && chatMessages.contains(x, y)))
             return ClientLayout.AREA_CHATBOX;
-        if (statusOrbs && orbsBounds.contains(screenX, screenY)
-                && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y, spaciousOrbs)) return ORBS;
+        if (orbsBounds.contains(screenX, screenY)
+                && (statusOrbs && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y, spaciousOrbs)
+                || MinimapButton.XP_DROPS.contains(x - minimap.source.x, y - minimap.source.y))) return ORBS;
         if (minimapBounds.contains(screenX, screenY)
                 && (!ResizableMinimap.enabled() || ResizableMinimap.contains(x - minimap.source.x, y - minimap.source.y))) return MINIMAP;
         return NONE;

@@ -50,10 +50,13 @@ public final class ClientLayout {
     public final Rectangle viewport;
     public final Rectangle minimap;
     /**
-     * The area the status orbs are drawn in, on the left of the minimap: {@link StatusOrbs#SPACIOUS_BOUNDS} when
-     * {@link #spaciousOrbs} is set, otherwise {@link StatusOrbs#BOUNDS}.
+     * The area the status orbs and the XP drops button are drawn in, on the left of the minimap: {@link #xpButton}, and
+     * while the orbs are shown also {@link StatusOrbs#SPACIOUS_BOUNDS} when {@link #spaciousOrbs} is set, otherwise
+     * {@link StatusOrbs#BOUNDS}.
      */
     public final Rectangle orbs;
+    /** The XP drops button left of the compass, see {@link MinimapButton#XP_DROPS}. It is shown in both layouts. */
+    public final Rectangle xpButton;
     /** The inventory / selected tab contents. */
     public final Rectangle inventory;
     public final Rectangle chatbox;
@@ -170,8 +173,18 @@ public final class ClientLayout {
 
         Rectangle spacious = StatusOrbs.SPACIOUS_BOUNDS;
         spaciousOrbs = resizable && minimap.y + spacious.y + spacious.height <= inventoryBlock.y;
-        Rectangle orbBounds = StatusOrbs.bounds(spaciousOrbs);
-        orbs = new Rectangle(minimap.x + orbBounds.x, minimap.y + orbBounds.y, orbBounds.width, orbBounds.height);
+        Rectangle button = MinimapButton.XP_DROPS.bounds();
+        xpButton = new Rectangle(minimap.x + button.x, minimap.y + button.y, button.width, button.height);
+        if (statusOrbs) {
+            Rectangle orbBounds = StatusOrbs.bounds(spaciousOrbs);
+            // the browser's Rectangle has no union
+            int left = Math.min(orbBounds.x, button.x), top = Math.min(orbBounds.y, button.y);
+            int right = Math.max(orbBounds.x + orbBounds.width, button.x + button.width);
+            int bottom = Math.max(orbBounds.y + orbBounds.height, button.y + button.height);
+            orbs = new Rectangle(minimap.x + left, minimap.y + top, right - left, bottom - top);
+        } else {
+            orbs = new Rectangle(xpButton.x, xpButton.y, xpButton.width, xpButton.height);
+        }
 
         privateChatY = resizable ? chatbox.y - chatShift - 28 : 329;
         fullscreenInterfaceX = resizable ? Math.max(0, (clientWidth - FIXED_WIDTH) / 2) : 0;
@@ -225,7 +238,7 @@ public final class ClientLayout {
     public boolean isOverPanel(int x, int y, boolean chatClickThrough) {
         return resizable && ((minimap.contains(x, y) && (!ResizableMinimap.enabled()
                 || ResizableMinimap.contains(x - minimap.x, y - minimap.y)))
-                || isOverStatusOrb(x, y)
+                || isOverStatusOrb(x, y) || isOverXpButton(x, y)
                 || (inventoryBlock.contains(x, y) && (!ResizableSidebar.enabled()
                     || ResizableSidebar.contains(x - inventoryBlock.x, y - inventoryBlock.y)))
                 || (chatboxBlock.contains(x, y) && !(chatClickThrough && chatMessages.contains(x, y))));
@@ -244,6 +257,11 @@ public final class ClientLayout {
     /** The status orb under a point, one of the {@link StatusOrbs} constants, or -1 when none is shown there. */
     public int statusOrbOver(int x, int y) {
         return statusOrbs ? StatusOrbs.orbAt(x - minimap.x, y - minimap.y, spaciousOrbs) : -1;
+    }
+
+    /** True if the point is over the XP drops button, which is shown in both layouts. */
+    public boolean isOverXpButton(int x, int y) {
+        return MinimapButton.XP_DROPS.contains(x - minimap.x, y - minimap.y);
     }
 
     /**

@@ -33,6 +33,7 @@ public final class ResizableClientInputTest {
                 minimapDestination();
                 statusOrbInput();
                 compassInput();
+                xpButtonInput();
                 bankButtonInput();
                 bankTabInput();
                 optionsPanelInput();
@@ -546,6 +547,82 @@ public final class ResizableClientInputTest {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * The XP drops button beside the compass offers Hide or Show (its left click) and Setup in both layouts, with and
+     * without the orbs. A left click switches the drops without walking or sending anything, and choosing Setup from its
+     * menu opens the options tab at the XP drops page.
+     */
+    private static void xpButtonInput() throws Exception {
+        boolean previous = client.settings.xpDrops;
+        try {
+            for (boolean resizable : new boolean[] {false, true}) {
+                for (boolean orbs : new boolean[] {false, true}) {
+                    Fixture fixture = new Fixture(resizable, orbs);
+                    fixture.game.loginScreenFont = new JagFont(new InputFontArchive(), "fixture", false);
+                    ClientLayout layout = fixture.game.layout;
+                    client.thisPlayer = new Player();
+                    client.thisPlayer.unitX = 50 * 128 + 64;
+                    client.thisPlayer.unitY = 50 * 128 + 64;
+                    client.thisPlayer.walkingQueueX[0] = 50;
+                    client.thisPlayer.walkingQueueY[0] = 50;
+                    fixture.game.minimapState = 0;
+                    String mode = (resizable ? "resizable" : "fixed") + (orbs ? " with orbs" : "");
+
+                    Point button = new Point(layout.xpButton.x + MinimapButton.SIZE / 2,
+                            layout.xpButton.y + MinimapButton.SIZE / 2);
+                    check(layout.isOverXpButton(button.x, button.y) && !layout.isInViewport(button.x, button.y)
+                                    && !layout.isOverCompass(button.x, button.y)
+                                    && layout.statusOrbOver(button.x, button.y) == -1,
+                            "the XP drops button is its own target in " + mode);
+                    Point physical = fixture.ui == null ? button
+                            : fixture.ui.toScreen(button.x, button.y, ResizableUi.ORBS);
+                    check(fixture.ui == null || fixture.ui.panelAt(physical.x, physical.y) == ResizableUi.ORBS,
+                            "the resizable button takes input with the orbs in " + mode);
+
+                    fixture.game.setXpDrops(true);
+                    fixture.game.anInt1146 = 1;
+                    fixture.sample(physical, physical);
+                    fixture.game.generateContextOptions(-521);
+                    check(fixture.game.anInt1183 == 3
+                                    && fixture.game.rightClickOptions[2].equals("Hide @gre@XP drops")
+                                    && fixture.game.rightClickOptions[1].equals("Setup @gre@XP drops"),
+                            "hovering the button offers only its own rows in " + mode);
+                    int position = fixture.game.outBuffer.position;
+                    fixture.game.anInt28 = 1;
+                    fixture.game.updateMouseClicks();
+                    fixture.game.updateMinimapClick();
+                    check(!fixture.game.xpDrops.enabled() && !client.settings.xpDrops,
+                            "clicking the button hides the drops in " + mode);
+                    check(fixture.game.walkCalls == 0 && fixture.game.outBuffer.position == position,
+                            "clicking the button never walks or sends anything in " + mode);
+                    check(fixture.game.anInt1146 == 0, "the button clears a selected item like other actions in " + mode);
+                    fixture.game.generateContextOptions(-521);
+                    check(fixture.game.rightClickOptions[2].equals("Show @gre@XP drops"),
+                            "the left click shows the drops again once they are hidden in " + mode);
+
+                    fixture.game.tabId = 3;
+                    fixture.game.anInt28 = 2;
+                    fixture.game.generateContextOptions(-521);
+                    fixture.game.updateMouseClicks();
+                    check(fixture.game.isContextMenuActive && fixture.game.anInt1304 == ClientLayout.AREA_VIEWPORT,
+                            "right clicking the button opens its menu beside it in " + mode);
+                    // Setup is the second row from the top of the menu
+                    int itemY = fixture.game.anInt1306 + 31 + 15 - 5;
+                    Point item = new Point(layout.viewport.x + fixture.game.anInt1305 + 10, layout.viewport.y + itemY);
+                    fixture.sample(item, item);
+                    fixture.game.anInt28 = 1;
+                    fixture.game.updateMouseClicks();
+                    check(!fixture.game.isContextMenuActive && fixture.game.tabId == client.OPTIONS_TAB
+                                    && fixture.game.optionsPanel().page().title.equals(OptionsPages.XP_DROPS),
+                            "choosing Setup opens the options tab at the XP drops page in " + mode);
+                    check(!fixture.game.xpDrops.enabled(), "choosing Setup leaves the drops as they were in " + mode);
+                }
+            }
+        } finally {
+            client.settings.xpDrops = previous;
         }
     }
 

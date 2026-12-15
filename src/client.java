@@ -52,6 +52,8 @@ public class client extends JagApplet {
     private static final int STATUS_ORB_ACTION = 10010;
     /** Menu actions of the prayer orb: turn the quick prayers on or off, and start or finish choosing them. */
     private static final int QUICK_PRAYER_ACTION = 10014, QUICK_PRAYER_SETUP_ACTION = 10015;
+    /** Menu actions of the XP drops button: show or hide the drops, and open their page of the settings panel. */
+    static final int XP_BUTTON_ACTION = 10016, XP_BUTTON_SETUP_ACTION = 10017;
     /**
      * The server's virtual buttons behind the prayer orb actions, which no cache interface uses: turn the quick prayers
      * on or off, start setup and finish it. Start and finish are separate so a click the server ignores cannot leave
@@ -671,7 +673,7 @@ public class client extends JagApplet {
     /** The interface art of a newer game cache, drawn instead of the 377 art while switched on. */
     private final ModernSprites modernSprites = new ModernSprites();
     /** The experience gained each tick, drawn rising in the top right corner of the game view. */
-    final XpDrops xpDrops = new XpDrops(Skills.anInt700, settings.xpDrops, settings.groupXpDrops);
+    final XpDrops xpDrops = newXpDrops(settings);
     /** The settings panel drawn in the options tab, built on first use, see {@link #optionsPanel()}. */
     private OptionsPanel optionsPanel;
     /** Carries the settings panel's scroll position through the scrollbar input of {@link #method42}. */
@@ -1413,11 +1415,42 @@ public class client extends JagApplet {
 
     /**
      * The right edge of the experience drops, relative to the game view: its right edge in the fixed layout, and the
-     * left of the minimap and the status orbs in the resizable layout, where both cover the game view.
+     * left of the status orbs and the XP drops button in the resizable layout, where they cover the game view.
      */
     int xpDropsRight() {
         if (!layout.resizable) return layout.viewport.width - XP_DROPS_MARGIN;
-        return (layout.statusOrbs ? layout.orbs.x : layout.minimap.x) - layout.viewport.x - XP_DROPS_MARGIN;
+        return layout.orbs.x - layout.viewport.x - XP_DROPS_MARGIN;
+    }
+
+    /**
+     * Where the experience drops line up, relative to the game view, for the position the player chose: their right
+     * edge beside the minimap, the middle of the game view, or their left edge at its left.
+     */
+    int xpDropsAnchor() {
+        return switch (xpDrops.position()) {
+            case XpDrops.CENTRE -> layout.viewport.width / 2;
+            case XpDrops.LEFT -> XP_DROPS_MARGIN;
+            default -> xpDropsRight();
+        };
+    }
+
+    /** The font of the experience drops for the size the player chose: small, medium (the original) or large. */
+    JagFont xpDropsFont() {
+        return switch (settings.xpDropsSize) {
+            case 0 -> font_p11_full;
+            case 2 -> font_q9_full;
+            default -> loginScreenFont;
+        };
+    }
+
+    /** Experience drops set up as the saved settings say. */
+    static XpDrops newXpDrops(ClientSettings settings) {
+        XpDrops drops = new XpDrops(Skills.anInt700, settings.xpDrops, settings.groupXpDrops);
+        drops.setPosition(settings.xpDropsPosition);
+        drops.setSpeed(XpDrops.speed(settings.xpDropsSpeed));
+        drops.setColour(XpDrops.colour(settings.xpDropsColour));
+        drops.setIcons(settings.xpDropsIcons);
+        return drops;
     }
 
     void setXpDrops(boolean enabled) {
@@ -1431,6 +1464,81 @@ public class client extends JagApplet {
         xpDrops.setGrouped(grouped);
         if (settings.groupXpDrops == grouped) return;
         settings.groupXpDrops = grouped;
+        settings.save();
+    }
+
+    /** Chooses where the experience drops rise, one of the {@link XpDrops} positions. */
+    void setXpDropsPosition(int position) {
+        xpDrops.setPosition(position);
+        if (settings.xpDropsPosition == xpDrops.position()) return;
+        settings.xpDropsPosition = xpDrops.position();
+        settings.save();
+    }
+
+    /** Chooses the font of the experience drops: 0 small, 1 medium, 2 large. */
+    void setXpDropsSize(int size) {
+        size = Math.max(0, Math.min(2, size));
+        if (settings.xpDropsSize == size) return;
+        settings.xpDropsSize = size;
+        settings.save();
+    }
+
+    /** Chooses how fast the experience drops rise, an index into {@link XpDrops#SPEEDS}. */
+    void setXpDropsSpeed(int choice) {
+        choice = Math.max(0, Math.min(XpDrops.SPEEDS.length - 1, choice));
+        xpDrops.setSpeed(XpDrops.speed(choice));
+        if (settings.xpDropsSpeed == choice) return;
+        settings.xpDropsSpeed = choice;
+        settings.save();
+    }
+
+    /** Chooses the colour of the experience drop amounts, an index into {@link XpDrops#COLOURS}. */
+    void setXpDropsColour(int choice) {
+        choice = Math.max(0, Math.min(XpDrops.COLOURS.length - 1, choice));
+        xpDrops.setColour(XpDrops.colour(choice));
+        if (settings.xpDropsColour == choice) return;
+        settings.xpDropsColour = choice;
+        settings.save();
+    }
+
+    void setXpDropsIcons(boolean icons) {
+        xpDrops.setIcons(icons);
+        if (settings.xpDropsIcons == icons) return;
+        settings.xpDropsIcons = icons;
+        settings.save();
+    }
+
+    /** The XP drops button's rows. The last row is the left click, which shows or hides the drops. */
+    void addXpButtonOptions() {
+        addClientOption("Setup @gre@XP drops", XP_BUTTON_SETUP_ACTION);
+        addClientOption((xpDrops.enabled() ? "Hide" : "Show") + " @gre@XP drops", XP_BUTTON_ACTION);
+    }
+
+    /** Opens the options tab at the XP drops page of the settings panel. */
+    void openXpDropSetup() {
+        if (anIntArray1081 != null && anIntArray1081[OPTIONS_TAB] != -1 && tabId != OPTIONS_TAB) {
+            tabId = OPTIONS_TAB;
+            aBoolean950 = true;
+        }
+        OptionsPanel panel = optionsPanel();
+        OptionsPanel.Page page = panel.page(OptionsPages.XP_DROPS);
+        if (page != null) panel.open(page);
+        finishClientAction();
+    }
+
+    /** Chooses when Attack is the left click on other players, one of the {@link AttackOptions} modes. */
+    void setPlayerAttackOptions(int mode) {
+        mode = Math.max(AttackOptions.DEPENDS_ON_COMBAT_LEVELS, Math.min(AttackOptions.HIDDEN, mode));
+        if (settings.playerAttackOptions == mode) return;
+        settings.playerAttackOptions = mode;
+        settings.save();
+    }
+
+    /** Chooses when Attack is the left click on NPCs, one of the {@link AttackOptions} modes. */
+    void setNpcAttackOptions(int mode) {
+        mode = Math.max(AttackOptions.DEPENDS_ON_COMBAT_LEVELS, Math.min(AttackOptions.HIDDEN, mode));
+        if (settings.npcAttackOptions == mode) return;
+        settings.npcAttackOptions = mode;
         settings.save();
     }
 
@@ -4625,9 +4733,10 @@ public class client extends JagApplet {
             }
         } else {
             for (int i1 = 4; i1 >= 0; i1--)
-                if (aStringArray1069[i1] != null) {
+                if (aStringArray1069[i1] != null && !(aStringArray1069[i1].equalsIgnoreCase("attack")
+                        && AttackOptions.hidden(settings.playerAttackOptions))) {
                     rightClickOptions[anInt1183] = aStringArray1069[i1] + " @whi@" + s;
-                    char c = '\0';
+                    int c = '\0';
                     if (aStringArray1069[i1].equalsIgnoreCase("attack")) {
                         if (player.anInt1753 > thisPlayer.anInt1753)
                             c = '\u07D0';
@@ -4636,6 +4745,7 @@ public class client extends JagApplet {
                                 c = '\u07D0';
                             else
                                 c = '\0';
+                        c = AttackOptions.offset(settings.playerAttackOptions, c);
                     } else if (aBooleanArray1070[i1])
                         c = '\u07D0';
                     if (i1 == 0) {
@@ -7232,9 +7342,7 @@ public class client extends JagApplet {
             method87(503);
             drawPanel(aClass18_1157, layout.minimap, ClientLayout.MINIMAP_ALPHA);
         }
-        if (layout.statusOrbs) {
-            drawStatusOrbs();
-        }
+        drawStatusOrbs();
         if (anInt1213 != -1)
             aBoolean950 = true;
         if (aBoolean950) {
@@ -7515,11 +7623,11 @@ public class client extends JagApplet {
     }
 
     /**
-     * Draws the status orbs beside the minimap: into their own see-through panel in the resizable layout, and over
-     * the stone frame and the left edge of the minimap in the fixed layout.
+     * Draws the XP drops button and, while they are shown, the status orbs beside the minimap: into their own
+     * see-through panel in the resizable layout, and over the stone frame and the left edge of the minimap in the fixed
+     * layout.
      */
     private void drawStatusOrbs() {
-        updateStatusOrbs();
         Rectangle area = layout.orbs;
         if (statusOrbsImage == null || statusOrbsImage.width != area.width || statusOrbsImage.height != area.height) {
             statusOrbsImage = new JagImageProducer(area.width, area.height, getParentComponent());
@@ -7530,9 +7638,16 @@ public class client extends JagApplet {
         } else {
             copyFixedFrame(pixels, area);
         }
-        int hovered = isContextMenuActive ? -1 : layout.statusOrbOver(super.mouseX, super.mouseY);
-        statusOrbs.draw(pixels, area.width, area.height, layout.minimap.x - area.x, layout.minimap.y - area.y,
-                hovered, font_p11_full, layout.spaciousOrbs);
+        int originX = layout.minimap.x - area.x, originY = layout.minimap.y - area.y;
+        boolean buttonHovered = !isContextMenuActive && layout.isOverXpButton(super.mouseX, super.mouseY);
+        MinimapButton.XP_DROPS.draw(pixels, area.width, area.height, originX, originY, xpDrops.enabled(), buttonHovered,
+                modernSprites.xpButtonArtwork());
+        if (layout.statusOrbs) {
+            updateStatusOrbs();
+            int hovered = isContextMenuActive ? -1 : layout.statusOrbOver(super.mouseX, super.mouseY);
+            statusOrbs.draw(pixels, area.width, area.height, originX, originY, hovered, font_p11_full,
+                    layout.spaciousOrbs);
+        }
         if (resizableUi != null) {
             resizableUi.drawKeyedPixels(pixels, area.width, area.height, area, ResizableUi.ORBS, ClientLayout.OPAQUE);
         } else {
@@ -8351,12 +8466,13 @@ public class client extends JagApplet {
                     }
 
             }
-            if (class37.aStringArray646 != null) {
+            if (class37.aStringArray646 != null && !AttackOptions.hidden(settings.npcAttackOptions)) {
                 for (int i1 = 4; i1 >= 0; i1--)
                     if (class37.aStringArray646[i1] != null && class37.aStringArray646[i1].equalsIgnoreCase("attack")) {
-                        char c = '\0';
+                        int c = '\0';
                         if (class37.anInt639 > thisPlayer.anInt1753)
                             c = '\u07D0';
+                        c = AttackOptions.offset(settings.npcAttackOptions, c);
                         rightClickOptions[anInt1183] = class37.aStringArray646[i1] + " @yel@" + s;
                         if (i1 == 0)
                             anIntArray981[anInt1183] = 318 + c;
@@ -9041,7 +9157,20 @@ public class client extends JagApplet {
             addClientOption("Use @gre@Special Attack", STATUS_ORB_ACTION + orb);
         } else if (orb == -1 && layout.isOverCompass(super.mouseX, super.mouseY)) {
             addClientOption("Face North", COMPASS_ACTION);
+        } else if (orb == -1 && layout.isOverXpButton(super.mouseX, super.mouseY)) {
+            addXpButtonOptions();
         }
+        sortMenuOptions();
+        if (settings.shiftClickDrop && super.keyCodeHeld[KeyEvent.VK_SHIFT])
+            promoteDropOption();
+    }
+
+    /**
+     * Moves the rows whose action is above 1000 under the rows whose action is below 1000, keeping the order within each
+     * group. The last row is the left click, so a row demoted this way is never the left click while an ordinary row is
+     * offered.
+     */
+    void sortMenuOptions() {
         for (boolean flag = false; !flag; ) {
             flag = true;
             for (int j = 0; j < anInt1183 - 1; j++) {
@@ -9065,8 +9194,6 @@ public class client extends JagApplet {
                 }
             }
         }
-        if (settings.shiftClickDrop && super.keyCodeHeld[KeyEvent.VK_SHIFT])
-            promoteDropOption();
     }
 
     /**
@@ -10103,9 +10230,10 @@ public class client extends JagApplet {
             anInt1307 = j;
             anInt1308 = 15 * anInt1183 + 22;
         }
-        if (layout.isOverStatusOrb(super.anInt29, super.anInt30) || layout.isOverCompass(super.anInt29, super.anInt30)) {
-            // the menu floats beside the orbs or the compass, placed from the viewport's origin but kept inside the
-            // whole client
+        if (layout.isOverStatusOrb(super.anInt29, super.anInt30) || layout.isOverCompass(super.anInt29, super.anInt30)
+                || layout.isOverXpButton(super.anInt29, super.anInt30)) {
+            // the menu floats beside the orbs, the compass or the XP drops button, placed from the viewport's origin
+            // but kept inside the whole client
             int clientRight = layout.resizable ? layout.viewport.width : ClientLayout.FIXED_WIDTH;
             int clientBottom = layout.resizable ? layout.viewport.height : ClientLayout.FIXED_HEIGHT;
             int menuHeight = 15 * anInt1183 + 22;
@@ -10141,7 +10269,7 @@ public class client extends JagApplet {
             if (walkableInterfaceId == WildernessBracket.INTERFACE && thisPlayer != null)
                 WildernessBracket.draw(layout, thisPlayer.anInt1753);
         }
-        xpDrops.draw(loginScreenFont, xpDropIconLookup, xpDropsRight(), XP_DROPS_TOP, System.nanoTime());
+        xpDrops.draw(xpDropsFont(), xpDropIconLookup, xpDropsAnchor(), XP_DROPS_TOP, System.nanoTime());
         prepareBank();
         if (anInt1169 != -1) {
             updateInterfaceAnimations(anInt951, anInt1169);
@@ -10754,6 +10882,15 @@ public class client extends JagApplet {
         }
         if (i1 == COMPASS_ACTION) {
             faceNorth();
+            return;
+        }
+        if (i1 == XP_BUTTON_ACTION) {
+            setXpDrops(!xpDrops.enabled());
+            finishClientAction();
+            return;
+        }
+        if (i1 == XP_BUTTON_SETUP_ACTION) {
+            openXpDropSetup();
             return;
         }
         if (i1 >= OPTIONS_ACTION && i1 <= OPTIONS_ACTION + OptionsPanel.BACK) {

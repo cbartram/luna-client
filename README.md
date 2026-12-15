@@ -82,10 +82,11 @@ the fixed or resizable layout, and a button for each category:
 | Page | Settings |
 | --- | --- |
 | Display | Layout, UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads |
-| Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, XP drops, Group XP drops (one drop per tick), Skill XP tooltips, Newer sprites |
+| Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, XP drops, XP drop setup, Skill XP tooltips, Newer sprites |
+| XP drops (from XP drop setup) | Show XP drops, Group XP drops (one drop per tick), Position (right, centre or left of the game view), Text size, Speed, Colour, Skill icons |
 | Audio | Music volume, Sound effects, Title screen music |
 | Chat | Chat effects, Split private chat, Colored messages |
-| Controls | One mouse button, Middle mouse camera, Shift click drop, Esc closes interfaces, Accept aid |
+| Controls | One mouse button, Player attack and NPC attack (whether Attack is the left click: by level, always right click, left click, or hidden), Middle mouse camera, Shift click drop, Esc closes interfaces, Accept aid |
 | Keybinds | The side tab each of F1 to F12 opens, and Restore defaults |
 
 Click a check box to flip it, a slider to set it (or drag it), and the arrows of a choice to step through its values;
@@ -94,6 +95,9 @@ brightness, volumes, mouse buttons, chat effects, split private chat and accept 
 server, and all of them but accept aid are also saved as the defaults the login screen starts with.
 
 Supersampling is the most demanding option. If the game feels slow, set it to Off.
+
+The XP button left of the compass shows or hides the XP drops with a left click; right click it and choose Setup to open
+the XP drops page.
 
 With Middle mouse camera on (the default), hold the middle mouse button over the game view and drag to turn the camera
 left and right and tilt it up and down. The camera and minimap zoom you pick with the mouse wheel are saved and come back

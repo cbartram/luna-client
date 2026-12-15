@@ -18,13 +18,18 @@ import java.util.function.IntFunction;
  * frame rate. A drop that would overlap the one above it starts lower instead, and keeps that distance as both rise.
  * While the newest drop still waits below the start line, all drops rise faster in proportion to how far below it is,
  * so drops that arrive faster than they rise (several skills a tick, one drop each) cannot pile up.
+ * <p>
+ * The player chooses where the drops rise (right, middle or left of the game view), how fast, the colour of the amounts
+ * and whether the skill icons are drawn. The constants below are the defaults.
  */
 final class XpDrops {
 
     /** How far a drop rises before it is gone, in client pixels. */
     static final int TRAVEL = 100;
-    /** How fast a drop rises, in client pixels a second: one pixel each 20 ms game cycle. */
+    /** How fast a drop rises by default, in client pixels a second: one pixel each 20 ms game cycle. */
     static final int SPEED = 50;
+    /** The speeds a player can choose: slow, normal and fast. */
+    static final int[] SPEEDS = {30, SPEED, 80};
     /** The longest step drops are moved in at once, so a speed that changes as they move is followed closely. */
     static final long STEP_NANOS = 20_000_000L;
     /** After this long without being moved (no drawing, no gains), every drop would be gone, so they are cleared. */
@@ -34,6 +39,10 @@ final class XpDrops {
     /** Space between the icons and the amount, and between two icons. */
     static final int AMOUNT_GAP = 3, ICON_GAP = 1;
     static final int COLOUR = 0xffffff;
+    /** The colours a player can choose for the amounts: white, yellow, orange, red, pink, purple, blue, cyan, green. */
+    static final int[] COLOURS = {COLOUR, 0xffff00, 0xff981f, 0xff0000, 0xff80c0, 0xb070ff, 0x4f9cff, 0x00ffff, 0x00ff00};
+    /** Where the drops rise: the anchor given to {@link #draw} is their right edge, their middle or their left edge. */
+    static final int RIGHT = 0, CENTRE = 1, LEFT = 2;
     /** Most drops kept at once; a burst beyond this drops the oldest. */
     static final int MAX_DROPS = 32;
     /**
@@ -99,6 +108,10 @@ final class XpDrops {
     private long movedAt;
     private boolean enabled;
     private boolean grouped;
+    private int position = RIGHT;
+    private int speed = SPEED;
+    private int colour = COLOUR;
+    private boolean icons = true;
 
     XpDrops(int skillCount, boolean enabled, boolean grouped) {
         experience = new int[skillCount];
@@ -133,6 +146,52 @@ final class XpDrops {
 
     boolean grouped() {
         return grouped;
+    }
+
+    /** The speed of a choice in {@link #SPEEDS}; a choice out of range gets the nearest speed. */
+    static int speed(int choice) {
+        return SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, choice))];
+    }
+
+    /** The colour of a choice in {@link #COLOURS}; a choice out of range gets white. */
+    static int colour(int choice) {
+        return choice >= 0 && choice < COLOURS.length ? COLOURS[choice] : COLOUR;
+    }
+
+    /** Chooses where the drops rise, one of {@link #RIGHT}, {@link #CENTRE} and {@link #LEFT}. */
+    void setPosition(int position) {
+        this.position = position == CENTRE || position == LEFT ? position : RIGHT;
+    }
+
+    int position() {
+        return position;
+    }
+
+    /** Sets how fast the drops rise, in client pixels a second. */
+    void setSpeed(int speed) {
+        this.speed = Math.max(1, speed);
+    }
+
+    int speed() {
+        return speed;
+    }
+
+    /** Sets the colour of the amounts. */
+    void setColour(int colour) {
+        this.colour = colour;
+    }
+
+    int colour() {
+        return colour;
+    }
+
+    /** Draws the skill icons beside the amounts, or the amounts alone. */
+    void setIcons(boolean icons) {
+        this.icons = icons;
+    }
+
+    boolean icons() {
+        return icons;
     }
 
     /**
@@ -176,8 +235,8 @@ final class XpDrops {
     }
 
     /**
-     * Moves the drops up to a time and removes those that have risen out of sight. All drops move together, at
-     * {@link #SPEED} plus that speed again for each row the newest drop still waits below the start line, so their
+     * Moves the drops up to a time and removes those that have risen out of sight. All drops move together, at the
+     * chosen speed plus that speed again for each row the newest drop still waits below the start line, so their
      * spacing never changes. Times earlier than the last move are ignored.
      */
     private void move(long now) {
@@ -193,7 +252,7 @@ final class XpDrops {
             long step = Math.min(elapsed, STEP_NANOS);
             elapsed -= step;
             double backlog = Math.max(0, drops.get(drops.size() - 1).offset) / ROW_HEIGHT;
-            double distance = SPEED * (1 + backlog) * step / NANOS_PER_SECOND;
+            double distance = speed * (1 + backlog) * step / NANOS_PER_SECOND;
             for (Drop drop : drops) drop.offset -= distance;
         }
         drops.removeIf(drop -> drop.offset + TRAVEL + ROW_HEIGHT <= 0);
@@ -208,11 +267,11 @@ final class XpDrops {
     /**
      * Draws the drops into the current {@link Drawable} target, clipped at the top of their area.
      *
-     * @param icons the icon of a skill, or null for a skill without one
-     * @param right the right edge of the amounts
-     * @param top   the top of the area; drops start {@link #TRAVEL} pixels below it and vanish at it
+     * @param icons  the icon of a skill, or null for a skill without one
+     * @param anchor where the drops line up: their right edge, their middle or their left edge, as the position says
+     * @param top    the top of the area; drops start {@link #TRAVEL} pixels below it and vanish at it
      */
-    void draw(JagFont font, IntFunction<RgbSprite> icons, int right, int top, long now) {
+    void draw(JagFont font, IntFunction<RgbSprite> icons, int anchor, int top, long now) {
         if (!enabled) return;
         List<Drop> shown = drops(now);
         if (shown.isEmpty()) return;
@@ -222,17 +281,40 @@ final class XpDrops {
             for (Drop drop : shown) {
                 int rowTop = top + TRAVEL + (int) Math.floor(drop.offset);
                 if (rowTop + ROW_HEIGHT <= Drawable.startY || rowTop >= Drawable.endY) continue;
-                drawDrop(font, icons, drop, right, rowTop);
+                drawDrop(font, icons, drop, right(font, icons, drop, anchor), rowTop);
             }
         } finally {
             Drawable.startY = clipTop;
         }
     }
 
-    private static void drawDrop(JagFont font, IntFunction<RgbSprite> icons, Drop drop, int right, int rowTop) {
+    /** The right edge of a drop lined up at an anchor in the chosen position. */
+    private int right(JagFont font, IntFunction<RgbSprite> icons, Drop drop, int anchor) {
+        if (position == RIGHT) return anchor;
+        int width = width(font, icons, drop);
+        return position == LEFT ? anchor + width : anchor + (width + 1) / 2;
+    }
+
+    /** The width of a drop: its amount, and its icons with the gaps between them when icons are drawn. */
+    int width(JagFont font, IntFunction<RgbSprite> icons, Drop drop) {
+        int width = font.method473(format(drop.amount), (byte) -53);
+        if (!this.icons) return width;
+        boolean first = true;
+        for (int skill = 31; skill >= 0; skill--) {
+            if ((drop.skills & 1 << skill) == 0) continue;
+            RgbSprite icon = icons.apply(skill);
+            if (icon == null) continue;
+            width += (first ? AMOUNT_GAP : ICON_GAP) + icon.width_1490;
+            first = false;
+        }
+        return width;
+    }
+
+    private void drawDrop(JagFont font, IntFunction<RgbSprite> icons, Drop drop, int right, int rowTop) {
         String text = format(drop.amount);
         int textX = right - font.method473(text, (byte) -53);
-        font.drawString(text, COLOUR, textX, baseline(font, rowTop), true);
+        font.drawString(text, colour, textX, baseline(font, rowTop), true);
+        if (!this.icons) return;
         int iconRight = textX - AMOUNT_GAP;
         for (int skill = 31; skill >= 0; skill--) {
             if ((drop.skills & 1 << skill) == 0) continue;
