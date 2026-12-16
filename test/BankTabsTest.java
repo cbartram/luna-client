@@ -6,7 +6,8 @@ import java.util.Arrays;
 
 /**
  * Checks the bank tab row: the layout the server sends, a tab shown by picking its slots out of the bank and every slot
- * translated back, the item grid moving down for the row, the row and placeholder switch hit tests, and their drawing.
+ * translated back, the main tab showing only the items in no tab, search results shown the same way, the item grid
+ * moving for the tab and bottom rows, the row's hit tests, and its drawing.
  */
 public final class BankTabsTest {
     private static final int BANK = BankButtons.BANK_INTERFACE;
@@ -19,6 +20,8 @@ public final class BankTabsTest {
             try {
                 layout();
                 tabViews();
+                searchViews();
+                searchTitle();
                 gridMovesForTheTabRow();
                 rowHitTests();
                 placeholders();
@@ -60,7 +63,11 @@ public final class BankTabsTest {
         int[] real = grid.itemIds;
         BankTabs tabs = withTabs(2, 1);
         tabs.prepare(true, bank[0]);
-        check(grid.itemIds == real && tabs.realSlot(BankTabs.BANK_ITEMS, 4) == 4, "the main tab shows every slot");
+        check(grid.itemIds != real && grid.itemIds[0] == IDS[3] && grid.itemIds[1] == IDS[4] && grid.itemIds[2] == 0,
+                "the main tab shows only the items after the tabs, which are in no tab");
+        check(tabs.realSlot(BankTabs.BANK_ITEMS, 0) == 3 && tabs.realSlot(BankTabs.BANK_ITEMS, 1) == 4
+                        && tabs.realSlot(BankTabs.BANK_ITEMS, 2) == 5,
+                "its grid slots stand for the bank slots after the tabs, empty ones too");
 
         tabs.select(2);
         tabs.prepare(true, bank[0]);
@@ -89,29 +96,127 @@ public final class BankTabsTest {
                 "a drop goes to the tab's bank slot, and not past the tab's end");
         tabs.select(0);
         tabs.prepare(true, bank[0]);
-        check(tabs.realSlot(BankTabs.BANK_ITEMS, 1) == 1, "the main tab translates nothing");
-        check(tabs.dropSlot(BankTabs.BANK_ITEMS, 4) == 4 && tabs.dropSlot(BankTabs.BANK_ITEMS, 7) == -1,
+        check(tabs.dropSlot(BankTabs.BANK_ITEMS, 1) == 4 && tabs.dropSlot(BankTabs.BANK_ITEMS, 2) == -1,
                 "the main tab takes drops on items but not on empty slots, which the server keeps none of");
         check(tabs.dropSlot(5064, 7) == 7, "other widgets take any drop");
 
         tabs.prepare(false, null);
         check(grid.itemIds == real, "closing the bank puts the bank's own slots back");
+        BankTabs untabbed = withTabs();
+        untabbed.prepare(true, bank[0]);
+        check(grid.itemIds == real && untabbed.realSlot(BankTabs.BANK_ITEMS, 4) == 4,
+                "with no tabs the main tab is the whole bank and translates nothing");
+        untabbed.prepare(false, null);
+        tabs.select(2);
         tabs.prepare(true, bank[0]);
-        check(tabs.selected() == 0 && grid.itemIds == real, "the bank opens on the main tab");
+        check(tabs.selected() == 0 && grid.itemIds[0] == IDS[3], "the bank opens on the main tab");
     }
 
-    /** The scroll layer moves down by the tab row's height and gets as much shorter, only while the row is shown. */
+    /**
+     * A search shows the matching slots of every tab, from the top, translated back like a tab; nothing is dragged
+     * between results, and the text is matched without regard to case. A server without tabs still gets searches.
+     */
+    private static void searchViews() {
+        JagInterface[] bank = installBank();
+        JagInterface grid = bank[2];
+        int[] real = grid.itemIds;
+        BankSearch search = search();
+        BankTabs tabs = withTabs(2, 1);
+        tabs.prepare(true, bank[0], search);
+        tabs.select(2);
+        search.start();
+        search.follow(true, "");
+        tabs.prepare(true, bank[0], search);
+        check(search.active() && !search.filtering() && grid.itemIds[0] == IDS[2],
+                "an empty search leaves the tab shown");
+
+        search.follow(true, "LOB");
+        tabs.prepare(true, bank[0], search);
+        check(search.filtering() && grid.itemIds[0] == IDS[0] && grid.itemIds[1] == IDS[1] && grid.itemIds[2] == IDS[3]
+                        && grid.itemIds[3] == 0,
+                "the search shows every lobster item, from both tabs and the main tab");
+        check(grid.itemAmounts[2] == 4 && tabs.realSlot(BankTabs.BANK_ITEMS, 2) == 3
+                        && tabs.realSlot(BankTabs.BANK_ITEMS, 3) == -1,
+                "each result is sent as its bank slot");
+        check(tabs.dropSlot(BankTabs.BANK_ITEMS, 0) == -1 && tabs.dropSlot(BankTabs.BANK_ITEMS, 1) == -1,
+                "nothing is dropped between results, which sit apart in the bank");
+
+        search.follow(true, "lobster pot");
+        tabs.prepare(true, bank[0], search);
+        check(grid.itemIds[0] == IDS[3] && grid.itemIds[1] == 0, "more text narrows the results");
+        search.follow(false, "lobster pot");
+        tabs.prepare(true, bank[0], search);
+        check(!search.typing() && search.filtering() && grid.itemIds[0] == IDS[3],
+                "a prompt another one replaced keeps its results");
+        search.clear();
+        tabs.prepare(true, bank[0], search);
+        check(grid.itemIds[0] == IDS[2] && tabs.realSlot(BankTabs.BANK_ITEMS, 0) == 2,
+                "ending the search shows the tab again");
+
+        tabs.prepare(false, null, search);
+        search.start();
+        search.follow(true, "tuna");
+        BankTabs plain = new BankTabs();
+        plain.prepare(true, bank[0], search);
+        check(grid.itemIds[0] == IDS[4] && plain.realSlot(BankTabs.BANK_ITEMS, 0) == 4,
+                "a server that sends no tabs still gets searches");
+        search.finishTyping("   ");
+        plain.prepare(true, bank[0], search);
+        check(!search.active() && grid.itemIds == real, "Enter on an empty search ends it");
+        plain.prepare(false, null, search);
+    }
+
+    /** The bank title reads "Showing items: ..." while a search filters the bank, then the bank's own title again. */
+    private static void searchTitle() {
+        installBank();
+        JagInterface title = JagInterface.interfaces[TITLE];
+        title.aString230 = "The Bank of RuneScape";
+        BankSearch search = search();
+        search.start();
+        search.follow(true, "lob");
+        search.showTitle(title);
+        check("Showing items: lob".equals(title.aString230) && search.titleChanged(), "the title shows the search");
+        search.follow(true, "lobster");
+        search.showTitle(title);
+        check("Showing items: lobster".equals(title.aString230), "and follows the text");
+        search.follow(true, "%1 lob");
+        search.showTitle(title);
+        check("Showing items: 1 lob".equals(title.aString230), "a typed % never reaches the title's script values");
+        search.clear();
+        search.showTitle(title);
+        check("The Bank of RuneScape".equals(title.aString230) && !search.titleChanged(), "then puts the title back");
+    }
+
+    /** A search whose items are named by id, as the bank grid's five items need. */
+    private static BankSearch search() {
+        java.util.Map<Integer, String> names = java.util.Map.of(IDS[0] - 1, "Lobster", IDS[1] - 1, "Raw lobster",
+                IDS[2] - 1, "Coins", IDS[3] - 1, "Lobster pot", IDS[4] - 1, "Tuna");
+        return new BankSearch(names::get);
+    }
+
+    /**
+     * The scroll layer ends above the bottom row while the bank is shown, and moves down by the tab row's height and
+     * gets as much shorter while the tab row is shown.
+     */
     private static void gridMovesForTheTabRow() {
         JagInterface[] bank = installBank();
         JagInterface scroll = bank[1];
         BankTabs tabs = new BankTabs();
         tabs.prepare(true, bank[0]);
-        check(bank[0].anIntArray276[1] == 55 && scroll.height == 229, "a server without tabs keeps the bank as it is");
+        check(bank[0].anIntArray276[1] == 55 && scroll.height == 229 - BankTabs.BOTTOM_ROW_ROOM,
+                "a server without tabs only gets room for the bottom row");
+        tabs.readLayout(0, 1);
+        tabs.prepare(true, bank[0]);
+        check(bank[0].anIntArray276[1] == 55 + BankTabs.ROW_HEIGHT
+                        && scroll.height == 229 - BankTabs.ROW_HEIGHT - BankTabs.BOTTOM_ROW_ROOM,
+                "a layout that arrives while the bank is open makes room for the tab row");
+        tabs.prepare(false, null);
 
         tabs = withTabs(1);
         tabs.prepare(true, bank[0]);
         tabs.prepare(true, bank[0]);
-        check(bank[0].anIntArray276[1] == 55 + BankTabs.ROW_HEIGHT && scroll.height == 229 - BankTabs.ROW_HEIGHT,
+        check(bank[0].anIntArray276[1] == 55 + BankTabs.ROW_HEIGHT
+                        && scroll.height == 229 - BankTabs.ROW_HEIGHT - BankTabs.BOTTOM_ROW_ROOM,
                 "the grid sits below the tab row, once");
         check(bank[0].anIntArray276[0] == 30, "the title stays where it is");
         tabs.prepare(false, null);
@@ -133,8 +238,6 @@ public final class BankTabsTest {
         check("View all items".equals(tabs.viewOption(0)) && "View tab 2".equals(tabs.viewOption(2))
                         && tabs.viewOption(3) == null,
                 "the main tab and tabs have view options, the new tab slot none");
-        check(tabs.overSwitch(445, 295) && !tabs.overSwitch(435, 295) && !tabs.overSwitch(445, 320),
-                "the placeholder switch sits right of the Note button");
 
         BankTabs full = withTabs(1, 1, 1, 1, 1, 1, 1, 1, 1);
         full.prepare(true, bank[0]);
@@ -196,7 +299,7 @@ public final class BankTabsTest {
                 "the tab shows the updated slot, here a placeholder");
     }
 
-    /** The row and switch draw where they are hit tested, and the switch lights up while placeholders are on. */
+    /** The row draws where it is hit tested, and no tab is drawn as the shown one while a search filters the bank. */
     private static void drawing() {
         JagInterface[] bank = installBank();
         // no item definitions are loaded, so tab 1 gets no icon
@@ -212,11 +315,8 @@ public final class BankTabsTest {
         check(hovered == 0x5c4f3c, "the hovered tab is drawn highlighted: " + Integer.toHexString(hovered));
         check(pixels[70 * 512 + 40 + 3 * 38 + 10] == 0, "nothing is drawn past the new tab slot");
         check(pixels[50 * 512 + 50] == 0 && pixels[95 * 512 + 50] == 0, "nothing is drawn above or below the row");
-        int light = pixels[(289 + 3) * 512 + 440 + 30 - 6];
-        check(light != 0x00ff00, "the switch is dark while placeholders are off");
-        tabs.readLayout(BankTabs.MAX_TABS, 1);
-        tabs.draw(0, 0, -1, false, null);
-        check(pixels[(289 + 3) * 512 + 440 + 30 - 6] == 0x00ff00, "and lit while they are on");
+        tabs.draw(0, 0, -1, true, null);
+        check(pixels[70 * 512 + 40 + 10] == 0x4a3f30, "a search draws the main tab as not shown");
     }
 
     private static BankTabs withTabs(int... sizes) {
@@ -278,6 +378,9 @@ public final class BankTabsTest {
         Field tabs = client.class.getDeclaredField("bankTabs");
         tabs.setAccessible(true);
         tabs.set(game, new BankTabs());
+        Field search = client.class.getDeclaredField("bankSearch");
+        search.setAccessible(true);
+        search.set(game, new BankSearch());
         game.buffer = new JagBuffer(new byte[5000]);
         return game;
     }

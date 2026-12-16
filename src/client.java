@@ -64,9 +64,14 @@ public class client extends JagApplet {
     private static final int FIRST_PRAYER_VARP = 83, LAST_PRAYER_VARP = 100;
     /** Menu action of the compass, which turns the camera to face north. */
     private static final int COMPASS_ACTION = 10020;
-    /** Menu actions of the bank's deposit buttons: this value plus one of the {@link BankButtons} constants. */
+    /** Menu actions of the bank's deposit buttons: this value plus 0 for the inventory or 1 for worn items. */
     private static final int BANK_BUTTON_ACTION = 10040;
-    /** Menu actions of the bank tab row and the placeholder switch, see {@link BankTabs}. */
+    /** Menu actions of the bank's search button, its quantity buttons and the X button's "Set custom quantity". */
+    private static final int BANK_SEARCH_ACTION = 10044, BANK_QUANTITY_ACTION = 10050,
+            BANK_CUSTOM_QUANTITY_ACTION = 10051;
+    /** The menu action of the bank's own Select buttons, which click the widget and set its varp at once. */
+    private static final int SELECT_ACTION = 518;
+    /** Menu actions of the bank tab row and the placeholder button, see {@link BankTabs} and {@link BankButtons}. */
     private static final int BANK_TAB_ACTION = 10045, BANK_TAB_COLLAPSE_ACTION = 10046,
             PLACEHOLDER_SWITCH_ACTION = 10047, PLACEHOLDER_RELEASE_ACTION = 10048;
     /** Menu action of a bank placeholder's "Release" option. */
@@ -82,6 +87,8 @@ public class client extends JagApplet {
     private static final int ESCAPE_KEY = 27;
     private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
     private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
+    /** 1 while the player is poisoned, which turns the hitpoints orb green. Unused by the 377 cache. */
+    static final int POISON_VARP = 102;
     /** Special attack energy in tenths of a percent, which the cache's special bar segments also read. */
     private static final int SPECIAL_ENERGY_VARP = 300;
     /** The options tab buttons that turn running off and on. */
@@ -700,9 +707,11 @@ public class client extends JagApplet {
     /** True while the prayer tab shows the quick prayers being chosen instead of the active prayers. */
     boolean quickPrayerSetup;
     /** The icon each bank deposit button shows, chosen again every frame for the 377 or newer art. */
-    private final IndexedSprite[] bankButtonIcons = new IndexedSprite[BankButtons.COUNT];
-    /** The bank's tab row, tab views and placeholder switch. */
+    private final IndexedSprite[] bankButtonIcons = new IndexedSprite[BankButtons.DEPOSIT_BUTTONS.length];
+    /** The bank's tab row and tab views. */
     final BankTabs bankTabs = new BankTabs();
+    /** The bank search, which shows only the items whose names hold the text typed into its prompt. */
+    final BankSearch bankSearch = new BankSearch();
     /** Set at login, so the next game update tells the server this client draws bank tabs. */
     private boolean announceBankTabs;
     /** The "Use Special Attack" button of the special bar shown in the combat tab, or -1 when none is shown. */
@@ -1222,6 +1231,21 @@ public class client extends JagApplet {
     }
 
     /**
+     * The poisoned hitpoints orb's row, which drinks the antipoison with the fewest doses left through the inventory's
+     * first option, as the newer game does. The row carries the potion's slot and id like the inventory's own row.
+     */
+    private void addCureOption() {
+        if (localVarps[POISON_VARP] == 0 || anInt1183 >= rightClickOptions.length) return;
+        JagInterface inventory = JagInterface.forId(INVENTORY_CONTAINER);
+        if (inventory == null || inventory.itemIds == null) return;
+        int slot = StatusOrbs.antipoisonSlot(inventory.itemIds);
+        if (slot == -1) return;
+        anIntArray980[anInt1183] = INVENTORY_CONTAINER;
+        anIntArray982[anInt1183] = inventory.itemIds[slot] - 1;
+        addClientOption("Cure", STATUS_ORB_ACTION + StatusOrbs.HITPOINTS, slot);
+    }
+
+    /**
      * The prayer orb's rows. The last row is the left click: the quick prayers on or off, or during setup, finishing it.
      */
     void addQuickPrayerOptions() {
@@ -1258,40 +1282,135 @@ public class client extends JagApplet {
     }
 
     /**
-     * The bank deposit button under the mouse while the player's own bank is open, or -1.
+     * The button of the bank's bottom row under the mouse while the player's own bank is open, or -1.
      *
      * @param origin where the bank interface is in the game view
      */
     int bankButtonOver(java.awt.Point origin) {
         if (!BankButtons.shown(anInt1169, anInt1089) || !layout.isInViewport(super.mouseX, super.mouseY)) return -1;
-        return BankButtons.at(super.mouseX - layout.viewport.x - origin.x, super.mouseY - layout.viewport.y - origin.y);
+        return BankButtons.at(bankX(origin), bankY(origin), bankTabs.supported());
     }
 
-    /** Draws the bank deposit buttons over the bank, with the tab icons the side panel shows. */
+    /** What the bank's bottom row shows this frame, from the varps the server keeps and the client's own state. */
+    BankButtons.State bankRowState() {
+        BankButtons.State state = new BankButtons.State();
+        state.insert = localVarps[BankButtons.INSERT_MODE_VARP] == 1;
+        state.noted = localVarps[BankButtons.WITHDRAW_AS_NOTE_VARP] == 1;
+        state.quantity = localVarps[BankButtons.QUANTITY_VARP];
+        state.searching = bankSearch.active();
+        state.placeholdersShown = bankTabs.supported();
+        state.placeholders = bankTabs.placeholdersEnabled();
+        return state;
+    }
+
+    /** Draws the bank's bottom row over the bank, with the newer art or the tab icons the side panel shows. */
     private void drawBankButtons(java.awt.Point origin) {
         int hovered = isContextMenuActive ? -1 : bankButtonOver(origin);
-        for (int button = 0; button < BankButtons.COUNT; button++) {
-            int tab = BankButtons.TAB_ICONS[button];
+        for (int button = 0; button < bankButtonIcons.length; button++) {
+            int tab = BankButtons.DEPOSIT_TAB_ICONS[button];
             IndexedSprite modern = modernSprites.active() ? modernSprites.tabIcon(tab) : null;
             bankButtonIcons[button] = modern != null ? modern : aClass50_Sub1_Sub1_Sub3Array976[tab];
         }
-        BankButtons.draw(origin.x, origin.y, hovered, bankButtonIcons);
+        BankButtons.draw(origin.x, origin.y, bankRowState(), hovered, font_p11_full, bankButtonIcons,
+                modernSprites.bankButtonArtwork());
     }
 
-    /** Clicks the server's virtual button behind a bank deposit button. */
-    void useBankButton(int button) {
+    /** Adds the menu rows of the bank's bottom row button under the mouse; the last one added is the left click. */
+    private void addBankButtonOptions(java.awt.Point origin) {
+        int button = bankButtonOver(origin);
+        if (button == BankButtons.REARRANGE) {
+            boolean insert = localVarps[BankButtons.INSERT_MODE_VARP] == 1;
+            addSelectOption(insert ? "Use swap mode" : "Use insert mode",
+                    insert ? BankButtons.SWAP_BUTTON : BankButtons.INSERT_BUTTON);
+        } else if (button == BankButtons.WITHDRAW_AS) {
+            boolean noted = localVarps[BankButtons.WITHDRAW_AS_NOTE_VARP] == 1;
+            addSelectOption(noted ? "Withdraw as items" : "Withdraw as notes",
+                    noted ? BankButtons.ITEM_BUTTON : BankButtons.NOTE_BUTTON);
+        } else if (BankButtons.isQuantity(button)) {
+            int quantity = button - BankButtons.QUANTITY_ONE;
+            if (quantity == BankButtons.X_QUANTITY) addClientOption("Set custom quantity", BANK_CUSTOM_QUANTITY_ACTION);
+            addClientOption("Default quantity: " + BankButtons.QUANTITY_LABELS[quantity], BANK_QUANTITY_ACTION, quantity);
+        } else if (button == BankButtons.SEARCH) {
+            addClientOption(bankSearch.active() ? "Close search" : "Search", BANK_SEARCH_ACTION);
+        } else if (button == BankButtons.PLACEHOLDERS) {
+            addClientOption("Release all placeholders", PLACEHOLDER_RELEASE_ACTION, 0);
+            addClientOption((bankTabs.placeholdersEnabled() ? "Disable" : "Enable") + " placeholders",
+                    PLACEHOLDER_SWITCH_ACTION, 0);
+        } else if (button == BankButtons.DEPOSIT_INVENTORY || button == BankButtons.DEPOSIT_EQUIPMENT) {
+            int deposit = button - BankButtons.DEPOSIT_INVENTORY;
+            addClientOption(BankButtons.DEPOSIT_OPTIONS[deposit], BANK_BUTTON_ACTION + deposit);
+        }
+    }
+
+    /** Adds a row that clicks one of the bank's own Select buttons, as hovering it would. */
+    private void addSelectOption(String text, int widget) {
+        if (anInt1183 >= rightClickOptions.length) return;
+        anIntArray980[anInt1183] = widget;
+        addClientOption(text, SELECT_ACTION);
+    }
+
+    /** Clicks the server's virtual button behind a bank deposit button: 0 for the inventory, 1 for worn items. */
+    void useBankButton(int deposit) {
         outBuffer.putOpcode(79);
-        outBuffer.putShort(BankButtons.SERVER_BUTTONS[button]);
+        outBuffer.putShort(BankButtons.DEPOSIT_BUTTONS[deposit]);
         finishClientAction();
     }
 
     /**
-     * Puts the bank's item grid below the tab row and shows the selected tab while the player's own bank is open with
-     * tabs, or puts both back. Runs before the bank is drawn, before its menu is built and before a drag ends.
+     * Chooses the amount a left click on a bank item moves. Like the bank's own Select buttons, the button shows the
+     * choice at once; X before any amount was entered waits for the server, which asks for one first.
+     */
+    private void chooseBankQuantity(int quantity) {
+        if (quantity != BankButtons.X_QUANTITY || localVarps[BankAmounts.LAST_X_VARP] > 0) {
+            localVarps[BankButtons.QUANTITY_VARP] = quantity;
+        }
+        sendButtonClick(BankButtons.QUANTITY_BUTTON + quantity);
+        finishClientAction();
+    }
+
+    /** Opens the bank search prompt, or ends the search when one is open. */
+    private void toggleBankSearch() {
+        finishClientAction();
+        if (bankSearch.active()) {
+            endBankSearch();
+            return;
+        }
+        bankSearch.start();
+        chatboxInterfaceType = 0;
+        aBoolean866 = true;
+        anInt1221 = BankSearch.PROMPT;
+        userInputString = "";
+        aString937 = BankSearch.PROMPT_TITLE;
+        aBoolean1240 = true;
+        JagInterface scroll = JagInterface.forId(BankTabs.BANK_SCROLL);
+        if (scroll != null) scroll.anInt231 = 0;
+    }
+
+    /** Ends the bank search, closing its prompt if it is still open. */
+    private void endBankSearch() {
+        if (bankSearchPromptOpen()) {
+            aBoolean866 = false;
+            aBoolean1240 = true;
+        }
+        bankSearch.clear();
+    }
+
+    private boolean bankSearchPromptOpen() {
+        return aBoolean866 && anInt1221 == BankSearch.PROMPT;
+    }
+
+    /**
+     * Puts the bank's item grid above the bottom row and below the tab row, and shows the selected tab or the search
+     * results while the player's own bank is open, or puts everything back. Runs before the bank is drawn, before its
+     * menu is built and before a drag ends.
      */
     void prepareBank() {
         boolean shown = BankButtons.shown(anInt1169, anInt1089);
-        bankTabs.prepare(shown, shown ? JagInterface.forId(BankButtons.BANK_INTERFACE) : null);
+        if (!shown && bankSearch.active()) endBankSearch();
+        bankSearch.follow(bankSearchPromptOpen(), userInputString);
+        bankTabs.prepare(shown, shown ? JagInterface.forId(BankButtons.BANK_INTERFACE) : null, bankSearch);
+        if (bankSearch.filtering() || bankSearch.titleChanged())
+            bankSearch.showTitle(JagInterface.forId(BankSearch.TITLE_WIDGET));
     }
 
     /** The mouse relative to the bank interface, whose origin is given in the game view. */
@@ -1320,13 +1439,7 @@ public class client extends JagApplet {
         return bankTabs.placeAt(bankX(origin), bankY(origin));
     }
 
-    /** True if the mouse is over the bank's placeholder switch. */
-    boolean bankSwitchOver(java.awt.Point origin) {
-        return bankTabs.shown() && layout.isInViewport(super.mouseX, super.mouseY)
-                && bankTabs.overSwitch(bankX(origin), bankY(origin));
-    }
-
-    /** Adds the menu rows of the bank tab or placeholder switch under the mouse; the last one added is the left click. */
+    /** Adds the menu rows of the bank tab under the mouse; the last one added is the left click. */
     private void addBankTabOptions(java.awt.Point origin) {
         int place = bankTabOver(origin);
         if (place != -1) {
@@ -1337,15 +1450,11 @@ public class client extends JagApplet {
             String view = bankTabs.viewOption(place);
             if (view != null) addClientOption(view, BANK_TAB_ACTION, target);
         }
-        if (bankSwitchOver(origin)) {
-            addClientOption("Release all placeholders", PLACEHOLDER_RELEASE_ACTION, 0);
-            addClientOption((bankTabs.placeholdersEnabled() ? "Disable" : "Enable") + " placeholders",
-                    PLACEHOLDER_SWITCH_ACTION, 0);
-        }
     }
 
-    /** Shows a bank tab from the top, and tells the server which tab new items go to. */
+    /** Shows a bank tab from the top, ending a search, and tells the server which tab new items go to. */
     private void viewBankTab(int tab) {
+        endBankSearch();
         bankTabs.select(tab);
         JagInterface scroll = JagInterface.forId(BankTabs.BANK_SCROLL);
         if (scroll != null) scroll.anInt231 = 0;
@@ -1363,11 +1472,10 @@ public class client extends JagApplet {
         outBuffer.putLEShortDup(from);
     }
 
-    /** Draws the bank tab row and placeholder switch over the bank. */
+    /** Draws the bank tab row over the bank. */
     private void drawBankTabs(java.awt.Point origin) {
         int hovered = isContextMenuActive ? -1 : bankTabOver(origin);
-        boolean switchHovered = !isContextMenuActive && bankSwitchOver(origin);
-        bankTabs.draw(origin.x, origin.y, hovered, switchHovered, font_p11_full);
+        bankTabs.draw(origin.x, origin.y, hovered, bankSearch.filtering(), font_p11_full);
     }
 
     /**
@@ -2803,6 +2911,8 @@ public class client extends JagApplet {
             return true;
         }
         if (aBoolean866 || chatboxInterfaceType != 0) {
+            if (bankSearchPromptOpen())
+                bankSearch.clear();
             aBoolean866 = false;
             chatboxInterfaceType = 0;
             aBoolean1240 = true;
@@ -2939,7 +3049,8 @@ public class client extends JagApplet {
                         && aString839.length() < 12)
                     aString839 += (char) key;
             } else if (aBoolean866) {
-                if (key >= 32 && key <= 122 && userInputString.length() < 80) {
+                int longest = anInt1221 == BankSearch.PROMPT ? BankSearch.MAX_LENGTH : 80;
+                if (key >= 32 && key <= 122 && userInputString.length() < longest) {
                     userInputString += (char) key;
                     aBoolean1240 = true;
                 }
@@ -2950,6 +3061,8 @@ public class client extends JagApplet {
                 if (key == 13 || key == 10) {
                     aBoolean866 = false;
                     aBoolean1240 = true;
+                    if (anInt1221 == BankSearch.PROMPT)
+                        bankSearch.finishTyping(userInputString);
                     if (anInt1221 == 1) {
                         long l = StringUtils.encodeBase37(userInputString);
                         addFriend(l, -45229);
@@ -5586,8 +5699,10 @@ public class client extends JagApplet {
         } else {
             if (j == 1 && anInt1183 > 0) {
                 int i1 = anIntArray981[anInt1183 - 1];
+                // the bank amount rows can be an item's left click too, chosen by the bank's quantity buttons
                 if (i1 == 9 || i1 == 225 || i1 == 444 || i1 == 564 || i1 == 894 || i1 == 961 || i1 == 399 || i1 == 324
-                        || i1 == 227 || i1 == 891 || i1 == 52 || i1 == 1094 || i1 == PLACEHOLDER_ACTION) {
+                        || i1 == 227 || i1 == 891 || i1 == 52 || i1 == 1094 || i1 == PLACEHOLDER_ACTION
+                        || BankAmounts.isAction(i1)) {
                     int l1 = anIntArray979[anInt1183 - 1];
                     int j2 = anIntArray980[anInt1183 - 1];
                     JagInterface class13 = JagInterface.forId(j2);
@@ -6746,6 +6861,8 @@ public class client extends JagApplet {
             int j2 = class13.anIntArray232[i2] + l;
             int k2 = (class13.anIntArray276[i2] + i) - k;
             JagInterface class13_1 = JagInterface.forId(class13.anIntArray258[i2]);
+            if (BankButtons.hidesCacheWidget(class13.id, class13_1.id, anInt1169, anInt1089))
+                continue;
             j2 += class13_1.anInt228;
             k2 += class13_1.anInt259;
             if (class13.id == walkableInterfaceId) {
@@ -6909,6 +7026,8 @@ public class client extends JagApplet {
                                         boolean placeholder = class13_1.options != null
                                                 && BankTabs.isPlaceholder(class13_1, l2);
                                         if (class13_1.options != null && !placeholder) {
+                                            boolean amounts = BankAmounts.offered(class13_1.id, anInt1169, anInt1089);
+                                            int firstOptionRow = anInt1183;
                                             for (int k4 = 4; k4 >= 0; k4--)
                                                 if (class13_1.options[k4] != null) {
                                                     rightClickOptions[anInt1183] = class13_1.options[k4]
@@ -6927,7 +7046,20 @@ public class client extends JagApplet {
                                                     anIntArray979[anInt1183] = l2;
                                                     anIntArray980[anInt1183] = class13_1.id;
                                                     anInt1183++;
+                                                    if (amounts && k4 == 4) {
+                                                        addBankAmountRow(BankAmounts.allButOneOption(class13_1.options),
+                                                                BankAmounts.ALL_BUT_ONE_ACTION, def, l2, class13_1.id);
+                                                    } else if (amounts && k4 == 3) {
+                                                        addBankAmountRow(BankAmounts.lastXOption(class13_1.options,
+                                                                        localVarps[BankAmounts.LAST_X_VARP]),
+                                                                BankAmounts.LAST_X_ACTION, def, l2, class13_1.id);
+                                                    }
                                                 }
+                                            if (amounts) {
+                                                promoteMenuRow(firstOptionRow, BankAmounts.leftClickAction(
+                                                        localVarps[BankButtons.QUANTITY_VARP],
+                                                        localVarps[BankAmounts.LAST_X_VARP]));
+                                            }
 
                                         }
                                         rightClickOptions[anInt1183] = ClientConfiguration.get().bool("debug") ? "Examine @lre@" + def.name + " id(" + def.id + ")" : "Examine @lre@" + def.name;
@@ -6957,6 +7089,47 @@ public class client extends JagApplet {
             }
         }
 
+    }
+
+    /**
+     * Moves the first row with an action, among the rows added since {@code from}, after the others, so it becomes their
+     * left click. The bank's quantity buttons pick an item's left click this way.
+     */
+    void promoteMenuRow(int from, int action) {
+        for (int row = from; row < anInt1183; row++) {
+            if (anIntArray981[row] != action) continue;
+            String text = rightClickOptions[row];
+            int slot = anIntArray979[row], widget = anIntArray980[row], id = anIntArray982[row];
+            for (int next = row; next < anInt1183 - 1; next++) {
+                rightClickOptions[next] = rightClickOptions[next + 1];
+                anIntArray981[next] = anIntArray981[next + 1];
+                anIntArray979[next] = anIntArray979[next + 1];
+                anIntArray980[next] = anIntArray980[next + 1];
+                anIntArray982[next] = anIntArray982[next + 1];
+            }
+            int last = anInt1183 - 1;
+            rightClickOptions[last] = text;
+            anIntArray981[last] = action;
+            anIntArray979[last] = slot;
+            anIntArray980[last] = widget;
+            anIntArray982[last] = id;
+            return;
+        }
+    }
+
+    /**
+     * Adds a bank amount row for an item, a row of the item's own options, see {@link BankAmounts}.
+     *
+     * @param option the row's text, or null to add none
+     */
+    private void addBankAmountRow(String option, int action, ItemDefinition def, int slot, int container) {
+        if (option == null || anInt1183 >= rightClickOptions.length) return;
+        rightClickOptions[anInt1183] = option + " @lre@" + def.name;
+        anIntArray981[anInt1183] = action;
+        anIntArray982[anInt1183] = def.id;
+        anIntArray979[anInt1183] = slot;
+        anIntArray980[anInt1183] = container;
+        anInt1183++;
     }
 
     public void updateNpcs() {
@@ -7769,6 +7942,7 @@ public class client extends JagApplet {
         updateSpecialAttackBar();
         statusOrbs.update(StatusOrbs.HITPOINTS, anIntArray1029[HITPOINTS_SKILL], anIntArray1054[HITPOINTS_SKILL],
                 false, true);
+        statusOrbs.setPoisoned(localVarps[POISON_VARP] != 0);
         statusOrbs.update(StatusOrbs.PRAYER, anIntArray1029[PRAYER_SKILL], anIntArray1054[PRAYER_SKILL],
                 prayerActive(), true);
         statusOrbs.update(StatusOrbs.RUN, anInt1324, 100, localVarps[RUNNING_VARP] == 1, true);
@@ -8103,6 +8277,7 @@ public class client extends JagApplet {
                 isLoggedIn = true;
                 outBuffer.position = 0;
                 bankTabs.reset();
+                bankSearch.clear();
                 announceBankTabs = true;
                 buffer.position = 0;
                 opcode = -1;
@@ -8281,6 +8456,7 @@ public class client extends JagApplet {
                 isLoggedIn = true;
                 outBuffer.position = 0;
                 bankTabs.reset();
+                bankSearch.clear();
                 announceBankTabs = true;
                 buffer.position = 0;
                 opcode = -1;
@@ -9176,8 +9352,7 @@ public class client extends JagApplet {
                 java.awt.Point origin = layout.modalOrigin(modal.width, modal.height);
                 method66(layout.viewport.y + origin.y, modal, 0, 0, layout.viewport.x + origin.x,
                         super.mouseX, 23658, super.mouseY);
-                int bankButton = bankButtonOver(origin);
-                if (bankButton != -1) addClientOption(BankButtons.OPTIONS[bankButton], BANK_BUTTON_ACTION + bankButton);
+                addBankButtonOptions(origin);
                 addBankTabOptions(origin);
             } else {
                 if (passesThroughChat(super.mouseX, super.mouseY)) addChatLineOptions();
@@ -9235,7 +9410,9 @@ public class client extends JagApplet {
             anInt1284 = anInt1315;
         }
         int orb = layout.statusOrbOver(super.mouseX, super.mouseY);
-        if (orb == StatusOrbs.RUN) {
+        if (orb == StatusOrbs.HITPOINTS) {
+            addCureOption();
+        } else if (orb == StatusOrbs.RUN) {
             addClientOption("Toggle Run", STATUS_ORB_ACTION + orb);
         } else if (orb == StatusOrbs.PRAYER) {
             addQuickPrayerOptions();
@@ -9254,13 +9431,14 @@ public class client extends JagApplet {
     /**
      * Moves the rows whose action is above 1000 under the rows whose action is below 1000, keeping the order within each
      * group. The last row is the left click, so a row demoted this way is never the left click while an ordinary row is
-     * offered.
+     * offered. The bank amount rows stay among the item's own options, see {@link BankAmounts}.
      */
     void sortMenuOptions() {
         for (boolean flag = false; !flag; ) {
             flag = true;
             for (int j = 0; j < anInt1183 - 1; j++) {
-                if (anIntArray981[j] < 1000 && anIntArray981[j + 1] > 1000) {
+                if ((anIntArray981[j] < 1000 || BankAmounts.isAction(anIntArray981[j])) && anIntArray981[j + 1] > 1000
+                        && !BankAmounts.isAction(anIntArray981[j + 1])) {
                     String s = rightClickOptions[j];
                     rightClickOptions[j] = rightClickOptions[j + 1];
                     rightClickOptions[j + 1] = s;
@@ -10938,8 +11116,21 @@ public class client extends JagApplet {
             useQuickPrayers(i1 == QUICK_PRAYER_SETUP_ACTION);
             return;
         }
-        if (i1 >= BANK_BUTTON_ACTION && i1 < BANK_BUTTON_ACTION + BankButtons.COUNT) {
+        if (i1 >= BANK_BUTTON_ACTION && i1 < BANK_BUTTON_ACTION + BankButtons.DEPOSIT_BUTTONS.length) {
             useBankButton(i1 - BANK_BUTTON_ACTION);
+            return;
+        }
+        if (i1 == BANK_QUANTITY_ACTION) {
+            chooseBankQuantity(slot);
+            return;
+        }
+        if (i1 == BANK_CUSTOM_QUANTITY_ACTION) {
+            sendButtonClick(BankButtons.SET_CUSTOM_QUANTITY_BUTTON);
+            finishClientAction();
+            return;
+        }
+        if (i1 == BANK_SEARCH_ACTION) {
+            toggleBankSearch();
             return;
         }
         if (i1 == BANK_TAB_ACTION) {
@@ -10982,6 +11173,16 @@ public class client extends JagApplet {
         if (i1 >= OPTIONS_ACTION && i1 <= OPTIONS_ACTION + OptionsPanel.BACK) {
             useOptionsPanel(i1 - OPTIONS_ACTION);
             return;
+        }
+        if (i1 == STATUS_ORB_ACTION + StatusOrbs.HITPOINTS) {
+            // the potion's first option, Drink, from the row the poisoned hitpoints orb built
+            i1 = 961;
+        }
+        if (BankAmounts.isAction(i1)) {
+            // the button picks the amount, which the X option that follows takes instead of asking
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(BankAmounts.serverButton(i1));
+            i1 = BankAmounts.X_ACTION;
         }
         if (j < anInt921 || j > anInt921)
             opcode = buffer.getByte();
@@ -13329,6 +13530,8 @@ public class client extends JagApplet {
             int k2 = jagInterface.anIntArray232[j2] + y;
             int l2 = (jagInterface.anIntArray276[j2] + x) - k;
             JagInterface class13_1 = JagInterface.forId(jagInterface.anIntArray258[j2]);
+            if (BankButtons.hidesCacheWidget(jagInterface.id, class13_1.id, anInt1169, anInt1089))
+                continue;
             k2 += class13_1.anInt228;
             l2 += class13_1.anInt259;
             if (jagInterface.id == walkableInterfaceId) {

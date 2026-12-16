@@ -358,6 +358,20 @@ public final class ModernSpritesTest {
             int special = pixels[originX + 43 - 10 + (originY + 139 + 11) * width];
             check((special >> 16 & 0xff) == (special & 0xff), "an orb that cannot be used is grey: " + Integer.toHexString(special));
 
+            orbs.setPoisoned(true);
+            java.util.Arrays.fill(pixels, ResizableUi.TRANSPARENT_PIXEL);
+            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
+            check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0xc00000,
+                    "without a poisoned filler a poisoned orb keeps the plain one");
+            artwork.poisonedFiller = solid(26, 26, 0x00a000);
+            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
+            check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0x00a000,
+                    "a poisoned hitpoints orb shows the poisoned filler");
+            check(pixels[originX + 11 - 10 + (originY + 79 - 11) * width] == 0x101010, "poison leaves the prayer orb alone");
+            orbs.setPoisoned(false);
+            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
+            check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0xc00000, "a cured orb shows its filler");
+
             Rectangle wide = StatusOrbs.SPACIOUS_BOUNDS;
             int[] spread = new int[wide.width * wide.height];
             java.util.Arrays.fill(spread, ResizableUi.TRANSPARENT_PIXEL);
@@ -372,6 +386,18 @@ public final class ModernSpritesTest {
         } finally {
             StatusOrbs.useArtworkLayout(false);
         }
+    }
+
+    /** True when a sprite's drawn pixels are on average more green than red or blue. */
+    private static boolean greenest(RgbSprite sprite) {
+        long red = 0, green = 0, blue = 0;
+        for (int pixel : sprite.pixels_1489) {
+            if (pixel == 0) continue;
+            red += pixel >> 16 & 0xff;
+            green += pixel >> 8 & 0xff;
+            blue += pixel & 0xff;
+        }
+        return green > red && green > blue;
     }
 
     /** Checks a real newer cache when one is given, and saves the painted frame for a look. */
@@ -396,6 +422,8 @@ public final class ModernSpritesTest {
                     "the middle of the minimap cover is see-through");
             StatusOrbs.Artwork orbs = ModernSprites.readOrbs(cache);
             check(orbs != null, "the cache has every orb sprite");
+            check(orbs.poisonedFiller != null && greenest(orbs.poisonedFiller), "the poisoned filler is green");
+            check(!greenest(orbs.filler[StatusOrbs.HITPOINTS]), "the plain hitpoints filler is not");
             RgbSprite[] xpButton = ModernSprites.readXpButton(cache);
             check(xpButton != null && xpButton.length == 4, "the cache has the XP drops button");
             for (int state = 0; state < xpButton.length; state++) {

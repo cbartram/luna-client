@@ -5,8 +5,8 @@ import java.awt.Rectangle;
  * <p>
  * Positions are relative to the top left corner of the minimap panel, so both layouts place the orbs the same way
  * against the minimap ring. Each orb fills from the bottom by its current share of the maximum and shows the value in
- * a small badge on its left. Everything is drawn in software into an int pixel buffer, and pixels outside the orbs
- * and badges are left untouched.
+ * a small badge on its left. The hitpoints orb turns green while the player is poisoned. Everything is drawn in
+ * software into an int pixel buffer, and pixels outside the orbs and badges are left untouched.
  */
 public final class StatusOrbs {
 
@@ -86,6 +86,19 @@ public final class StatusOrbs {
     private static final int DISABLED_ICON = 0x8c8a85;
     private static final int ICON_SHADOW = 0x0e0c09;
     private static final int[] FILL = {0xc4211b, 0x2c9fd0, 0xdca81c, 0x2fae5b};
+    /** The hitpoints orb while the player is poisoned, the hue of the newer game's poisoned filler. */
+    static final int POISONED_FILL = 0x10a000;
+
+    /**
+     * The antipoisons the poisoned hitpoints orb drinks, from one dose up to four: antipoison, super antipoison,
+     * antidote+ and antidote++ of each.
+     */
+    private static final int[][] ANTIPOISONS = {
+            {179, 185, 5949, 5958},
+            {177, 183, 5947, 5956},
+            {175, 181, 5945, 5954},
+            {2446, 2448, 5943, 5952},
+    };
     /** Run energy while walking, and special energy while the weapon has no special attack. */
     private static final int RESTING_RUN_FILL = 0x8c7a45;
     private static final int UNAVAILABLE_FILL = 0x6c6a66;
@@ -131,6 +144,7 @@ public final class StatusOrbs {
     private final int[] maximums = new int[COUNT];
     private final boolean[] active = new boolean[COUNT];
     private final boolean[] available = {true, true, true, true};
+    private boolean poisoned;
     private Artwork artwork;
 
     /**
@@ -143,6 +157,8 @@ public final class StatusOrbs {
         RgbSprite empty;
         final RgbSprite[] filler = new RgbSprite[COUNT];
         final RgbSprite[] activeFiller = new RgbSprite[COUNT];
+        /** The hitpoints filler while the player is poisoned; the plain one is drawn when it is missing. */
+        RgbSprite poisonedFiller;
         final RgbSprite[] icon = new RgbSprite[COUNT];
         final RgbSprite[] activeIcon = new RgbSprite[COUNT];
 
@@ -180,6 +196,29 @@ public final class StatusOrbs {
         maximums[orb] = maximum;
         this.active[orb] = active;
         this.available[orb] = available;
+    }
+
+    /** Shows the hitpoints orb green while the player is poisoned. */
+    void setPoisoned(boolean poisoned) {
+        this.poisoned = poisoned;
+    }
+
+    /**
+     * Finds the antipoison the poisoned hitpoints orb drinks: the one with the fewest doses left, the first in the
+     * inventory among equals.
+     *
+     * @param itemIds the inventory's items, each one more than the item's id, as the client keeps them
+     * @return the slot, or -1 when the inventory holds no antipoison
+     */
+    static int antipoisonSlot(int[] itemIds) {
+        for (int[] doses : ANTIPOISONS) {
+            for (int slot = 0; slot < itemIds.length; slot++) {
+                for (int id : doses) {
+                    if (itemIds[slot] == id + 1) return slot;
+                }
+            }
+        }
+        return -1;
     }
 
     /** The share of the maximum shown by an orb, from 0 to 1. */
@@ -271,7 +310,8 @@ public final class StatusOrbs {
             RgbSprite frame = orb == hovered && artwork.hoveredFrame != null ? artwork.hoveredFrame : artwork.frame;
             blit(pixels, width, height, frame, frameX, frameY, Integer.MAX_VALUE, false);
             int fillerX = frameX + FRAME_RING_X - FILLER_SIZE / 2, fillerY = frameY + FRAME_RING_Y - FILLER_SIZE / 2;
-            RgbSprite filler = active[orb] && available[orb] && artwork.activeFiller[orb] != null
+            RgbSprite filler = orb == HITPOINTS && poisoned && artwork.poisonedFiller != null ? artwork.poisonedFiller
+                    : active[orb] && available[orb] && artwork.activeFiller[orb] != null
                     ? artwork.activeFiller[orb] : artwork.filler[orb];
             blit(pixels, width, height, filler, fillerX, fillerY, Integer.MAX_VALUE, !available[orb]);
             int filled = (int) Math.round(fraction(orb) * FILLER_SIZE);
@@ -410,6 +450,7 @@ public final class StatusOrbs {
 
     private int fillColour(int orb) {
         if (!available[orb]) return UNAVAILABLE_FILL;
+        if (orb == HITPOINTS && poisoned) return POISONED_FILL;
         if (orb == RUN && !active[orb]) return RESTING_RUN_FILL;
         return FILL[orb];
     }

@@ -5,13 +5,16 @@
  * The server keeps the tabs as runs of bank slots, tab 1 first, and sends their sizes, the placeholder setting and the
  * tab it puts new items in as the amounts of a virtual item container ({@link #LAYOUT_WIDGET}). Only a server that has seen
  * {@link #LAYOUT_CLIENT_BUTTON} sends it, and the tab row appears once it arrives. While it is shown the bank's item
- * grid moves down by {@link #ROW_HEIGHT} pixels to make room for a row of tabs: the main tab, which shows every slot,
- * one tab for each tab in use with its first item as the icon, and a new tab slot that items are dropped on.
+ * grid moves down by {@link #ROW_HEIGHT} pixels to make room for a row of tabs: the main tab, which shows the items that
+ * are in no other tab, one tab for each tab in use with its first item as the icon, and a new tab slot that items are
+ * dropped on.
  * <p>
  * Showing a tab is done here: the grid's item arrays are swapped for a copy holding only that tab's slots, and every
  * message about a bank slot is translated back with {@link #realSlot(int, int)}, so the server only ever sees real bank
- * slots. Placeholders arrive as their item with an amount of 0 and are drawn faded; their "Release" option is an
- * arrange message to {@link #TAB_TARGET} plus {@link #RELEASE_TARGET}, so a late withdrawal click can never release one. Positions are relative to the top left corner of the bank interface, as in {@link BankButtons}.
+ * slots. A {@link BankSearch} that filters the bank is shown the same way, with the matching slots of every tab.
+ * Placeholders arrive as their item with an amount of 0 and are drawn faded; their "Release" option is an arrange
+ * message to {@link #TAB_TARGET} plus {@link #RELEASE_TARGET}, so a late withdrawal click can never release one.
+ * Positions are relative to the top left corner of the bank interface, as in {@link BankButtons}.
  */
 final class BankTabs {
 
@@ -40,11 +43,11 @@ final class BankTabs {
 
     /** How far the item grid moves down to make room for the tab row, which fills that space above it. */
     static final int ROW_HEIGHT = 36;
+    /** How much shorter the item grid gets at the bottom, for the bank's bottom row of {@link BankButtons}. */
+    static final int BOTTOM_ROW_ROOM = BankButtons.GRID_BOTTOM_ROOM;
     private static final int ROW_TOP = 55;
     private static final int ROW_LEFT = 40;
     private static final int TAB_WIDTH = 38, TAB_HEIGHT = 34;
-    /** The placeholder switch, in the 38 pixels right of the Note button, aligned with the deposit buttons. */
-    private static final int SWITCH_LEFT = 440, SWITCH_TOP = 289, SWITCH_SIZE = 30;
     /** How opaque a placeholder's item is drawn, out of 256. */
     static final int PLACEHOLDER_ALPHA = 90;
 
@@ -55,7 +58,6 @@ final class BankTabs {
     private static final int LIGHT_EDGE = 0x73654d;
     private static final int DARK_EDGE = 0x2a241b;
     private static final int TEXT = 0xff981f;
-    private static final int ON = 0x00ff00;
 
     private final int[] tabSizes = new int[MAX_TABS];
     private boolean placeholders;
@@ -69,21 +71,26 @@ final class BankTabs {
     private JagInterface viewOwner;
     private int[] realIds, realAmounts, viewIds, viewAmounts, viewToReal;
     /**
-     * Whether the last view drawn was a tab, so grid slots translate through {@code viewToReal}. It outlives
+     * Whether the last view drawn was a tab or a search, so grid slots translate through {@code viewToReal}. It outlives
      * {@link #restoreView()}, because a click runs a menu row built for the last frame after a bank update may have put
      * the bank's own arrays back.
      */
     private boolean translating;
+    /** Whether the last view drawn was a search, whose slots items are never dragged between. */
+    private boolean searchView;
 
-    /** The bank and scroll layer moved down for the tab row, and what they were before. */
+    /** The bank and scroll layer moved for the tab and bottom rows, and what they were before. */
     private JagInterface shiftedBank, shiftedScroll;
     private int shiftedChild, originalY, originalHeight;
+    /** Whether the scroll layer was moved down for the tab row as well. */
+    private boolean shiftedForTabs;
 
     /** Forgets the layout for a new session; the server sends it again when the bank opens. */
     void reset() {
         restoreView();
         unshift();
         translating = false;
+        searchView = false;
         java.util.Arrays.fill(tabSizes, 0);
         placeholders = false;
         supported = false;
@@ -140,7 +147,12 @@ final class BankTabs {
         return tab >= 1 && tab <= MAX_TABS ? tabSizes[tab - 1] : 0;
     }
 
-    /** Shows a tab: 0 for every slot, or 1 to 9. A tab that does not exist shows every slot. */
+    /** The first slot of the main tab: the slots after every tab hold the items that are in no tab. */
+    int untabbedStart() {
+        return tabStart(MAX_TABS + 1);
+    }
+
+    /** Shows a tab: 0 for the main tab, or 1 to 9. A tab that does not exist shows the main tab. */
     void select(int tab) {
         selected = tab >= 1 && tab <= tabCount() ? tab : 0;
     }
@@ -160,19 +172,22 @@ final class BankTabs {
     }
 
     /**
-     * Gets the bank ready for this frame's drawing and input. While the player's own bank is open with tabs, the item
-     * grid sits below the tab row and shows the selected tab; otherwise both are put back as the cache has them. A bank
-     * that has just opened shows the main tab, as the server expects.
+     * Gets the bank ready for this frame's drawing and input. While the player's own bank is open the item grid ends
+     * above the bottom row, and with tabs it sits below the tab row and shows the selected tab or the search results;
+     * otherwise both are put back as the cache has them. A bank that has just opened shows the main tab, as the server
+     * expects.
      *
-     * @param shown whether the player's own bank is open with its inventory
-     * @param bank  the bank interface while shown, else ignored
+     * @param shown  whether the player's own bank is open with its inventory
+     * @param bank   the bank interface while shown, else ignored
+     * @param search the bank search, whose results are shown instead of a tab while it filters the bank
      */
-    void prepare(boolean shown, JagInterface bank) {
-        if (!shown || !supported || bank == null) {
+    void prepare(boolean shown, JagInterface bank, BankSearch search) {
+        if (!shown || bank == null) {
             restoreView();
             unshift();
             wasShown = false;
             translating = false;
+            searchView = false;
             return;
         }
         if (!wasShown) {
@@ -180,7 +195,11 @@ final class BankTabs {
             wasShown = true;
         }
         shift(bank);
-        installView(JagInterface.forId(BANK_ITEMS));
+        installView(JagInterface.forId(BANK_ITEMS), search);
+    }
+
+    void prepare(boolean shown, JagInterface bank) {
+        prepare(shown, bank, null);
     }
 
     /** Whether the tab row is shown this frame. */
@@ -189,19 +208,22 @@ final class BankTabs {
     }
 
     /**
-     * The bank slot behind a slot of the item grid: the same slot in the main tab, the tab's own slot otherwise, or -1
-     * for a grid slot past the end of the tab. Other widgets keep their slot.
+     * The bank slot behind a slot of the item grid: the same slot while the whole bank shows, the slot the view holds
+     * there while a tab or search is shown, or -1 for a grid slot past the end of the view. Other widgets keep their
+     * slot.
      */
     int realSlot(int widget, int slot) {
-        if (widget != BANK_ITEMS || !translating || !shown()) return slot;
+        if (widget != BANK_ITEMS || !translating || !wasShown) return slot;
         return slot >= 0 && slot < viewToReal.length ? viewToReal[slot] : -1;
     }
 
     /**
      * The bank slot a dragged item may be dropped on, as {@link #realSlot(int, int)}, or -1 for an empty slot of the
-     * bank while tabs show: the server keeps no gaps between entries, so nothing would move there.
+     * bank while tabs show (the server keeps no gaps between entries, so nothing would move there) and for any slot of
+     * search results, which sit apart in the bank.
      */
     int dropSlot(int widget, int slot) {
+        if (widget == BANK_ITEMS && searchView && translating && wasShown) return -1;
         int real = realSlot(widget, slot);
         if (widget != BANK_ITEMS || real < 0 || !shown()) return real;
         JagInterface items = JagInterface.forId(BANK_ITEMS);
@@ -222,11 +244,17 @@ final class BankTabs {
         return viewOwner != null && viewOwner.itemIds == viewIds;
     }
 
-    /** Fills the item grid with the selected tab's slots, from the bank's own arrays. */
-    private void installView(JagInterface items) {
-        if (selected == 0 || items == null || items.itemIds == null) {
+    /**
+     * Fills the item grid with the slots shown this frame, from the bank's own arrays: the search results, the selected
+     * tab, or the main tab's slots after every tab. With no tabs and no search the bank's own arrays are shown.
+     */
+    private void installView(JagInterface items, BankSearch search) {
+        boolean searching = search != null && search.filtering();
+        boolean tabView = supported && (selected > 0 || tabCount() > 0);
+        if (!searching && !tabView || items == null || items.itemIds == null) {
             restoreView();
             translating = false;
+            searchView = false;
             return;
         }
         if (viewOwner != items || items.itemIds != viewIds) {
@@ -243,33 +271,48 @@ final class BankTabs {
         java.util.Arrays.fill(viewIds, 0);
         java.util.Arrays.fill(viewAmounts, 0);
         java.util.Arrays.fill(viewToReal, -1);
-        int start = tabStart(selected);
-        int size = Math.min(tabSize(selected), realIds.length - start);
-        for (int slot = 0; slot < size; slot++) {
-            viewIds[slot] = realIds[start + slot];
-            viewAmounts[slot] = realAmounts[start + slot];
-            viewToReal[slot] = start + slot;
+        int shown = 0;
+        if (searching) {
+            for (int real = 0; real < realIds.length; real++) {
+                if (search.matches(realIds[real])) show(shown++, real);
+            }
+        } else {
+            int start = selected > 0 ? tabStart(selected) : untabbedStart();
+            int end = selected > 0 ? start + tabSize(selected) : realIds.length;
+            for (int real = start; real < Math.min(end, realIds.length); real++) show(shown++, real);
         }
         items.itemIds = viewIds;
         items.itemAmounts = viewAmounts;
         translating = true;
+        searchView = searching;
     }
 
-    /** Moves the scroll layer down by the tab row's height and makes it as much shorter. */
+    private void show(int slot, int real) {
+        viewIds[slot] = realIds[real];
+        viewAmounts[slot] = realAmounts[real];
+        viewToReal[slot] = real;
+    }
+
+    /**
+     * Makes the scroll layer end above the bottom row, and while tabs show moves it down by the tab row's height and
+     * makes it as much shorter.
+     */
     private void shift(JagInterface bank) {
         JagInterface scroll = JagInterface.forId(BANK_SCROLL);
         if (scroll == null || bank.anIntArray258 == null) return;
-        if (shiftedBank == bank && shiftedScroll == scroll) return;
+        if (shiftedBank == bank && shiftedScroll == scroll && shiftedForTabs == supported) return;
         unshift();
         for (int child = 0; child < bank.anIntArray258.length; child++) {
             if (bank.anIntArray258[child] != BANK_SCROLL) continue;
             shiftedBank = bank;
             shiftedScroll = scroll;
             shiftedChild = child;
+            shiftedForTabs = supported;
             originalY = bank.anIntArray276[child];
             originalHeight = scroll.height;
-            bank.anIntArray276[child] = originalY + ROW_HEIGHT;
-            scroll.height = originalHeight - ROW_HEIGHT;
+            int down = supported ? ROW_HEIGHT : 0;
+            bank.anIntArray276[child] = originalY + down;
+            scroll.height = originalHeight - down - BOTTOM_ROW_ROOM;
             return;
         }
     }
@@ -300,12 +343,6 @@ final class BankTabs {
         return place < rowLength() && (x - ROW_LEFT) % TAB_WIDTH < TAB_WIDTH - 2 ? place : -1;
     }
 
-    /** True if a point relative to the bank interface is over the placeholder switch. */
-    boolean overSwitch(int x, int y) {
-        return shown() && x >= SWITCH_LEFT && x < SWITCH_LEFT + SWITCH_SIZE && y >= SWITCH_TOP
-                && y < SWITCH_TOP + SWITCH_SIZE;
-    }
-
     /** The left click menu text of a place in the tab row, or null for the new tab slot, which is only dropped on. */
     String viewOption(int place) {
         int target = target(place);
@@ -314,21 +351,22 @@ final class BankTabs {
     }
 
     /**
-     * Draws the tab row and the placeholder switch into the current {@link Drawable} target.
+     * Draws the tab row into the current {@link Drawable} target.
      *
      * @param originX   where the bank interface's left edge is in the target
      * @param originY   where the bank interface's top edge is in the target
      * @param hovered   the place in the tab row under the mouse, or -1
-     * @param switchHovered whether the mouse is over the placeholder switch
+     * @param searching whether search results are shown, so no tab is drawn as the shown one
      * @param font      the font of the main and new tab labels
      */
-    void draw(int originX, int originY, int hovered, boolean switchHovered, JagFont font) {
+    void draw(int originX, int originY, int hovered, boolean searching, JagFont font) {
         if (!shown()) return;
         int length = rowLength();
         for (int place = 0; place < length; place++) {
             int target = target(place);
             int x = originX + ROW_LEFT + place * TAB_WIDTH, y = originY + ROW_TOP + 1;
-            int face = target == selected && target != NEW_TAB ? SELECTED_FACE : place == hovered ? HOVERED_FACE : FACE;
+            boolean viewed = target == selected && target != NEW_TAB && !searching;
+            int face = viewed ? SELECTED_FACE : place == hovered ? HOVERED_FACE : FACE;
             box(x, y, TAB_WIDTH - 2, TAB_HEIGHT, face);
             if (target == 0) {
                 label(font, "All", x, y);
@@ -338,29 +376,6 @@ final class BankTabs {
                 icon(x, y, tabStart(target));
             }
         }
-        int x = originX + SWITCH_LEFT, y = originY + SWITCH_TOP;
-        box(x, y, SWITCH_SIZE, SWITCH_SIZE, switchHovered ? HOVERED_FACE : FACE);
-        int icon = firstPlaceholder();
-        if (icon > 0) {
-            RgbSprite sprite = ItemDefinition.method221((byte) -33, 0, 0, icon - 1);
-            if (sprite != null) sprite.method463(0, x - 1, y - 1, PLACEHOLDER_ALPHA);
-        } else {
-            label(font, "P", x - 4, y - 2);
-        }
-        // a lit corner shows that withdrawals leave placeholders
-        Drawable.drawFullRect(x + SWITCH_SIZE - 7, y + 3, 4, 4, placeholders ? ON : DARK_EDGE);
-    }
-
-    /** The item id plus one of the first placeholder in the bank, for the switch's icon, or 0. */
-    private int firstPlaceholder() {
-        JagInterface items = JagInterface.forId(BANK_ITEMS);
-        if (items == null) return 0;
-        int[] ids = viewShown() ? realIds : items.itemIds;
-        int[] amounts = viewShown() ? realAmounts : items.itemAmounts;
-        for (int slot = 0; slot < ids.length; slot++) {
-            if (ids[slot] > 0 && amounts[slot] == 0) return ids[slot];
-        }
-        return 0;
     }
 
     /** Draws the item in a tab's first slot as its icon, faded for a placeholder. */

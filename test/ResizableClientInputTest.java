@@ -279,59 +279,162 @@ public final class ResizableClientInputTest {
     }
 
     /**
-     * The bank's deposit buttons are the left click where they are drawn on the player's own bank, in both layouts, and
-     * click the server's virtual buttons 20020 and 20021. Interfaces that reuse the bank layout without the bank's
-     * inventory get no buttons.
+     * Every button of the bank's bottom row is the left click where it is drawn on the player's own bank, in both
+     * layouts, and clicks the bank's own Select buttons or the server's virtual buttons; the search button opens and
+     * closes the search prompt. The bank's own Swap button is neither hovered nor clicked while the row replaces it.
+     * Interfaces that reuse the bank layout without the bank's inventory get no row.
      */
     private static void bankButtonInput() throws Exception {
         JagInterface[] previous = JagInterface.interfaces;
+        Varp[] previousVarps = Varp.varpTable;
         try {
-            JagInterface.interfaces = new JagInterface[BankButtons.BANK_INTERFACE + 1];
+            // the Select buttons apply their varp, which these plain varps do nothing for
+            Varp.varpTable = new Varp[2000];
+            for (int id = 0; id < Varp.varpTable.length; id++) Varp.varpTable[id] = new Varp();
+            JagInterface.interfaces = new JagInterface[20050];
             JagInterface bank = new JagInterface();
+            bank.id = BankButtons.BANK_INTERFACE;
+            bank.type = 0;
             bank.width = 512;
             bank.height = 334;
+            bank.anIntArray258 = new int[] {BankButtons.SWAP_BUTTON, BankTabs.BANK_SCROLL};
+            bank.anIntArray232 = new int[] {75, 37};
+            bank.anIntArray276 = new int[] {291, 55};
             JagInterface.interfaces[BankButtons.BANK_INTERFACE] = bank;
+            JagInterface scroll = new JagInterface();
+            scroll.id = BankTabs.BANK_SCROLL;
+            scroll.type = 0;
+            scroll.width = 427;
+            scroll.height = 229;
+            scroll.anIntArray258 = new int[] {BankTabs.BANK_ITEMS};
+            scroll.anIntArray232 = new int[] {38};
+            scroll.anIntArray276 = new int[] {3};
+            JagInterface grid = new JagInterface();
+            grid.id = BankTabs.BANK_ITEMS;
+            grid.type = 2;
+            grid.width = 8;
+            grid.height = 44;
+            grid.itemIds = new int[352];
+            grid.itemAmounts = new int[352];
+            grid.anIntArray221 = new int[20];
+            grid.anIntArray213 = new int[20];
+            JagInterface.interfaces[BankTabs.BANK_SCROLL] = scroll;
+            JagInterface.interfaces[BankTabs.BANK_ITEMS] = grid;
+            selectButton(BankButtons.SWAP_BUTTON, BankButtons.INSERT_MODE_VARP, 0);
+            selectButton(BankButtons.INSERT_BUTTON, BankButtons.INSERT_MODE_VARP, 1);
+            selectButton(BankButtons.ITEM_BUTTON, BankButtons.WITHDRAW_AS_NOTE_VARP, 0);
+            selectButton(BankButtons.NOTE_BUTTON, BankButtons.WITHDRAW_AS_NOTE_VARP, 1);
+            String[] options = {"Use insert mode", "Withdraw as notes", "Default quantity: 1", "Default quantity: 5",
+                    "Default quantity: 10", "Default quantity: X", "Default quantity: All", "Search",
+                    "Enable placeholders", "Deposit inventory", "Deposit worn items"};
+            int[] sent = {BankButtons.INSERT_BUTTON, BankButtons.NOTE_BUTTON, 20012, 20013, 20014, 20015, 20016, -1,
+                    BankTabs.TOGGLE_PLACEHOLDERS_BUTTON, 20020, 20021};
             for (boolean resizable : new boolean[] {false, true}) {
                 Fixture fixture = new Fixture(resizable, true);
                 ClientLayout layout = fixture.game.layout;
                 String mode = resizable ? "resizable" : "fixed";
                 fixture.game.anInt1169 = BankButtons.BANK_INTERFACE;
                 fixture.game.anInt1089 = BankButtons.BANK_INVENTORY_INTERFACE;
+                fixture.game.bankTabs.readLayout(0, 0);
                 Point origin = layout.modalOrigin(bank.width, bank.height);
                 for (int button = 0; button < BankButtons.COUNT; button++) {
-                    for (Point corner : new Point[] {new Point(0, 0), new Point(BankButtons.SIZE - 1, BankButtons.SIZE - 1)}) {
+                    int width = BankButtons.width(button), height = BankButtons.height(button);
+                    for (Point corner : new Point[] {new Point(0, 0), new Point(width - 1, height - 1)}) {
+                        java.util.Arrays.fill(fixture.game.localVarps, 0);
                         Point point = new Point(layout.viewport.x + origin.x + BankButtons.left(button) + corner.x,
-                                layout.viewport.y + origin.y + BankButtons.top() + corner.y);
+                                layout.viewport.y + origin.y + BankButtons.top(button) + corner.y);
                         fixture.sample(point, point);
                         fixture.game.anInt1146 = 1;
                         fixture.game.generateContextOptions(-521);
-                        check(fixture.game.anInt1183 == 2
-                                        && fixture.game.rightClickOptions[1].equals(BankButtons.OPTIONS[button]),
-                                "the bank offers " + BankButtons.OPTIONS[button] + " at its button in " + mode);
-                        checkButtonClick(fixture, 20020 + button,
-                                BankButtons.OPTIONS[button] + " in " + mode);
-                        check(fixture.game.anInt1146 == 0, "a deposit button clears a selected item in " + mode);
+                        int top = fixture.game.anInt1183 - 1;
+                        check(top >= 1 && fixture.game.rightClickOptions[top].equals(options[button]),
+                                "the bank offers " + options[button] + " at its button in " + mode + ": "
+                                        + fixture.game.rightClickOptions[Math.max(0, top)]);
+                        if (sent[button] == -1) {
+                            fixture.game.anInt28 = 1;
+                            fixture.game.updateMouseClicks();
+                            check(fixture.game.aBoolean866 && fixture.game.anInt1221 == BankSearch.PROMPT
+                                            && fixture.game.bankSearch.typing(),
+                                    "Search opens the search prompt in " + mode);
+                            fixture.game.generateContextOptions(-521);
+                            check(fixture.game.rightClickOptions[fixture.game.anInt1183 - 1].equals("Close search"),
+                                    "the search button then closes the search in " + mode);
+                            fixture.game.anInt28 = 1;
+                            fixture.game.updateMouseClicks();
+                            check(!fixture.game.aBoolean866 && !fixture.game.bankSearch.active(),
+                                    "Close search ends it and its prompt in " + mode);
+                            continue;
+                        }
+                        checkButtonClick(fixture, sent[button], options[button] + " in " + mode);
+                        check(fixture.game.anInt1146 == 0, "a bank row button clears a selected item in " + mode);
                     }
                 }
-                Point between = new Point(layout.viewport.x + origin.x + BankButtons.left(0) + BankButtons.SIZE,
-                        layout.viewport.y + origin.y + BankButtons.top() + 4);
-                fixture.sample(between, between);
+                check(fixture.game.localVarps[BankButtons.WITHDRAW_AS_NOTE_VARP] == 0, "the varps were reset");
+                Point withdrawAs = new Point(layout.viewport.x + origin.x + BankButtons.left(BankButtons.WITHDRAW_AS) + 4,
+                        layout.viewport.y + origin.y + BankButtons.top(BankButtons.WITHDRAW_AS) + 4);
+                fixture.sample(withdrawAs, withdrawAs);
                 fixture.game.generateContextOptions(-521);
-                check(fixture.game.anInt1183 == 1, "the gap between the bank buttons offers nothing in " + mode);
-                Point first = new Point(layout.viewport.x + origin.x + BankButtons.left(0) + 4,
-                        layout.viewport.y + origin.y + BankButtons.top() + 4);
-                fixture.sample(first, first);
+                fixture.game.anInt28 = 1;
+                fixture.game.updateMouseClicks();
+                check(fixture.game.localVarps[BankButtons.WITHDRAW_AS_NOTE_VARP] == 1,
+                        "the withdraw mode shows Note at once, as the bank's own button does, in " + mode);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.rightClickOptions[fixture.game.anInt1183 - 1].equals("Withdraw as items"),
+                        "and then offers items in " + mode);
+
+                Point x = new Point(layout.viewport.x + origin.x + BankButtons.left(BankButtons.QUANTITY_X) + 4,
+                        layout.viewport.y + origin.y + BankButtons.top(BankButtons.QUANTITY_X) + 4);
+                fixture.sample(x, x);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 3 && fixture.game.rightClickOptions[1].equals("Set custom quantity"),
+                        "the X button also offers Set custom quantity in " + mode);
+                fixture.game.anInt28 = 1;
+                fixture.game.updateMouseClicks();
+                check(fixture.game.localVarps[BankButtons.QUANTITY_VARP] == 0,
+                        "X waits for the server while no amount was entered in " + mode);
+                fixture.game.localVarps[BankAmounts.LAST_X_VARP] = 27;
+                fixture.game.generateContextOptions(-521);
+                fixture.game.anInt28 = 1;
+                fixture.game.updateMouseClicks();
+                check(fixture.game.localVarps[BankButtons.QUANTITY_VARP] == BankButtons.X_QUANTITY,
+                        "X is shown at once with an amount in " + mode);
+
+                Point swap = new Point(layout.viewport.x + origin.x + 75 + 4, layout.viewport.y + origin.y + 291 + 4);
+                fixture.sample(swap, swap);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "the bank's own Swap button is not hovered under the row in " + mode);
                 fixture.game.anInt1089 = -1;
                 fixture.game.generateContextOptions(-521);
-                check(fixture.game.anInt1183 == 1, "a bank layout without the bank's inventory has no buttons in " + mode);
+                check(fixture.game.anInt1183 == 2 && fixture.game.rightClickOptions[1].equals("Select"),
+                        "a bank layout without the bank's inventory keeps its own buttons and has no row in " + mode);
+                Point first = new Point(layout.viewport.x + origin.x + BankButtons.left(BankButtons.SEARCH) + 4,
+                        layout.viewport.y + origin.y + BankButtons.top(BankButtons.SEARCH) + 4);
+                fixture.sample(first, first);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "and no search button in " + mode);
             }
         } finally {
             JagInterface.interfaces = previous;
+            Varp.varpTable = previousVarps;
         }
     }
 
+    /** A fake bank Select button that sets a varp to a value, as the cache's Swap, Insert, Item and Note buttons do. */
+    private static void selectButton(int id, int varp, int value) {
+        JagInterface button = new JagInterface();
+        button.id = id;
+        button.type = 5;
+        button.anInt289 = 5;
+        button.width = 72;
+        button.height = 36;
+        button.tooltip = "Select";
+        button.anIntArrayArray234 = new int[][] {{5, varp, 0}};
+        button.anIntArray256 = new int[] {value};
+        JagInterface.interfaces[id] = button;
+    }
+
     /**
-     * The bank tab row and placeholder switch offer their menus in both layouts, view a tab with its virtual button,
+     * The bank tab row and placeholder button offer their menus in both layouts, view a tab with its virtual button,
      * and take a dragged item onto the new tab slot. The item grid moves down below the row.
      */
     private static void bankTabInput() throws Exception {
@@ -398,8 +501,9 @@ public final class ResizableClientInputTest {
                 check((int) dropTarget.invoke(fixture.game) == BankTabs.NEW_TAB,
                         "an item dropped on the new tab slot goes to a new tab in " + mode);
 
-                Point placeholderSwitch = new Point(layout.viewport.x + origin.x + 450,
-                        layout.viewport.y + origin.y + 300);
+                Point placeholderSwitch = new Point(
+                        layout.viewport.x + origin.x + BankButtons.left(BankButtons.PLACEHOLDERS) + 10,
+                        layout.viewport.y + origin.y + BankButtons.top(BankButtons.PLACEHOLDERS) + 10);
                 fixture.sample(placeholderSwitch, placeholderSwitch);
                 fixture.game.generateContextOptions(-521);
                 check(fixture.game.anInt1183 == 3 && fixture.game.rightClickOptions[2].equals("Enable placeholders")

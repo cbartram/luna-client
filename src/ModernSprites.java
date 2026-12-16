@@ -86,6 +86,8 @@ final class ModernSprites {
     private StatusOrbs.Artwork orbs;
     /** The XP drops button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
     private RgbSprite[] xpButton;
+    /** The bank's bottom row buttons and icons, see {@link BankButtons#ART_COUNT}, or null when the cache lacks one. */
+    private RgbSprite[] bankButtons;
     /** The newer interface sprites read so far by sheet and index, null for those the newer cache lacks. */
     private final Map<String, RgbSprite> interfaceSprites = new HashMap<>();
     /** What each 377 interface sprite seen so far is drawn as. */
@@ -209,6 +211,11 @@ final class ModernSprites {
     /** The newer XP drops button sprites, or null when the 377 art is drawn or the cache lacks them. */
     RgbSprite[] xpButtonArtwork() {
         return active ? xpButton : null;
+    }
+
+    /** The newer bank button sprites, or null when the 377 art is drawn or the cache lacks them. */
+    RgbSprite[] bankButtonArtwork() {
+        return active ? bankButtons : null;
     }
 
     /** The stone highlight of a selected tab. */
@@ -335,11 +342,13 @@ final class ModernSprites {
         }
         StatusOrbs.Artwork orbArt = readOrbs(cache);
         RgbSprite[] xpButtonArt = readXpButton(cache);
+        RgbSprite[] bankButtonArt = readBankButtons(cache);
         // everything is read before anything is kept, so a cache that lacks a sprite leaves no half built art
         System.arraycopy(stones, 0, tabStones, 0, TABS);
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
         orbs = orbArt;
         xpButton = xpButtonArt;
+        bankButtons = bankButtonArt;
         sidebarRows = rows;
         modernResizable = resizableArt;
         modernFixed = fixedArt;
@@ -471,6 +480,8 @@ final class ModernSprites {
         art.frame = rgbSprite(cache, "orb_frame", 0);
         art.hoveredFrame = rgbSprite(cache, "orb_frame", 1);
         art.empty = rgbSprite(cache, "orb_filler", 0);
+        // frame 2 is the green poisoned hitpoints filler (3 and 8 look like disease and venom, which 377 lacks)
+        art.poisonedFiller = rgbSprite(cache, "orb_filler", 2);
         int[] fillers = {1, 4, 5, 9}, activeFillers = {-1, 7, 6, 10}, icons = {0, 1, 2, 6}, activeIcons = {-1, -1, 3, -1};
         for (int orb = 0; orb < StatusOrbs.COUNT; orb++) {
             art.filler[orb] = rgbSprite(cache, "orb_filler", fillers[orb]);
@@ -491,6 +502,23 @@ final class ModernSprites {
         RgbSprite[] sprites = new RgbSprite[4];
         for (int state = 0; state < sprites.length; state++) sprites[state] = rgbSprite(cache, "orb_xp", state);
         return sprites[MinimapButton.PLAIN] == null ? null : sprites;
+    }
+
+    /**
+     * Reads the bank's bottom row art: the button ({@code miscgraphics,0}), the switched on button
+     * ({@code miscgraphics,9}), and the deposit inventory, deposit worn items, search and placeholder icons
+     * ({@code bankbuttons} 0, 1, 2 and 7).
+     *
+     * @return the sprites in {@link BankButtons#ART_COUNT} order, or null when the cache lacks any of them
+     */
+    static RgbSprite[] readBankButtons(OsrsSpriteCache cache) throws IOException {
+        RgbSprite[] sprites = {rgbSprite(cache, "miscgraphics", 0), rgbSprite(cache, "miscgraphics", 9),
+                rgbSprite(cache, "bankbuttons", 0), rgbSprite(cache, "bankbuttons", 1),
+                rgbSprite(cache, "bankbuttons", 2), rgbSprite(cache, "bankbuttons", 7)};
+        for (RgbSprite sprite : sprites) {
+            if (sprite == null) return null;
+        }
+        return sprites;
     }
 
     private static RgbSprite rgbSprite(OsrsSpriteCache cache, String name, int index) throws IOException {

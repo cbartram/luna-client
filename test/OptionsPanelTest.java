@@ -701,10 +701,13 @@ public final class OptionsPanelTest {
         Varp.varpTable[OptionsPages.MOUSE_BUTTONS_VARP].type = 5;
         Varp.varpTable[OptionsPages.SPLIT_CHAT_VARP].type = 8;
         client game = (client) unsafe().allocateInstance(client.class);
-        // field initializers do not run in an allocated client; the menu reads the bank tabs every frame
+        // field initializers do not run in an allocated client; the menu reads the bank tabs and search every frame
         Field bankTabs = client.class.getDeclaredField("bankTabs");
         bankTabs.setAccessible(true);
         bankTabs.set(game, new BankTabs());
+        Field bankSearch = client.class.getDeclaredField("bankSearch");
+        bankSearch.setAccessible(true);
+        bankSearch.set(game, new BankSearch());
         game.layout = ClientLayout.create(false, client.REGULAR_WIDTH, client.REGULAR_HEIGHT, false);
         game.inputBuffer = new int[128];
         game.keyCodeHeld = new boolean[256];

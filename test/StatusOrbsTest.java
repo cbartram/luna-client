@@ -18,6 +18,7 @@ public final class StatusOrbsTest {
         layoutInput();
         spaciousInput();
         drawing();
+        poisonedOrb();
         valueColours();
         keyedPanel();
         xpButtonGeometry();
@@ -240,6 +241,50 @@ public final class StatusOrbsTest {
         check(orbs.fraction(StatusOrbs.HITPOINTS) == 1, "boosted levels fill the orb without overflowing");
         orbs.update(StatusOrbs.PRAYER, 5, 0, false, true);
         check(orbs.fraction(StatusOrbs.PRAYER) == 0, "a missing maximum shows an empty orb");
+    }
+
+    /**
+     * The hitpoints orb turns green while the player is poisoned and red again once cured, without lighting its ring or
+     * changing another orb. Its Cure option drinks the antipoison with the fewest doses left.
+     */
+    private static void poisonedOrb() {
+        Rectangle bounds = StatusOrbs.bounds(false);
+        int width = bounds.width, height = bounds.height, originX = -bounds.x, originY = -bounds.y;
+        StatusOrbs orbs = new StatusOrbs();
+        for (int orb = 0; orb < StatusOrbs.COUNT; orb++) orbs.update(orb, 99, 99, false, true);
+        int[] healthy = blank(width * height), poisoned = blank(width * height), cured = blank(width * height);
+        orbs.drawOrbs(healthy, width, height, originX, originY, -1, false);
+        orbs.setPoisoned(true);
+        orbs.drawOrbs(poisoned, width, height, originX, originY, -1, false);
+        orbs.setPoisoned(false);
+        orbs.drawOrbs(cured, width, height, originX, originY, -1, false);
+
+        int centreX = originX + StatusOrbs.centreX(StatusOrbs.HITPOINTS, false);
+        int centreY = originY + StatusOrbs.centreY(StatusOrbs.HITPOINTS, false);
+        int inside = poisoned[centreX - 6 + (centreY + 7) * width];
+        check((inside >> 8 & 0xff) > 0x80 && (inside >> 16 & 0xff) < 0x40,
+                "a poisoned hitpoints orb is green: " + Integer.toHexString(inside));
+        int ring = centreX + (centreY - 11) * width;
+        check(poisoned[ring] == healthy[ring], "poison does not light the hitpoints ring");
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (StatusOrbs.orbAt(x - originX, y - originY, false) == StatusOrbs.HITPOINTS) continue;
+                check(poisoned[x + y * width] == healthy[x + y * width], "poison changes no other orb at " + x + "," + y);
+            }
+        }
+        check(Arrays.equals(healthy, cured), "a cured orb is drawn as before");
+
+        int[] inventory = new int[28];
+        check(StatusOrbs.antipoisonSlot(inventory) == -1, "without an antipoison there is nothing to drink");
+        inventory[3] = 2446 + 1;
+        inventory[9] = 5954 + 1;
+        inventory[20] = 183 + 1;
+        check(StatusOrbs.antipoisonSlot(inventory) == 20,
+                "a two dose super antipoison goes before the three and four dose potions");
+        inventory[1] = 177 + 1;
+        check(StatusOrbs.antipoisonSlot(inventory) == 1, "among equal doses the first slot goes first");
+        inventory[25] = 5958 + 1;
+        check(StatusOrbs.antipoisonSlot(inventory) == 25, "a last dose of antidote++ goes first");
     }
 
     private static void valueColours() {

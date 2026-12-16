@@ -534,7 +534,7 @@ public final class InterfaceKeysTest {
         throw new AssertionError("line " + childId + " is a direct child of " + parent.id);
     }
 
-    private static Path bootstrapCache() {
+    static Path bootstrapCache() {
         // fixtures run in build/client-test-work, two folders below the repository
         Path cache = Path.of("..", "..", "data", "bootstrap");
         if (!Files.exists(cache.resolve("main_file_cache.dat"))) cache = Path.of("data", "bootstrap");
@@ -608,7 +608,7 @@ public final class InterfaceKeysTest {
         fakeInterface(2477, 4).anInt289 = 1;
     }
 
-    private static JagInterface fakeInterface(int id, int type) {
+    static JagInterface fakeInterface(int id, int type) {
         JagInterface inter = new JagInterface();
         inter.id = id;
         inter.type = type;
@@ -622,11 +622,11 @@ public final class InterfaceKeysTest {
         game.updateChatbox();
     }
 
-    private static int sentOpcode(client game, int position) {
+    static int sentOpcode(client game, int position) {
         return game.outBuffer.buffer[position] & 0xff;
     }
 
-    private static int sentShort(client game, int position) {
+    static int sentShort(client game, int position) {
         byte[] sent = game.outBuffer.buffer;
         return (sent[position + 1] & 0xff) << 8 | sent[position + 2] & 0xff;
     }
@@ -635,14 +635,17 @@ public final class InterfaceKeysTest {
      * A logged in client with nothing open, allocated without its constructor, which needs a window. Only the fields
      * the key, menu and close paths read are set.
      */
-    private static client newClient() throws Exception {
+    static client newClient() throws Exception {
         if (JagInterface.interfaces == null || JagInterface.interfaces.length < 20000)
             JagInterface.interfaces = new JagInterface[20000];
         client game = (client) unsafe().allocateInstance(client.class);
-        // field initializers do not run in an allocated client; the menu reads the bank tabs every frame
+        // field initializers do not run in an allocated client; the menu reads the bank tabs and search every frame
         Field bankTabs = client.class.getDeclaredField("bankTabs");
         bankTabs.setAccessible(true);
         bankTabs.set(game, new BankTabs());
+        Field bankSearch = client.class.getDeclaredField("bankSearch");
+        bankSearch.setAccessible(true);
+        bankSearch.set(game, new BankSearch());
         game.inputBuffer = new int[128];
         game.keyCodeHeld = new boolean[256];
         game.outBuffer = new JagBuffer(new byte[5000]);
