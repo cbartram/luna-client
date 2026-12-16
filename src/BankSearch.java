@@ -104,12 +104,12 @@ final class BankSearch {
 
     /**
      * True if an item of the bank's grid matches the search: its name contains the text, ignoring case and the
-     * spaces around it.
+     * spaces around it. A bank filler never matches.
      *
      * @param containerId the id the item grid holds, which is the item id plus one
      */
     boolean matches(int containerId) {
-        if (containerId <= 0) return false;
+        if (containerId <= 0 || containerId == BankTabs.FILLER) return false;
         String name = lowerCaseNames.computeIfAbsent(containerId - 1, id -> {
             String found = itemNames.apply(id);
             return found == null ? "" : found.toLowerCase();

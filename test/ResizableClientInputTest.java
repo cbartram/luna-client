@@ -506,9 +506,23 @@ public final class ResizableClientInputTest {
                         layout.viewport.y + origin.y + BankButtons.top(BankButtons.PLACEHOLDERS) + 10);
                 fixture.sample(placeholderSwitch, placeholderSwitch);
                 fixture.game.generateContextOptions(-521);
-                check(fixture.game.anInt1183 == 3 && fixture.game.rightClickOptions[2].equals("Enable placeholders")
-                                && fixture.game.rightClickOptions[1].equals("Release all placeholders"),
-                        "the placeholder switch offers Enable placeholders first in " + mode);
+                String[] lockRows = {"Enable placeholders", "Release all placeholders", "Add 1 bank filler",
+                        "Add 5 bank fillers", "Add 10 bank fillers", "Add X bank fillers", "Clear bank fillers"};
+                int[] lockButtons = {BankTabs.TOGGLE_PLACEHOLDERS_BUTTON, BankTabs.RELEASE_PLACEHOLDERS_BUTTON,
+                        BankTabs.FILL_BUTTON, BankTabs.FILL_BUTTON + 1, BankTabs.FILL_BUTTON + 2,
+                        BankTabs.FILL_BUTTON + 3, BankTabs.CLEAR_FILLERS_BUTTON};
+                check(fixture.game.anInt1183 == lockRows.length + 1,
+                        "the placeholder switch offers " + lockRows.length + " rows in " + mode);
+                for (int row = 0; row < lockRows.length; row++) {
+                    int index = fixture.game.anInt1183 - 1 - row;
+                    check(fixture.game.rightClickOptions[index].equals(lockRows[row]),
+                            "row " + row + " of the placeholder switch is " + lockRows[row] + " in " + mode + ": "
+                                    + fixture.game.rightClickOptions[index]);
+                    int position = fixture.game.outBuffer.position;
+                    fixture.game.sendOutgoingPackets(index, 8);
+                    checkSentButton(fixture, position, lockButtons[row], lockRows[row] + " in " + mode);
+                    fixture.game.generateContextOptions(-521);
+                }
                 checkButtonClick(fixture, BankTabs.TOGGLE_PLACEHOLDERS_BUTTON, "Enable placeholders in " + mode);
 
                 fixture.game.anInt1089 = -1;

@@ -6,8 +6,8 @@ import java.util.Arrays;
 
 /**
  * Checks the bank tab row: the layout the server sends, a tab shown by picking its slots out of the bank and every slot
- * translated back, the main tab showing only the items in no tab, search results shown the same way, the item grid
- * moving for the tab and bottom rows, the row's hit tests, and its drawing.
+ * translated back, the main tab showing the items in no tab and then each tab in its own section, search results shown
+ * the same way, the item grid moving for the tab and bottom rows, the row's hit tests, bank fillers, and its drawing.
  */
 public final class BankTabsTest {
     private static final int BANK = BankButtons.BANK_INTERFACE;
@@ -20,14 +20,18 @@ public final class BankTabsTest {
             try {
                 layout();
                 tabViews();
+                mainTabSections();
+                aFullBankGrowsTheGrid();
                 searchViews();
                 searchTitle();
                 gridMovesForTheTabRow();
                 rowHitTests();
                 placeholders();
+                fillers();
                 layoutPacket();
                 bankUpdateWhileATabIsShown();
                 drawing();
+                sectionLines();
             } finally {
                 JagInterface.interfaces = previous;
             }
@@ -64,10 +68,10 @@ public final class BankTabsTest {
         BankTabs tabs = withTabs(2, 1);
         tabs.prepare(true, bank[0]);
         check(grid.itemIds != real && grid.itemIds[0] == IDS[3] && grid.itemIds[1] == IDS[4] && grid.itemIds[2] == 0,
-                "the main tab shows only the items after the tabs, which are in no tab");
+                "the main tab shows the items after the tabs, which are in no tab, first");
         check(tabs.realSlot(BankTabs.BANK_ITEMS, 0) == 3 && tabs.realSlot(BankTabs.BANK_ITEMS, 1) == 4
-                        && tabs.realSlot(BankTabs.BANK_ITEMS, 2) == 5,
-                "its grid slots stand for the bank slots after the tabs, empty ones too");
+                        && tabs.realSlot(BankTabs.BANK_ITEMS, 2) == -1,
+                "its grid slots stand for the bank slots after the tabs, and the rest of their row for none");
 
         tabs.select(2);
         tabs.prepare(true, bank[0]);
@@ -76,6 +80,8 @@ public final class BankTabsTest {
         check(tabs.realSlot(BankTabs.BANK_ITEMS, 0) == 2 && tabs.realSlot(BankTabs.BANK_ITEMS, 1) == -1,
                 "its grid slot stands for bank slot 2, and the slots after it for none");
         check(tabs.realSlot(5064, 1) == 1, "other widgets keep their slots");
+        check(tabs.holds(2, IDS[2]) && !tabs.holds(2, IDS[0]) && !tabs.holds(-1, IDS[2]) && !tabs.holds(400, 0),
+                "a menu row checks the bank slot behind it still holds its item, from the bank's own arrays");
 
         tabs.select(1);
         tabs.prepare(true, bank[0]);
@@ -110,6 +116,86 @@ public final class BankTabsTest {
         tabs.select(2);
         tabs.prepare(true, bank[0]);
         check(tabs.selected() == 0 && grid.itemIds[0] == IDS[3], "the bank opens on the main tab");
+    }
+
+    /**
+     * The main tab shows the items in no tab, then each tab from the start of a new row, every section after the first
+     * a gap lower; a tab or a search shows no sections.
+     */
+    private static void mainTabSections() {
+        JagInterface[] bank = installBank();
+        JagInterface grid = bank[2];
+        BankTabs tabs = withTabs(2, 1);
+        tabs.prepare(true, bank[0]);
+        check(grid.itemIds[0] == IDS[3] && grid.itemIds[1] == IDS[4] && grid.itemIds[2] == 0 && grid.itemIds[7] == 0,
+                "the items in no tab come first, and the rest of their row is empty");
+        check(grid.itemIds[8] == IDS[0] && grid.itemIds[9] == IDS[1] && grid.itemIds[10] == 0,
+                "tab 1 starts the second row");
+        check(grid.itemIds[16] == IDS[2] && grid.itemAmounts[16] == 3 && grid.itemIds[17] == 0,
+                "tab 2 starts the third row");
+        check(tabs.realSlot(BankTabs.BANK_ITEMS, 8) == 0 && tabs.realSlot(BankTabs.BANK_ITEMS, 9) == 1
+                        && tabs.realSlot(BankTabs.BANK_ITEMS, 16) == 2 && tabs.realSlot(BankTabs.BANK_ITEMS, 5) == -1,
+                "each section's slots are sent as their bank slots, the empty ones between sections as none");
+        check(tabs.dropSlot(BankTabs.BANK_ITEMS, 9) == 1 && tabs.dropSlot(BankTabs.BANK_ITEMS, 10) == -1,
+                "a drop goes onto a tabbed item but not onto the empty slots after it");
+        check(java.util.Arrays.equals(tabs.sectionRows(), new int[] {1, 2}), "sections start at rows 1 and 2");
+        check(tabs.rowOffset(grid, 0) == 0 && tabs.rowOffset(grid, 1) == BankTabs.SECTION_GAP
+                        && tabs.rowOffset(grid, 2) == 2 * BankTabs.SECTION_GAP
+                        && tabs.rowOffset(grid, 30) == 2 * BankTabs.SECTION_GAP,
+                "each section and the rows after it sit one more gap lower");
+        check(tabs.rowOffset(bank[1], 2) == 0, "other widgets have no gaps");
+        check(grid.height == 44 && bank[1].anInt285 == 1680, "three rows fit the grid and the scroll layer as they are");
+
+        tabs.select(1);
+        tabs.prepare(true, bank[0]);
+        check(tabs.sectionRows().length == 0 && tabs.rowOffset(grid, 2) == 0, "a tab shows no sections");
+        tabs.select(0);
+        tabs.prepare(true, bank[0]);
+        tabs.restoreView();
+        check(tabs.rowOffset(grid, 2) == 0, "nor do the bank's own arrays after a bank update");
+        tabs.prepare(true, bank[0]);
+        check(tabs.rowOffset(grid, 2) == 2 * BankTabs.SECTION_GAP, "until the next frame shows the main tab again");
+
+        BankTabs allTabbed = withTabs(3, 2);
+        tabs.prepare(false, null);
+        allTabbed.prepare(true, bank[0]);
+        check(grid.itemIds[0] == IDS[0] && grid.itemIds[2] == IDS[2] && grid.itemIds[8] == IDS[3]
+                        && java.util.Arrays.equals(allTabbed.sectionRows(), new int[] {1}),
+                "with every item in a tab, tab 1 starts at the top with no gap above it");
+        allTabbed.prepare(false, null);
+        check(grid.height == 44 && grid.itemIds[3] == IDS[3], "closing the bank puts the grid back");
+    }
+
+    /**
+     * A bank too full for its sections to fit the cache's 44 rows gets more rows and a taller scroll layer while the
+     * main tab shows, and both are put back with the bank's own arrays.
+     */
+    private static void aFullBankGrowsTheGrid() {
+        JagInterface[] bank = installBank();
+        JagInterface grid = bank[2];
+        JagInterface scroll = bank[1];
+        int[] real = grid.itemIds;
+        for (int slot = 0; slot < real.length; slot++) {
+            real[slot] = 1000 + slot;
+            grid.itemAmounts[slot] = 1;
+        }
+        BankTabs tabs = withTabs(1, 1, 1, 1, 1, 1, 1, 1, 1);
+        tabs.prepare(true, bank[0]);
+        // 343 items in no tab fill 43 rows, then each of the nine tabs takes a row of its own
+        check(grid.height == 52 && grid.itemIds.length >= 52 * 8, "the grid grows to 52 rows: " + grid.height);
+        check(grid.itemIds[342] == 1000 + 351 && grid.itemIds[344] == 1000 && grid.itemIds[51 * 8] == 1000 + 8,
+                "the last untabbed item, then tab 1 and tab 9 each start a row");
+        check(tabs.realSlot(BankTabs.BANK_ITEMS, 51 * 8) == 8, "tab 9's item is sent as bank slot 8");
+        int needed = 3 + 52 * 38 + 9 * BankTabs.SECTION_GAP;
+        check(scroll.anInt285 == needed, "the scroll layer holds every row and gap: " + scroll.anInt285);
+        tabs.restoreView();
+        check(grid.itemIds == real && grid.height == 44 && scroll.anInt285 == 1680,
+                "restoring puts the grid's rows and the scroll layer's height back");
+        tabs.prepare(true, bank[0]);
+        tabs.select(1);
+        tabs.prepare(true, bank[0]);
+        check(grid.height == 44 && scroll.anInt285 == 1680, "a tab of one item needs neither");
+        tabs.prepare(false, null);
     }
 
     /**
@@ -257,6 +343,44 @@ public final class BankTabsTest {
         check(!BankTabs.isPlaceholder(inventory, 0), "only the bank has placeholders");
     }
 
+    /**
+     * A bank filler is no placeholder, never matches a search (which would look up an item no item has), and a tab of
+     * fillers only gets one as its icon.
+     */
+    private static void fillers() {
+        JagInterface[] bank = installBank();
+        JagInterface grid = bank[2];
+        grid.itemIds[1] = BankTabs.FILLER;
+        grid.itemAmounts[1] = 0;
+        check(BankTabs.isFiller(grid, 1) && !BankTabs.isPlaceholder(grid, 1) && !BankTabs.isFiller(grid, 0),
+                "a filler is told apart from a placeholder");
+        BankSearch search = new BankSearch(id -> {
+            if (id == BankTabs.FILLER - 1) throw new AssertionError("a filler's name was looked up");
+            return id == IDS[0] - 1 ? "Lobster" : "Bank";
+        });
+        search.start();
+        search.follow(true, "bank");
+        BankTabs tabs = withTabs(2, 1);
+        tabs.prepare(true, bank[0], search);
+        check(grid.itemIds[0] == IDS[2] && grid.itemIds[1] == IDS[3] && grid.itemIds[2] == IDS[4]
+                        && grid.itemIds[3] == 0,
+                "the search passes over the filler");
+        tabs.prepare(false, null, search);
+
+        grid.itemIds[0] = BankTabs.FILLER;
+        grid.itemAmounts[0] = 0;
+        // no item definitions are loaded, so tab 2 gets no icon
+        grid.itemIds[2] = 0;
+        BankTabs tabbed = withTabs(2, 1);
+        tabbed.prepare(true, bank[0]);
+        int[] pixels = new int[512 * 334];
+        Drawable.putPixels(512, 334, pixels);
+        tabbed.draw(0, 0, -1, false, null);
+        check(pixels[58 * 512 + 81] == 0x5c4f3c, "a tab of fillers shows a filler as its icon: "
+                + Integer.toHexString(pixels[58 * 512 + 81]));
+        tabbed.prepare(false, null);
+    }
+
     /** The layout container is read from its packet, never looked up as an interface. */
     private static void layoutPacket() throws Exception {
         client game = newClient();
@@ -319,6 +443,33 @@ public final class BankTabsTest {
         check(pixels[70 * 512 + 40 + 10] == 0x4a3f30, "a search draws the main tab as not shown");
     }
 
+    /** The line above each section after the first sits in the middle of the gap, and a tab view draws none. */
+    private static void sectionLines() {
+        JagInterface[] bank = installBank();
+        JagInterface grid = bank[2];
+        BankTabs tabs = withTabs(2, 1);
+        tabs.prepare(true, bank[0]);
+        int[] pixels = new int[512 * 334];
+        Drawable.putPixels(512, 334, pixels);
+        tabs.drawSectionLines(grid, 10, 0);
+        // row 0 ends at y 31 and row 1 starts at 38 + 8 = 46: the line is 6 pixels below one and above the other
+        check(pixels[38 * 512 + 10] == 0x73654d && pixels[39 * 512 + 10] == 0x2a241b,
+                "the first line and its shadow are at y 38 and 39");
+        check(pixels[37 * 512 + 10] == 0 && pixels[40 * 512 + 10] == 0, "the line is 2 pixels tall");
+        int width = 8 * 32 + 7 * 15;
+        check(pixels[38 * 512 + 10 + width - 1] == 0x73654d && pixels[38 * 512 + 10 + width] == 0,
+                "the line is as wide as the grid");
+        int second = 2 * 38 + 2 * BankTabs.SECTION_GAP - 8;
+        check(pixels[second * 512 + 10] == 0x73654d, "the second line is above tab 2's row");
+
+        java.util.Arrays.fill(pixels, 0);
+        tabs.select(1);
+        tabs.prepare(true, bank[0]);
+        tabs.drawSectionLines(grid, 10, 0);
+        for (int pixel : pixels) check(pixel == 0, "a tab view draws no lines");
+        tabs.prepare(false, null);
+    }
+
     private static BankTabs withTabs(int... sizes) {
         BankTabs tabs = new BankTabs();
         for (int slot = 0; slot <= BankTabs.MAX_TABS + 1; slot++) {
@@ -328,8 +479,8 @@ public final class BankTabsTest {
     }
 
     /**
-     * Builds the bank as the cache lays it out: the title, and the scroll layer at (37, 55) holding the 8 by 44 item
-     * grid, with five items.
+     * Builds the bank as the cache lays it out: the title, and the scroll layer at (37, 55), 1680 pixels of content,
+     * holding the 8 by 44 item grid 3 pixels down with 15 and 6 pixels between items, with five items.
      *
      * @return the bank, the scroll layer and the item grid
      */
@@ -348,7 +499,7 @@ public final class BankTabsTest {
         scroll.type = 0;
         scroll.width = 427;
         scroll.height = 229;
-        scroll.anInt285 = 1500;
+        scroll.anInt285 = 1680;
         scroll.anIntArray258 = new int[] {BankTabs.BANK_ITEMS};
         scroll.anIntArray232 = new int[] {38};
         scroll.anIntArray276 = new int[] {3};
@@ -357,6 +508,8 @@ public final class BankTabsTest {
         grid.type = 2;
         grid.width = 8;
         grid.height = 44;
+        grid.anInt263 = 15;
+        grid.anInt244 = 6;
         grid.itemIds = new int[352];
         grid.itemAmounts = new int[352];
         for (int slot = 0; slot < IDS.length; slot++) {

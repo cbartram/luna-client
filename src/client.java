@@ -74,8 +74,10 @@ public class client extends JagApplet {
     /** Menu actions of the bank tab row and the placeholder button, see {@link BankTabs} and {@link BankButtons}. */
     private static final int BANK_TAB_ACTION = 10045, BANK_TAB_COLLAPSE_ACTION = 10046,
             PLACEHOLDER_SWITCH_ACTION = 10047, PLACEHOLDER_RELEASE_ACTION = 10048;
-    /** Menu action of a bank placeholder's "Release" option. */
+    /** Menu action of a bank placeholder's "Release" option and a bank filler's "Clear" option. */
     private static final int PLACEHOLDER_ACTION = 10049;
+    /** Menu actions of the placeholder button's filler rows: add some (the row's value picks how many) and clear all. */
+    private static final int BANK_FILLER_ACTION = 10053, BANK_FILLER_CLEAR_ACTION = 10054;
     /** Menu actions of the settings panel: this value plus an {@link OptionsPanel} element, up to 11999. */
     static final int OPTIONS_ACTION = 11000;
     /** The options side tab and the cache interface the server shows in it, which the settings panel replaces. */
@@ -1333,6 +1335,12 @@ public class client extends JagApplet {
         } else if (button == BankButtons.SEARCH) {
             addClientOption(bankSearch.active() ? "Close search" : "Search", BANK_SEARCH_ACTION);
         } else if (button == BankButtons.PLACEHOLDERS) {
+            addClientOption("Clear bank fillers", BANK_FILLER_CLEAR_ACTION, 0);
+            addClientOption("Add X bank fillers", BANK_FILLER_ACTION, BankTabs.FILL_AMOUNTS.length);
+            for (int fill = BankTabs.FILL_AMOUNTS.length - 1; fill >= 0; fill--) {
+                int amount = BankTabs.FILL_AMOUNTS[fill];
+                addClientOption("Add " + amount + " bank filler" + (amount == 1 ? "" : "s"), BANK_FILLER_ACTION, fill);
+            }
             addClientOption("Release all placeholders", PLACEHOLDER_RELEASE_ACTION, 0);
             addClientOption((bankTabs.placeholdersEnabled() ? "Disable" : "Enable") + " placeholders",
                     PLACEHOLDER_SWITCH_ACTION, 0);
@@ -1470,6 +1478,18 @@ public class client extends JagApplet {
         outBuffer.putByteAdded(mode);
         outBuffer.putShortAdded(widget);
         outBuffer.putLEShortDup(from);
+    }
+
+    /** Draws a bank filler in its slot, or following the mouse while it is dragged, as an item does. */
+    private void drawBankFiller(JagInterface grid, int slot, int x, int y) {
+        if (anInt1113 != 0 && anInt1112 == slot && anInt1111 == grid.id && anInt1269 >= 5) {
+            int dx = super.mouseX - anInt1114, dy = super.mouseY - anInt1115;
+            if (dx > -5 && dx < 5) dx = 0;
+            if (dy > -5 && dy < 5) dy = 0;
+            x += dx;
+            y += dy;
+        }
+        BankTabs.drawFiller(x, y);
     }
 
     /** Draws the bank tab row over the bank. */
@@ -6943,7 +6963,7 @@ public class client extends JagApplet {
                     for (int i3 = 0; i3 < class13_1.height; i3++) {
                         for (int j3 = 0; j3 < class13_1.width; j3++) {
                             int k3 = j2 + j3 * (32 + class13_1.anInt263);
-                            int l3 = k2 + i3 * (32 + class13_1.anInt244);
+                            int l3 = k2 + i3 * (32 + class13_1.anInt244) + bankTabs.rowOffset(class13_1, i3);
                             if (l2 < 20) {
                                 k3 += class13_1.anIntArray221[l2];
                                 l3 += class13_1.anIntArray213[l2];
@@ -6951,7 +6971,9 @@ public class client extends JagApplet {
                             if (i1 >= k3 && k1 >= l3 && i1 < k3 + 32 && k1 < l3 + 32) {
                                 anInt1063 = l2;
                                 anInt1064 = class13_1.id;
-                                if (class13_1.itemIds[l2] > 0) {
+                                if (BankTabs.isFiller(class13_1, l2)) {
+                                    addBankFillerOption(class13_1.id, l2);
+                                } else if (class13_1.itemIds[l2] > 0) {
                                     ItemDefinition def = ItemDefinition.forId(class13_1.itemIds[l2] - 1);
                                     if (anInt1146 == 1 && class13_1.aBoolean229) {
                                         if (class13_1.id != itemInterfaceId || l2 != itemIndexId) {
@@ -7127,6 +7149,21 @@ public class client extends JagApplet {
         rightClickOptions[anInt1183] = option + " @lre@" + def.name;
         anIntArray981[anInt1183] = action;
         anIntArray982[anInt1183] = def.id;
+        anIntArray979[anInt1183] = slot;
+        anIntArray980[anInt1183] = container;
+        anInt1183++;
+    }
+
+    /**
+     * Adds a bank filler's only row, "Clear", which removes it the way "Release" removes a placeholder. Being the left
+     * click of a placeholder action, it also lets the filler be dragged. A filler has no item, so no definition is read.
+     */
+    private void addBankFillerOption(int container, int slot) {
+        if (anInt1183 >= rightClickOptions.length) return;
+        rightClickOptions[anInt1183] = "Clear @lre@Bank filler";
+        anIntArray981[anInt1183] = PLACEHOLDER_ACTION;
+        // what the grid holds less one, as for an item; only the Clear dispatch reads it
+        anIntArray982[anInt1183] = BankTabs.FILLER - 1;
         anIntArray979[anInt1183] = slot;
         anIntArray980[anInt1183] = container;
         anInt1183++;
@@ -11145,7 +11182,8 @@ public class client extends JagApplet {
         }
         if (i1 == PLACEHOLDER_ACTION) {
             int real = bankTabs.realSlot(interfaceId, slot);
-            if (real >= 0)
+            // a menu left open while the bank changed could otherwise release whatever placeholder moved into the slot
+            if (real >= 0 && bankTabs.holds(real, id + 1))
                 sendArrange(interfaceId, real, BankTabs.TAB_TARGET + BankTabs.RELEASE_TARGET, 0);
             finishClientAction();
             return;
@@ -11154,6 +11192,11 @@ public class client extends JagApplet {
             outBuffer.putOpcode(79);
             outBuffer.putShort(i1 == PLACEHOLDER_SWITCH_ACTION ? BankTabs.TOGGLE_PLACEHOLDERS_BUTTON
                     : BankTabs.RELEASE_PLACEHOLDERS_BUTTON);
+            finishClientAction();
+            return;
+        }
+        if (i1 == BANK_FILLER_ACTION || i1 == BANK_FILLER_CLEAR_ACTION) {
+            sendButtonClick(i1 == BANK_FILLER_ACTION ? BankTabs.FILL_BUTTON + slot : BankTabs.CLEAR_FILLERS_BUTTON);
             finishClientAction();
             return;
         }
@@ -13553,15 +13596,18 @@ public class client extends JagApplet {
             } else if (class13_1.type != 1)
                 if (class13_1.type == 2) {
                     int i3 = 0;
+                    bankTabs.drawSectionLines(class13_1, k2, l2);
                     for (int i4 = 0; i4 < class13_1.height; i4++) {
                         for (int j5 = 0; j5 < class13_1.width; j5++) {
                             int i6 = k2 + j5 * (32 + class13_1.anInt263);
-                            int l6 = l2 + i4 * (32 + class13_1.anInt244);
+                            int l6 = l2 + i4 * (32 + class13_1.anInt244) + bankTabs.rowOffset(class13_1, i4);
                             if (i3 < 20) {
                                 i6 += class13_1.anIntArray221[i3];
                                 l6 += class13_1.anIntArray213[i3];
                             }
-                            if (class13_1.itemIds[i3] > 0) {
+                            if (BankTabs.isFiller(class13_1, i3)) {
+                                drawBankFiller(class13_1, i3, i6, l6);
+                            } else if (class13_1.itemIds[i3] > 0) {
                                 int i7 = 0;
                                 int j8 = 0;
                                 int l10 = class13_1.itemIds[i3] - 1;

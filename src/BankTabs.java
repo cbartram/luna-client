@@ -5,15 +5,18 @@
  * The server keeps the tabs as runs of bank slots, tab 1 first, and sends their sizes, the placeholder setting and the
  * tab it puts new items in as the amounts of a virtual item container ({@link #LAYOUT_WIDGET}). Only a server that has seen
  * {@link #LAYOUT_CLIENT_BUTTON} sends it, and the tab row appears once it arrives. While it is shown the bank's item
- * grid moves down by {@link #ROW_HEIGHT} pixels to make room for a row of tabs: the main tab, which shows the items that
- * are in no other tab, one tab for each tab in use with its first item as the icon, and a new tab slot that items are
+ * grid moves down by {@link #ROW_HEIGHT} pixels to make room for a row of tabs: the main tab, which shows the whole
+ * bank, one tab for each tab in use with its first item as the icon, and a new tab slot that items are
  * dropped on.
  * <p>
  * Showing a tab is done here: the grid's item arrays are swapped for a copy holding only that tab's slots, and every
  * message about a bank slot is translated back with {@link #realSlot(int, int)}, so the server only ever sees real bank
- * slots. A {@link BankSearch} that filters the bank is shown the same way, with the matching slots of every tab.
+ * slots. The main tab shows the items that are in no tab first, then each tab's items from a new row, every section
+ * after the first {@link #SECTION_GAP} pixels lower with a line drawn above it ({@link #rowOffset(JagInterface, int)}).
+ * A {@link BankSearch} that filters the bank is shown the same way, with the matching slots of every tab.
  * Placeholders arrive as their item with an amount of 0 and are drawn faded; their "Release" option is an arrange
- * message to {@link #TAB_TARGET} plus {@link #RELEASE_TARGET}, so a late withdrawal click can never release one.
+ * message to {@link #TAB_TARGET} plus {@link #RELEASE_TARGET}, so a late withdrawal click can never release one. Bank
+ * fillers arrive as {@link #FILLER} with an amount of 0, take a slot like a placeholder and are released the same way.
  * Positions are relative to the top left corner of the bank interface, as in {@link BankButtons}.
  */
 final class BankTabs {
@@ -50,6 +53,18 @@ final class BankTabs {
     private static final int TAB_WIDTH = 38, TAB_HEIGHT = 34;
     /** How opaque a placeholder's item is drawn, out of 256. */
     static final int PLACEHOLDER_ALPHA = 90;
+    /**
+     * What the item grid holds for a bank filler: one more than an item id no item has, so no item definition is ever
+     * looked up for it. The server sends fillers only to clients that draw tabs.
+     */
+    static final int FILLER = 65535;
+    /** Virtual buttons only the server knows: add 1, 5, 10 or X bank fillers to the tab shown, and clear them all. */
+    static final int FILL_BUTTON = 20043, CLEAR_FILLERS_BUTTON = 20047;
+    static final int[] FILL_AMOUNTS = {1, 5, 10};
+    /** How much lower each section of the main tab after the first starts, to make room for the line above it. */
+    static final int SECTION_GAP = 8;
+    private static final int FILLER_EDGE = 0x5c4f3c;
+    private static final int FILLER_FACE = 0x000000, FILLER_FACE_ALPHA = 48;
 
     private static final int OUTLINE = 0x0e0c09;
     private static final int FACE = 0x4a3f30;
@@ -78,6 +93,14 @@ final class BankTabs {
     private boolean translating;
     /** Whether the last view drawn was a search, whose slots items are never dragged between. */
     private boolean searchView;
+    /** Whether the last view drawn was the main tab in sections, and the first row of each section after the first. */
+    private boolean sectionView;
+    private final int[] sectionRows = new int[MAX_TABS];
+    private int sectionCount;
+    /** The item grid's own row count, and the scroll layer and its own content height, while a view changes them. */
+    private int realRows;
+    private JagInterface grownScroll;
+    private int realContentHeight;
 
     /** The bank and scroll layer moved for the tab and bottom rows, and what they were before. */
     private JagInterface shiftedBank, shiftedScroll;
@@ -91,6 +114,7 @@ final class BankTabs {
         unshift();
         translating = false;
         searchView = false;
+        sectionView = false;
         java.util.Arrays.fill(tabSizes, 0);
         placeholders = false;
         supported = false;
@@ -147,7 +171,7 @@ final class BankTabs {
         return tab >= 1 && tab <= MAX_TABS ? tabSizes[tab - 1] : 0;
     }
 
-    /** The first slot of the main tab: the slots after every tab hold the items that are in no tab. */
+    /** The first slot after every tab: the slots from there on hold the items that are in no tab. */
     int untabbedStart() {
         return tabStart(MAX_TABS + 1);
     }
@@ -188,6 +212,7 @@ final class BankTabs {
             wasShown = false;
             translating = false;
             searchView = false;
+            sectionView = false;
             return;
         }
         if (!wasShown) {
@@ -231,13 +256,33 @@ final class BankTabs {
         return ids != null && real < ids.length && ids[real] > 0 ? real : -1;
     }
 
-    /** Puts the bank's own arrays back into the item grid, before the server changes them or the bank closes. */
+    /**
+     * True if a bank slot still holds what a menu row was built for, as the client last heard from the server. A
+     * placeholder's Release and a filler's Clear carry no item id, so they check this before naming the slot.
+     *
+     * @param containerId the item id plus one the row was built for, as the grid holds it
+     */
+    boolean holds(int real, int containerId) {
+        JagInterface items = JagInterface.forId(BANK_ITEMS);
+        int[] ids = viewShown() ? realIds : items == null ? null : items.itemIds;
+        return ids != null && real >= 0 && real < ids.length && ids[real] == containerId;
+    }
+
+    /**
+     * Puts the bank's own arrays and row count back into the item grid, and the scroll layer's own height, before the
+     * server changes the items or the bank closes.
+     */
     void restoreView() {
         if (viewOwner != null && viewOwner.itemIds == viewIds) {
             viewOwner.itemIds = realIds;
             viewOwner.itemAmounts = realAmounts;
+            viewOwner.height = realRows;
         }
         viewOwner = null;
+        if (grownScroll != null) {
+            grownScroll.anInt285 = realContentHeight;
+            grownScroll = null;
+        }
     }
 
     private boolean viewShown() {
@@ -246,7 +291,7 @@ final class BankTabs {
 
     /**
      * Fills the item grid with the slots shown this frame, from the bank's own arrays: the search results, the selected
-     * tab, or the main tab's slots after every tab. With no tabs and no search the bank's own arrays are shown.
+     * tab, or the main tab in sections. With no tabs and no search the bank's own arrays are shown.
      */
     private void installView(JagInterface items, BankSearch search) {
         boolean searching = search != null && search.filtering();
@@ -255,42 +300,138 @@ final class BankTabs {
             restoreView();
             translating = false;
             searchView = false;
+            sectionView = false;
             return;
         }
+        int columns = Math.max(1, items.width);
         if (viewOwner != items || items.itemIds != viewIds) {
             restoreView();
             viewOwner = items;
             realIds = items.itemIds;
             realAmounts = items.itemAmounts;
-            if (viewIds == null || viewIds.length != realIds.length) {
-                viewIds = new int[realIds.length];
-                viewAmounts = new int[realIds.length];
-                viewToReal = new int[realIds.length];
+            realRows = items.height;
+            // each section of the main tab can leave up to a row's worth of empty slots before the next one
+            int capacity = realIds.length + (MAX_TABS + 1) * columns;
+            if (viewIds == null || viewIds.length != capacity) {
+                viewIds = new int[capacity];
+                viewAmounts = new int[capacity];
+                viewToReal = new int[capacity];
             }
         }
         java.util.Arrays.fill(viewIds, 0);
         java.util.Arrays.fill(viewAmounts, 0);
         java.util.Arrays.fill(viewToReal, -1);
+        sectionCount = 0;
         int shown = 0;
         if (searching) {
             for (int real = 0; real < realIds.length; real++) {
                 if (search.matches(realIds[real])) show(shown++, real);
             }
+        } else if (selected > 0) {
+            int start = tabStart(selected);
+            for (int real = start; real < Math.min(start + tabSize(selected), realIds.length); real++) show(shown++, real);
         } else {
-            int start = selected > 0 ? tabStart(selected) : untabbedStart();
-            int end = selected > 0 ? start + tabSize(selected) : realIds.length;
-            for (int real = start; real < Math.min(end, realIds.length); real++) show(shown++, real);
+            shown = showSections(columns);
         }
         items.itemIds = viewIds;
         items.itemAmounts = viewAmounts;
+        int rows = (shown + columns - 1) / columns;
+        items.height = Math.max(realRows, rows);
         translating = true;
         searchView = searching;
+        sectionView = !searching && selected == 0;
+        fitScroll(items, rows);
+    }
+
+    /**
+     * Lays the main tab out in sections: the items in no tab first, then each tab in order, every section after the
+     * first starting on a new row.
+     *
+     * @return the number of grid slots used, empty ones before each section included
+     */
+    private int showSections(int columns) {
+        int untabbed = untabbedStart();
+        int end = untabbed;
+        for (int real = untabbed; real < realIds.length; real++) {
+            if (realIds[real] > 0) end = real + 1;
+        }
+        int shown = 0;
+        for (int real = untabbed; real < end; real++) show(shown++, real);
+        for (int tab = 1; tab <= tabCount(); tab++) {
+            int start = tabStart(tab);
+            int stop = Math.min(start + tabSize(tab), realIds.length);
+            if (start >= stop) continue;
+            if (shown > 0) {
+                shown = (shown + columns - 1) / columns * columns;
+                sectionRows[sectionCount++] = shown / columns;
+            }
+            for (int real = start; real < stop; real++) show(shown++, real);
+        }
+        return shown;
     }
 
     private void show(int slot, int real) {
         viewIds[slot] = realIds[real];
         viewAmounts[slot] = realAmounts[real];
         viewToReal[slot] = real;
+    }
+
+    /**
+     * Makes the scroll layer's content tall enough for the rows shown and the gaps between sections, keeping the height
+     * the cache gives it as the least.
+     */
+    private void fitScroll(JagInterface items, int rows) {
+        JagInterface scroll = JagInterface.forId(BANK_SCROLL);
+        if (scroll == null || scroll.anIntArray258 == null) return;
+        int top = 0;
+        for (int child = 0; child < scroll.anIntArray258.length; child++) {
+            if (scroll.anIntArray258[child] == BANK_ITEMS) top = scroll.anIntArray276[child];
+        }
+        if (grownScroll != scroll) {
+            if (grownScroll != null) grownScroll.anInt285 = realContentHeight;
+            grownScroll = scroll;
+            realContentHeight = scroll.anInt285;
+        }
+        int needed = top + rows * (32 + items.anInt244) + rowOffset(items, rows);
+        scroll.anInt285 = Math.max(realContentHeight, needed);
+    }
+
+    /**
+     * How much lower than the grid puts it a row of the item grid is drawn and hit tested: the gaps of the main tab's
+     * sections that start at or above it. Other widgets and views have none.
+     */
+    int rowOffset(JagInterface widget, int row) {
+        if (widget == null || widget.id != BANK_ITEMS || !sectionView || !viewShown()) return 0;
+        int offset = 0;
+        for (int section = 0; section < sectionCount; section++) {
+            if (sectionRows[section] <= row) offset += SECTION_GAP;
+        }
+        return offset;
+    }
+
+    /** The first row of each section of the main tab after the first, while the main tab shows sections. */
+    int[] sectionRows() {
+        return sectionView && viewShown() ? java.util.Arrays.copyOf(sectionRows, sectionCount) : new int[0];
+    }
+
+    /**
+     * Draws the line above each section of the main tab after the first, in the middle of the gap between it and the
+     * section before.
+     *
+     * @param grid the item grid being drawn
+     * @param x    where the grid's left edge is drawn
+     * @param y    where the grid's top edge is drawn, scrolled
+     */
+    void drawSectionLines(JagInterface grid, int x, int y) {
+        if (grid.id != BANK_ITEMS || !sectionView || !viewShown()) return;
+        int pitch = 32 + grid.anInt244;
+        int width = grid.width * 32 + (grid.width - 1) * grid.anInt263;
+        for (int section = 0; section < sectionCount; section++) {
+            int row = sectionRows[section];
+            int line = y + row * pitch + rowOffset(grid, row) - (grid.anInt244 + SECTION_GAP) / 2 - 1;
+            Drawable.drawHorizontalLine(LIGHT_EDGE, x, line, width);
+            Drawable.drawHorizontalLine(DARK_EDGE, x, line + 1, width);
+        }
     }
 
     /**
@@ -331,7 +472,19 @@ final class BankTabs {
      * real stack has.
      */
     static boolean isPlaceholder(JagInterface widget, int slot) {
-        return widget.id == BANK_ITEMS && widget.itemIds[slot] > 0 && widget.itemAmounts[slot] == 0;
+        return widget.id == BANK_ITEMS && widget.itemIds[slot] > 0 && widget.itemAmounts[slot] == 0
+                && widget.itemIds[slot] != FILLER;
+    }
+
+    /** True if a slot of a widget is a bank filler, which holds no item. */
+    static boolean isFiller(JagInterface widget, int slot) {
+        return widget.id == BANK_ITEMS && widget.itemIds[slot] == FILLER;
+    }
+
+    /** Draws a bank filler: an empty, darkened slot with a thin frame, 32 pixels square like an item. */
+    static void drawFiller(int x, int y) {
+        Drawable.drawTransparentFullRect(x + 1, y + 1, 30, 30, FILLER_FACE, FILLER_FACE_ALPHA);
+        Drawable.drawRect(x + 1, y + 1, 30, 30, FILLER_EDGE);
     }
 
     /**
@@ -373,18 +526,28 @@ final class BankTabs {
             } else if (target == NEW_TAB) {
                 label(font, "+", x, y);
             } else {
-                icon(x, y, tabStart(target));
+                icon(x, y, target);
             }
         }
     }
 
-    /** Draws the item in a tab's first slot as its icon, faded for a placeholder. */
-    private void icon(int x, int y, int slot) {
+    /**
+     * Draws the first item of a tab as its icon, faded for a placeholder. Fillers are passed over; a tab of fillers only
+     * shows one.
+     */
+    private void icon(int x, int y, int tab) {
         JagInterface items = JagInterface.forId(BANK_ITEMS);
         if (items == null) return;
         int[] ids = viewShown() ? realIds : items.itemIds;
         int[] amounts = viewShown() ? realAmounts : items.itemAmounts;
-        if (slot < 0 || slot >= ids.length || ids[slot] <= 0) return;
+        int start = tabStart(tab), end = Math.min(start + tabSize(tab), ids.length);
+        int slot = start;
+        while (slot < end && ids[slot] == FILLER) slot++;
+        if (slot >= end) {
+            if (start < end) drawFiller(x + (TAB_WIDTH - 2 - 32) / 2, y + (TAB_HEIGHT - 32) / 2);
+            return;
+        }
+        if (ids[slot] <= 0) return;
         RgbSprite sprite = ItemDefinition.method221((byte) -33, 0, Math.max(1, amounts[slot]), ids[slot] - 1);
         if (sprite == null) return;
         int left = x + (TAB_WIDTH - 2 - 32) / 2, top = y + (TAB_HEIGHT - 32) / 2;

@@ -11,7 +11,7 @@ import java.nio.file.Path;
 public final class BankAmountsTest {
 
     private static final int BANK = 5292, BANK_INVENTORY = 5063;
-    private static final int BUTTON_OPCODE = 79, X_OPCODE = 158, FIRST_OPTION_OPCODE = 203;
+    private static final int BUTTON_OPCODE = 79, X_OPCODE = 158, FIRST_OPTION_OPCODE = 203, ARRANGE_OPCODE = 123;
     private static final int COINS = 995, LOBSTER = 379;
     private static final int ANTIPOISON_4 = 2446, SUPER_ANTIPOISON_1 = 185;
 
@@ -160,6 +160,45 @@ public final class BankAmountsTest {
         game.anInt1089 = -1;
         hover(game, bankX, bankY);
         checkMenu(game, coins, WITHDRAW);
+
+        game.anInt1089 = BANK_INVENTORY;
+        game.localVarps[BankAmounts.LAST_X_VARP] = 0;
+        placeholderRows(game, bankItems, bankX, bankY, coins);
+    }
+
+    /**
+     * With a server that keeps placeholders and fillers, a bank item keeps only its own options, since the padlock
+     * button is the placeholder switch; a bank filler offers only "Clear", which releases its slot through an arrange
+     * message, and its menu reads no item definition.
+     */
+    private static void placeholderRows(client game, JagInterface bankItems, int bankX, int bankY, String coins) {
+        game.bankTabs.readLayout(0, 0);
+        // the item grid moves down below the tab row once the server sends a layout
+        int y = bankY + BankTabs.ROW_HEIGHT;
+        hover(game, bankX, y);
+        checkMenu(game, coins, "Withdraw 1", "Withdraw 5", "Withdraw 10", "Withdraw All", "Withdraw All but 1",
+                "Withdraw X");
+
+        bankItems.itemIds[1] = BankTabs.FILLER;
+        bankItems.itemAmounts[1] = 0;
+        hover(game, bankX + 32, y);
+        check(game.anInt1183 == 2 && game.rightClickOptions[1].equals("Clear @lre@Bank filler"),
+                "a bank filler offers only Clear: " + rows(game));
+        int position = game.outBuffer.position;
+        game.sendOutgoingPackets(1, 8);
+        byte[] sent = game.outBuffer.buffer;
+        check((sent[position] & 0xff) == ARRANGE_OPCODE
+                        && leShortAdded(sent, position + 1) == BankTabs.TAB_TARGET + BankTabs.RELEASE_TARGET,
+                "Clear sends the release arrange for the filler's slot");
+
+        hover(game, bankX + 32, y);
+        // the bank changes under the open menu: the slot now holds a placeholder of coins
+        bankItems.itemIds[1] = COINS + 1;
+        position = game.outBuffer.position;
+        game.sendOutgoingPackets(1, 8);
+        check(game.outBuffer.position == position, "Clear on a slot that no longer holds the filler sends nothing");
+        bankItems.itemIds[1] = 0;
+        game.bankTabs.reset();
     }
 
     /**
