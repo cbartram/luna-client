@@ -19,6 +19,7 @@ public final class ResizableUiTest {
         inputMapping();
         inputOwnership();
         chatClickThroughOwnership();
+        collapsedChat();
         shadowBlur();
         chatboxShadow();
         renderedInputAlignment();
@@ -333,6 +334,81 @@ public final class ResizableUiTest {
         check(!fixed.isInChatMessages(fixed.chatbox.x + 100, fixed.chatbox.y + 30)
                 && !fixed.isInViewport(fixed.chatbox.x + 100, fixed.chatbox.y + 30, true),
                 "the fixed layout has no click through");
+    }
+
+    /**
+     * A collapsed chat leaves only the stone strip under the chat buttons at the bottom left, for both arts and at every
+     * UI scale: the game view, the modal area and the status row take the rest, the chatbox stops counting as under the
+     * mouse, and the fixed layout ignores it.
+     */
+    private static void collapsedChat() throws Exception {
+        java.lang.reflect.Field parchment = client.class.getDeclaredField("CHAT_BUTTONS_PARCHMENT_ROWS");
+        parchment.setAccessible(true);
+        ClientLayout fixed = ClientLayout.create(false, 765, 503);
+        check(ClientLayout.CHAT_STRIP_Y - fixed.chatButtons.y == parchment.getInt(null),
+                "the 377 strip starts below the parchment rows of the chat buttons");
+        check(ClientLayout.MODERN_CHAT_STRIP_Y - fixed.chatButtons.y - ModernSprites.CHAT_SHIFT
+                == ModernSprites.CHAT_BUTTONS_BACKGROUND_ROWS, "the newer strip starts below the newer chat background");
+        for (int shift : new int[] {0, ModernSprites.CHAT_SHIFT}) {
+            int stripHeight = ClientLayout.FIXED_HEIGHT - (shift == 0 ? ClientLayout.CHAT_STRIP_Y : ClientLayout.MODERN_CHAT_STRIP_Y);
+            for (int[] size : new int[][] {{765, 503}, {1257, 681}, {1366, 768}}) {
+                ClientLayout open = ClientLayout.create(true, size[0], size[1], false, shift);
+                ClientLayout hidden = ClientLayout.create(true, size[0], size[1], false, shift, true);
+                String where = size[0] + "x" + size[1] + " shift " + shift;
+                check(!open.chatCollapsed && hidden.chatCollapsed, "only the asked layout hides the chat " + where);
+                check(hidden.chatboxBlock.equals(new Rectangle(0, size[1] - stripHeight, 516, stripHeight))
+                                && hidden.chatboxBlock.equals(hidden.chatStrip) && open.chatStrip.equals(hidden.chatStrip),
+                        "the hidden chat keeps only the strip at the bottom left " + where + ": " + hidden.chatboxBlock);
+                check(hidden.chatbox.equals(open.chatbox) && hidden.chatButtons.equals(open.chatButtons),
+                        "the chat keeps its place for when it comes back " + where);
+                check(hidden.usableGameArea.height == hidden.chatStrip.y
+                                && hidden.usableGameArea.height > open.usableGameArea.height
+                                && hidden.statusHud.y - open.statusHud.y == hidden.chatboxBlock.y - open.chatboxBlock.y,
+                        "the modal area and the status row move down with the chat " + where);
+                Point text = new Point(open.chatbox.x + 100, open.chatbox.y + 30);
+                Point input = new Point(open.chatbox.x + 100, open.chatbox.y + 85);
+                Point scrollbar = new Point(open.chatbox.x + 470, open.chatbox.y + 30);
+                Point top = new Point(5, open.chatboxBlock.y + 2);
+                for (Point point : new Point[] {text, input, scrollbar, top}) {
+                    check(open.isOverPanel(point.x, point.y) && !open.isInViewport(point.x, point.y),
+                            "the shown chat takes its clicks " + where + " at " + point);
+                    check(!hidden.isOverPanel(point.x, point.y) && hidden.isInViewport(point.x, point.y)
+                                    && hidden.isInViewport(point.x, point.y, true) && !hidden.isInChatbox(point.x, point.y)
+                                    && !hidden.isInChatMessages(point.x, point.y),
+                            "the hidden chat leaves its place to the game view " + where + " at " + point);
+                }
+                check(open.isInChatbox(text.x, text.y), "the shown chat is under the mouse " + where);
+                Point button = new Point(55, hidden.chatStrip.y + hidden.chatStrip.height / 2);
+                Point corner = new Point(506, hidden.chatStrip.y + hidden.chatStrip.height - 2);
+                for (Point point : new Point[] {button, corner}) {
+                    check(hidden.isOverPanel(point.x, point.y) && !hidden.isInViewport(point.x, point.y)
+                                    && hidden.isOverChatStrip(point.x, point.y) && open.isOverChatStrip(point.x, point.y),
+                            "the strip keeps its clicks " + where + " at " + point);
+                }
+                check(!hidden.isOverChatStrip(button.x, hidden.chatStrip.y - 1)
+                                && !hidden.isOverChatStrip(516, button.y), "the strip ends at its edges " + where);
+                check(hidden.withChatShift(shift + 1).chatCollapsed, "moving the chat keeps it hidden " + where);
+                for (int scale : new int[] {100, 125, 150}) {
+                    GameCanvasSize canvas = GameCanvasSize.fit(size[0], size[1], scale);
+                    ClientLayout scaled = ClientLayout.create(true, canvas.renderWidth(), canvas.renderHeight(), false,
+                            shift, true);
+                    ResizableUi ui = new ResizableUi(scaled, canvas);
+                    check(ui.chatboxBounds.x == 0 && ui.chatboxBounds.y + ui.chatboxBounds.height == canvas.displayHeight(),
+                            "the hidden chat's strip stays in the bottom left corner " + where + " at " + scale);
+                    Point shownText = ui.toScreen(scaled.chatbox.x + 100, scaled.chatbox.y + 30, ClientLayout.AREA_CHATBOX);
+                    Point strip = ui.toScreen(55, scaled.chatStrip.y + scaled.chatStrip.height / 2, ClientLayout.AREA_CHATBOX);
+                    check(ui.panelAt(shownText.x, shownText.y) == ResizableUi.NONE,
+                            "the game view takes the hidden chat's place " + where + " at " + scale);
+                    check(ui.panelAt(strip.x, strip.y) == ClientLayout.AREA_CHATBOX,
+                            "the strip is the chatbox panel " + where + " at " + scale);
+                }
+            }
+        }
+        ClientLayout fixedHidden = ClientLayout.create(false, 765, 503, false, 0, true);
+        check(!fixedHidden.chatCollapsed && fixedHidden.chatboxBlock.equals(fixed.chatboxBlock)
+                        && fixedHidden.isInChatbox(fixed.chatbox.x + 100, fixed.chatbox.y + 30)
+                        && !fixedHidden.isOverChatStrip(55, 480),
+                "the fixed layout ignores the hidden chat");
     }
 
     /** The blur keeps the inside dark, halves at the edge and fades to nothing within the spread. */

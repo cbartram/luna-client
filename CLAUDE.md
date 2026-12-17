@@ -82,6 +82,7 @@ The job in `.github/workflows/build.yml` only runs when `github.repository == 'l
 ## Instructions
 
 It is okay to commit and push directly to master in this specific project. Do not create feature branches for things unless specifically asked to do so.
+When launching the client to test with always turn all the sound off both at the login screen and in game before running your tests.
 
 ### Project board
 

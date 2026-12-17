@@ -58,7 +58,7 @@ final class ModernSprites {
     static final int CHAT_NAME_Y = CHAT_BUTTON_Y + 10 - MODERN.chatButtons.y,
             CHAT_MODE_Y = CHAT_BUTTON_Y + 21 - MODERN.chatButtons.y, CHAT_REPORT_Y = CHAT_BUTTON_Y + 16 - MODERN.chatButtons.y;
     /** Where the stone strip under the chatbox starts in the fixed layout; above it is the chatbox background. */
-    private static final int STONE_STRIP_Y = 480;
+    private static final int STONE_STRIP_Y = ClientLayout.MODERN_CHAT_STRIP_Y;
     /** The rows at the top of the chat buttons panel that show the bottom of the chatbox background. */
     static final int CHAT_BUTTONS_BACKGROUND_ROWS = STONE_STRIP_Y - MODERN.chatButtons.y;
     /** The rows at the top of the bottom tab panel's chatbox corner that show the chatbox border. */

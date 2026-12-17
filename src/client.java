@@ -48,6 +48,8 @@ public class client extends JagApplet {
     private static final int GAME_MESSAGE_COLORS_ACTION = 10000;
     private static final int TRANSPARENT_CHATBOX_ACTION = 10001;
     private static final int CLICK_THROUGH_CHATBOX_ACTION = 10002;
+    /** Menu action of the resizable chat buttons, which hides the chat or shows it again. */
+    private static final int CHAT_COLLAPSE_ACTION = 10003;
     /** Menu actions of the status orbs: this value plus one of the {@link StatusOrbs} constants. */
     private static final int STATUS_ORB_ACTION = 10010;
     /** Menu actions of the prayer orb: turn the quick prayers on or off, and start or finish choosing them. */
@@ -404,6 +406,11 @@ public class client extends JagApplet {
     private long lastPrivateSender;
     /** Whether the public chat line takes keystrokes. Toggled by pressing enter, so WASD can move the camera. */
     public boolean chatActive;
+    /**
+     * Whether the player hid the chat, leaving only the chat buttons. Only the resizable layout hides it, and the
+     * choice lasts until the client closes.
+     */
+    boolean chatCollapsed;
     public int cameraJitter[];
     public int anInt1106;
     public int anInt1107;
@@ -853,7 +860,7 @@ public class client extends JagApplet {
                 ? GameCanvasSize.fit(clientWidth, clientHeight, browserLayoutWidth, browserLayoutHeight, resizableScale)
                 : GameCanvasSize.fit(clientWidth, clientHeight, clientSize == 1 ? resizableScale : 100);
         layout = ClientLayout.create(clientSize == 1, canvasSize.renderWidth(), canvasSize.renderHeight(),
-                settings.statusOrbs, modernSprites.chatShift());
+                settings.statusOrbs, modernSprites.chatShift(), chatCollapsed);
         if (modernSprites.useLayout(this, layout.resizable)) panelArtwork.clear();
         resizableUi = layout.resizable ? new ResizableUi(layout, canvasSize) : null;
         viewportInterfaceRaster = canvasSize.scaled() ? new InterfaceRaster(canvasSize) : null;
@@ -1826,6 +1833,34 @@ public class client extends JagApplet {
         settings.save();
         aBoolean1240 = true;
         aBoolean1181 = true;
+    }
+
+    /**
+     * Hides the chat, leaving only the chat buttons, or shows it again. The game view takes the space in the resizable
+     * layout; the fixed layout only keeps the choice for the next switch to resizable.
+     */
+    void setChatCollapsed(boolean collapsed) {
+        if (chatCollapsed == collapsed) return;
+        chatCollapsed = collapsed;
+        // rebuilding the layout is costly (it also closes the menu and rebuilds the game screen), so only when it changes
+        if (layout.resizable) updateGameArea();
+    }
+
+    /**
+     * True while the chatbox has something the player has to see or type into: a dialogue, a prompt, a message to click
+     * through, or the open chat line. A hidden chat comes back for these.
+     */
+    boolean chatNeedsShowing() {
+        return anInt988 != -1 || anInt1191 != -1 || aString1058 != null || chatboxInterfaceType != 0 || aBoolean866
+                || chatActive && anInt1053 == -1;
+    }
+
+    /**
+     * Shows a hidden chat again once the chatbox has something to show, see {@link #chatNeedsShowing()}. The fixed
+     * layout always shows the chat, so there the choice is kept for the next switch to resizable.
+     */
+    void showChatWhenNeeded() {
+        if (layout.chatCollapsed && chatNeedsShowing()) setChatCollapsed(false);
     }
 
     void setClickThroughChatbox(boolean enabled) {
@@ -2826,6 +2861,7 @@ public class client extends JagApplet {
             unknownCameraVariable[k]++;
 
         updateChatbox();
+        showChatWhenNeeded();
         super.anInt20++;
         if (super.anInt20 > 4500) {
             super.anInt20 -= 500;
@@ -5046,6 +5082,14 @@ public class client extends JagApplet {
         // the newer buttons sit lower, on the stone strip under the chatbox
         int buttonTop = modernSprites.active() ? ModernSprites.CHAT_BUTTON_TOP : 467;
         int buttonBottom = modernSprites.active() ? ModernSprites.CHAT_BUTTON_BOTTOM : 499;
+        if (super.anInt28 == 1 && layout.chatCollapsed && chatClickY >= buttonTop && chatClickY <= buttonBottom
+                && (super.anInt29 >= 6 && super.anInt29 <= 106 || super.anInt29 >= 135 && super.anInt29 <= 235
+                || super.anInt29 >= 273 && super.anInt29 <= 373)) {
+            // like a chat tab of the newer game, a mode button first shows the hidden chat, and changes its mode only
+            // when clicked again
+            setChatCollapsed(false);
+            return;
+        }
         if (super.anInt28 == 1) {
             if (super.anInt29 >= 6 && super.anInt29 <= 106 && chatClickY >= buttonTop && chatClickY <= buttonBottom) {
                 publicChatMode = (publicChatMode + 1) % 4;
@@ -5799,6 +5843,7 @@ public class client extends JagApplet {
                 addClickThroughChatboxOption();
                 addTransparentChatboxOption();
                 addGameMessageColorOption();
+                addChatCollapseOption();
                 method108(811);
             }
         }
@@ -5851,6 +5896,16 @@ public class client extends JagApplet {
         rightClickOptions[anInt1183] = "Transparent chatbox: " + (settings.transparentChatbox ? "On" : "Off");
         anIntArray981[anInt1183] = TRANSPARENT_CHATBOX_ACTION;
         anInt1183++;
+    }
+
+    /**
+     * Adds "Hide chatbox", or "Show chatbox" while it is hidden, to a right-click menu opened over the resizable chat
+     * buttons. Nothing is offered while the chatbox has something to show, which would bring it straight back.
+     */
+    private void addChatCollapseOption() {
+        if (super.anInt28 != 2 || !isLoggedIn || anInt1053 != -1 || !layout.isOverChatStrip(super.anInt29, super.anInt30)
+                || !chatCollapsed && chatNeedsShowing()) return;
+        addClientOption(chatCollapsed ? "Show chatbox" : "Hide chatbox", CHAT_COLLAPSE_ACTION);
     }
 
     /**
@@ -7636,7 +7691,8 @@ public class client extends JagApplet {
         }
         if (anInt988 == -1 && chatboxInterfaceType == 0) {
             aClass13_1249.anInt231 = anInt1107 - anInt851 - 77;
-            if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
+            if (!layout.chatCollapsed && super.mouseX > 448 && super.mouseX < 560
+                    && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
                 method42(anInt1107, 0, aClass13_1249, (byte) 102, super.mouseY - layout.chatbox.y, -1, super.mouseX - layout.chatbox.x, 77, 463);
             int j = anInt1107 - 77 - aClass13_1249.anInt231;
             if (j < 0)
@@ -7651,7 +7707,8 @@ public class client extends JagApplet {
         if (anInt988 == -1 && chatboxInterfaceType == 3) {
             int k = anInt862 * 14 + 7;
             aClass13_1249.anInt231 = anInt865;
-            if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
+            if (!layout.chatCollapsed && super.mouseX > 448 && super.mouseX < 560
+                    && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
                 method42(k, 0, aClass13_1249, (byte) 102, super.mouseY - layout.chatbox.y, -1, super.mouseX - layout.chatbox.x, 77, 463);
             int i1 = aClass13_1249.anInt231;
             if (i1 < 0)
@@ -7772,8 +7829,8 @@ public class client extends JagApplet {
                         layout.tabIconsBottomCrop, 0, layout.tabIconsBottom.width, layout.tabIconsBottom.height, inventoryGraphics);
                 inventoryGraphics.dispose();
                 Graphics2D chatGraphics = resizableUi.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
-                // the newer corner starts with the chatbox border, which would float under a see-through chatbox
-                int cornerTop = isChatboxTransparent() && modernSprites.active()
+                // the newer corner starts with the chatbox border, which would float under a see-through or hidden chatbox
+                int cornerTop = (isChatboxTransparent() || layout.chatCollapsed) && modernSprites.active()
                         ? ModernSprites.CHAT_CORNER_BACKGROUND_ROWS : 0;
                 aClass18_1109.drawImageRegion(layout.frameChatboxRight.x, layout.tabIconsBottom.y + cornerTop, 0,
                         cornerTop, ClientLayout.CHAT_CORNER_WIDTH, layout.tabIconsBottom.height - cornerTop, chatGraphics);
@@ -7850,9 +7907,9 @@ public class client extends JagApplet {
         int inventoryLeft = layout.frameRockLeft.x; // the left side of the inventory block, 516 + dx
         int chatboxFrameWidth = inventoryLeft - layout.inventoryDx; // 516, the width of the chatbox block
 
-        // chatbox block: top strip, left side and the right side, left out while the chatbox is transparent
+        // chatbox block: top strip, left side and the right side, left out while the chatbox is transparent or hidden
         Graphics2D g;
-        if (!isChatboxTransparent()) {
+        if (!isChatboxTransparent() && !layout.chatCollapsed) {
             g = resizableUi.graphicsFor(ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
             drawPanelFrameRegion(g, uiSideChatboxTop, layout.frameChatboxTop.x, layout.frameChatboxTop.y, 0, chatboxFrameWidth);
             drawPanelFrameRegion(g, uiSideChatboxLeft, layout.frameChatboxLeft.x, layout.frameChatboxLeft.y, 0, uiSideChatboxLeft.width);
@@ -8887,6 +8944,7 @@ public class client extends JagApplet {
     }
 
     public void drawChatbox() {
+        if (layout.chatCollapsed) return;
         chatboxImage_1159.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = chatBoxOffsets;
         boolean transparent = isChatboxTransparent();
@@ -10580,9 +10638,10 @@ public class client extends JagApplet {
             anInt1308 = 15 * anInt1183 + 22;
         }
         if (layout.isOverStatusOrb(super.anInt29, super.anInt30) || layout.isOverCompass(super.anInt29, super.anInt30)
-                || layout.isOverXpButton(super.anInt29, super.anInt30)) {
-            // the menu floats beside the orbs, the compass or the XP drops button, placed from the viewport's origin
-            // but kept inside the whole client
+                || layout.isOverXpButton(super.anInt29, super.anInt30)
+                || anInt1183 > 1 && layout.isOverChatStrip(super.anInt29, super.anInt30)) {
+            // the menu floats beside the orbs, the compass, the XP drops button or the resizable chat buttons, placed
+            // from the viewport's origin but kept inside the whole client
             int clientRight = layout.resizable ? layout.viewport.width : ClientLayout.FIXED_WIDTH;
             int clientBottom = layout.resizable ? layout.viewport.height : ClientLayout.FIXED_HEIGHT;
             int menuHeight = 15 * anInt1183 + 22;
@@ -11190,6 +11249,13 @@ public class client extends JagApplet {
         if (i1 == CLICK_THROUGH_CHATBOX_ACTION) {
             if (isContextMenuActive && anInt1304 == ClientLayout.AREA_CHATBOX && canToggleGameMessageColors()) {
                 setClickThroughChatbox(!settings.clickThroughChatbox);
+            }
+            return;
+        }
+        if (i1 == CHAT_COLLAPSE_ACTION) {
+            // a dialogue that opened while the menu was up keeps the chat shown
+            if (isContextMenuActive && layout.resizable && (chatCollapsed || !chatNeedsShowing())) {
+                setChatCollapsed(!chatCollapsed);
             }
             return;
         }

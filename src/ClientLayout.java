@@ -70,6 +70,12 @@ public final class ClientLayout {
     public final int tabIconsBottomCrop;
     /** Width of the part of the chatbox frame that sticks out to the right of the chatbox (496 to 516). */
     public static final int CHAT_CORNER_WIDTH = 20;
+    /**
+     * Where the stone strip the chat buttons sit on starts in the fixed layout, below the bottom rows of the chatbox
+     * background that the chat buttons image also holds: with the 377 art, and with the newer art, which moves the chat
+     * down by a {@link #chatShift}.
+     */
+    public static final int CHAT_STRIP_Y = 465, MODERN_CHAT_STRIP_Y = 480;
     /** Size of the chat message lines at the chatbox origin, left of the scrollbar and above the input line. */
     public static final int CHAT_MESSAGES_WIDTH = 463, CHAT_MESSAGES_HEIGHT = 77;
 
@@ -99,6 +105,12 @@ public final class ClientLayout {
      * places inside the chatbox block. Newer interface art has a shorter button strip and gives the rows to the chat.
      */
     public final int chatShift;
+
+    /**
+     * True while the chat is hidden, which only the resizable layout does: the chatbox block shrinks to
+     * {@link #chatStrip}, so the game view takes the rest, and the chatbox no longer counts as under the mouse.
+     */
+    public final boolean chatCollapsed;
     private final int clientWidth, clientHeight;
 
     /** Where the first private chat message line is drawn and picked, relative to the viewport. */
@@ -127,10 +139,12 @@ public final class ClientLayout {
     /** The area codes used by the context menu: which panel it was opened in. */
     public static final int AREA_VIEWPORT = 0, AREA_INVENTORY = 1, AREA_CHATBOX = 2;
 
-    private ClientLayout(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs, int chatShift) {
+    private ClientLayout(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs, int chatShift,
+                         boolean chatCollapsed) {
         this.resizable = resizable;
         this.statusOrbs = statusOrbs;
         this.chatShift = chatShift;
+        this.chatCollapsed = resizable && chatCollapsed;
         this.clientWidth = clientWidth;
         this.clientHeight = clientHeight;
         // how far the right (inventory) and bottom (chatbox, inventory) panels move from their classic positions
@@ -167,9 +181,16 @@ public final class ClientLayout {
 
         // everything the two blocks cover, including their frame pieces
         inventoryBlock = new Rectangle(516 + dx, 160 + dy, 249, 343);
-        chatboxBlock = new Rectangle(0, 338 + dy, 516, 165);
-        chatMessages = new Rectangle(chatboxBlock.x, chatboxBlock.y,
-                chatbox.x + CHAT_MESSAGES_WIDTH - chatboxBlock.x, chatbox.y + CHAT_MESSAGES_HEIGHT - chatboxBlock.y);
+        int stripTop = (chatShift == 0 ? CHAT_STRIP_Y : MODERN_CHAT_STRIP_Y) + dy;
+        chatStrip = new Rectangle(0, stripTop, 516, FIXED_HEIGHT + dy - stripTop);
+        if (this.chatCollapsed) {
+            chatboxBlock = new Rectangle(chatStrip);
+            chatMessages = new Rectangle(chatboxBlock.x, chatboxBlock.y, 0, 0);
+        } else {
+            chatboxBlock = new Rectangle(0, 338 + dy, 516, 165);
+            chatMessages = new Rectangle(chatboxBlock.x, chatboxBlock.y,
+                    chatbox.x + CHAT_MESSAGES_WIDTH - chatboxBlock.x, chatbox.y + CHAT_MESSAGES_HEIGHT - chatboxBlock.y);
+        }
 
         Rectangle spacious = StatusOrbs.SPACIOUS_BOUNDS;
         spaciousOrbs = resizable && minimap.y + spacious.y + spacious.height <= inventoryBlock.y;
@@ -206,8 +227,17 @@ public final class ClientLayout {
     /** The inventory block: both tab icon rows, the inventory and the frame pieces around it. */
     public final Rectangle inventoryBlock;
 
-    /** The chatbox block: the chatbox, the chat buttons and the frame pieces around them. */
+    /**
+     * The chatbox block: the chatbox, the chat buttons and the frame pieces around them. While the chat is collapsed only
+     * {@link #chatStrip} is left.
+     */
     public final Rectangle chatboxBlock;
+
+    /**
+     * The bottom of the chatbox block: the stone strip the chat buttons sit on and the corner right of it, without the
+     * chatbox background above them.
+     */
+    public final Rectangle chatStrip;
 
     /**
      * The top left of the chatbox block, down to the input line and up to the scrollbar: the chat messages and the frame
@@ -294,8 +324,14 @@ public final class ClientLayout {
         return isInside(inventory, x, y);
     }
 
+    /** True if the point is over the chatbox, which a collapsed chat does not show. */
     public boolean isInChatbox(int x, int y) {
-        return isInside(chatbox, x, y);
+        return !chatCollapsed && isInside(chatbox, x, y);
+    }
+
+    /** True if the point is over {@link #chatStrip} in the resizable layout, the only layout that can hide the chat. */
+    public boolean isOverChatStrip(int x, int y) {
+        return resizable && chatStrip.contains(x, y);
     }
 
     /** Same exclusive bounds the classic hit tests used. */
@@ -335,11 +371,19 @@ public final class ClientLayout {
      */
     public static ClientLayout create(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs,
                                       int chatShift) {
-        return new ClientLayout(resizable, clientWidth, clientHeight, statusOrbs, chatShift);
+        return create(resizable, clientWidth, clientHeight, statusOrbs, chatShift, false);
+    }
+
+    /**
+     * @param chatCollapsed true to hide the chat, see {@link #chatCollapsed}. The fixed layout ignores it.
+     */
+    public static ClientLayout create(boolean resizable, int clientWidth, int clientHeight, boolean statusOrbs,
+                                      int chatShift, boolean chatCollapsed) {
+        return new ClientLayout(resizable, clientWidth, clientHeight, statusOrbs, chatShift, chatCollapsed);
     }
 
     /** The same layout with the chat moved by another amount. */
     public ClientLayout withChatShift(int shift) {
-        return shift == chatShift ? this : create(resizable, clientWidth, clientHeight, statusOrbs, shift);
+        return shift == chatShift ? this : create(resizable, clientWidth, clientHeight, statusOrbs, shift, chatCollapsed);
     }
 }

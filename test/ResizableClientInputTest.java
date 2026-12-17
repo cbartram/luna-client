@@ -44,6 +44,7 @@ public final class ResizableClientInputTest {
                 menuOwnership();
                 gameMessageColourMenu();
                 chatClickThroughMenu();
+                chatCollapseInput();
                 awtInputCapture();
                 middleButtonCapture();
                 panelPresentation();
@@ -1123,6 +1124,130 @@ public final class ResizableClientInputTest {
             client.settings = previousSettings;
             Model.hoveredCount = previousHovered;
         }
+    }
+
+    /**
+     * Right clicking the resizable chat buttons hides the chat and shows it again, the game view takes the hidden chat's
+     * place, a mode button first only shows the chat, and a dialogue, a prompt or the chat line bring it back. The fixed
+     * layout offers nothing.
+     */
+    private static void chatCollapseInput() throws Exception {
+        Fixture fixture = new Fixture(true);
+        InputClient game = fixture.game;
+        game.loginScreenFont = new JagFont(new InputFontArchive(), "fixture", false);
+        // the game screen already exists, so rebuilding the layout keeps it
+        game.chatboxImage_1159 = new JagImageProducer(ClientLayout.CHATBOX_WIDTH, ClientLayout.CHATBOX_HEIGHT, new Canvas());
+        client.thisPlayer = new Player();
+        game.aStringArray1298[0] = "hello";
+        game.aStringArray1297[0] = "Zezima";
+        game.anIntArray1296[0] = 1;
+        ClientLayout open = game.layout;
+        Point strip = new Point(450, open.chatStrip.y + open.chatStrip.height / 2);
+        Point line = new Point(open.chatbox.x + 100, open.chatbox.y + 70);
+        int position = game.outBuffer.position;
+
+        hover(fixture, line);
+        check(rows(game).contains("Add friend @whi@Zezima") && !rows(game).contains("Walk here"),
+                "the shown chat offers its lines: " + rows(game));
+        rightClick(fixture, strip);
+        check(game.isContextMenuActive && game.anInt1304 == ClientLayout.AREA_VIEWPORT
+                        && rows(game).equals(java.util.List.of("Cancel", "Hide chatbox"))
+                        && game.anInt1306 + game.anInt1308 <= open.viewport.height,
+                "right clicking the chat buttons offers to hide the chat, in a menu inside the window: " + rows(game));
+        clickTopRow(fixture);
+        ClientLayout hidden = game.layout;
+        check(game.chatCollapsed && hidden.chatCollapsed && hidden.chatboxBlock.equals(open.chatStrip)
+                        && !game.isContextMenuActive && game.outBuffer.position == position,
+                "choosing the row hides the chat without sending anything");
+        check(resizableUi(game).chatboxBounds.equals(hidden.chatStrip), "the chatbox panel shrinks to the strip");
+        Method privateChatY = client.class.getDeclaredMethod("privateChatY");
+        privateChatY.setAccessible(true);
+        check((int) privateChatY.invoke(game) == hidden.chatStrip.y - 28,
+                "split private chat moves down to sit above the strip");
+        hover(fixture, line);
+        check(rows(game).equals(java.util.List.of("Cancel", "Walk here")),
+                "the game view takes the hidden chat's place: " + rows(game));
+
+        rightClick(fixture, strip);
+        check(rows(game).equals(java.util.List.of("Cancel", "Show chatbox")), "the strip offers to show the chat again");
+        clickTopRow(fixture);
+        check(!game.chatCollapsed && !game.layout.chatCollapsed && game.layout.chatboxBlock.equals(open.chatboxBlock),
+                "choosing the row shows the chat again");
+
+        game.setChatCollapsed(true);
+        game.publicChatMode = 0;
+        Point publicButton = new Point(55, 484 + game.layout.chatboxDy);
+        fixture.sample(publicButton, publicButton);
+        game.anInt28 = 1;
+        game.method39(true);
+        check(!game.chatCollapsed && game.publicChatMode == 0 && game.outBuffer.position == position,
+                "a mode button first shows the hidden chat without changing its mode");
+        fixture.sample(publicButton, publicButton);
+        game.anInt28 = 1;
+        game.method39(true);
+        check(game.publicChatMode == 1, "the next click changes the mode");
+        game.publicChatMode = 0;
+        game.outBuffer.position = position;
+
+        for (int state = 0; state < 6; state++) {
+            game.setChatCollapsed(true);
+            game.anInt988 = state == 0 ? 123 : -1;
+            game.anInt1191 = state == 1 ? 123 : -1;
+            game.aString1058 = state == 2 ? "Continue" : null;
+            game.chatboxInterfaceType = state == 3 ? 1 : 0;
+            game.aBoolean866 = state == 4;
+            game.chatActive = state == 5;
+            check(game.chatCollapsed, "nothing shows the chat before the next game cycle, state " + state);
+            game.showChatWhenNeeded();
+            check(!game.chatCollapsed && !game.layout.chatCollapsed,
+                    "a dialogue, a prompt or the chat line shows the hidden chat, state " + state);
+            rightClick(fixture, strip);
+            check(!game.isContextMenuActive && game.anInt1183 == 1,
+                    "the chat cannot be hidden while it has something to show, state " + state);
+        }
+        game.anInt988 = game.anInt1191 = -1;
+        game.aString1058 = null;
+        game.chatboxInterfaceType = 0;
+        game.aBoolean866 = false;
+        game.chatActive = false;
+        game.setChatCollapsed(true);
+        game.showChatWhenNeeded();
+        check(game.chatCollapsed, "an idle chatbox stays hidden");
+        game.setChatCollapsed(false);
+
+        Fixture fixed = new Fixture(false);
+        fixed.game.loginScreenFont = game.loginScreenFont;
+        Point fixedStrip = new Point(450, 484);
+        rightClick(fixed, fixedStrip);
+        check(!fixed.game.isContextMenuActive && fixed.game.anInt1183 == 1, "the fixed chat buttons offer nothing");
+        ClientLayout fixedLayout = fixed.game.layout;
+        fixed.game.setChatCollapsed(true);
+        check(fixed.game.layout == fixedLayout, "the fixed layout keeps its chat");
+        fixed.game.anInt988 = 123;
+        fixed.game.showChatWhenNeeded();
+        check(fixed.game.chatCollapsed && fixed.game.layout == fixedLayout,
+                "a dialogue in the fixed layout keeps the choice for the next switch to resizable");
+    }
+
+    private static void rightClick(Fixture fixture, Point point) {
+        hover(fixture, point);
+        fixture.game.anInt28 = 2;
+        fixture.game.updateMouseClicks();
+    }
+
+    /** Clicks the top row of the open menu, which sits in the game view's area. */
+    private static void clickTopRow(Fixture fixture) {
+        client game = fixture.game;
+        Point row = new Point(game.layout.viewport.x + game.anInt1305 + 10, game.layout.viewport.y + game.anInt1306 + 26);
+        fixture.sample(row, row);
+        game.anInt28 = 1;
+        game.updateMouseClicks();
+    }
+
+    private static ResizableUi resizableUi(client game) throws Exception {
+        Field field = client.class.getDeclaredField("resizableUi");
+        field.setAccessible(true);
+        return (ResizableUi) field.get(game);
     }
 
     private static void hover(Fixture fixture, Point point) {
