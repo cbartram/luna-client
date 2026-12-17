@@ -6567,7 +6567,7 @@ public class client extends JagApplet {
     }
 
     public void drawPrivateChat() {
-        if (splitPrivateChat == 0 && !layout.resizable) {
+        if (splitPrivateChat == 0) {
             return;
         }
         JagFont class50_sub1_sub1_sub2 = fontChatboxButtons;
@@ -6618,12 +6618,6 @@ public class client extends JagApplet {
                     int k1 = privateChatY() - j * 13;
                     class50_sub1_sub1_sub2.drawString_474("To " + s + ": " + aStringArray1298[k], 2245, 4, 0, k1);
                     class50_sub1_sub1_sub2.drawString_474("To " + s + ": " + aStringArray1298[k], 2245, 4, 65535, k1 - 1);
-                    if (++j >= 5)
-                        return;
-                }
-                if (l == 9 && layout.resizable && isTradeMessageVisible(s)) {
-                    class50_sub1_sub1_sub2.drawString(aStringArray1298[k], SPECIAL_TRADE_MESSAGE_COLOR, 4,
-                            privateChatY() - j * 13 - 1, true, false);
                     if (++j >= 5)
                         return;
                 }
@@ -7444,7 +7438,7 @@ public class client extends JagApplet {
                             class50_sub1_sub1_sub2_1.drawString_474(s1 + " " + aStringArray1298[i1], 2245, 4, 0x7e3200, k1);
                         k++;
                     }
-                    if (j1 == 9 && !layout.resizable && isTradeMessageVisible(s1)) {
+                    if (j1 == 9 && isTradeMessageVisible(s1)) {
                         if (k1 > 0 && k1 < 110)
                             class50_sub1_sub1_sub2_1.drawString(aStringArray1298[i1], SPECIAL_TRADE_MESSAGE_COLOR, 4,
                                     k1, true, false);
@@ -9020,7 +9014,7 @@ public class client extends JagApplet {
 
     public void method111(int i) {
         i = 21 / i;
-        if (splitPrivateChat == 0 && !layout.resizable)
+        if (splitPrivateChat == 0)
             return;
         int j = 0;
         if (anInt1057 != 0)
@@ -9060,8 +9054,6 @@ public class client extends JagApplet {
                         return;
                 }
                 if (splitPrivateChat != 0 && (l == 5 || l == 6) && privateChatMode < 2 && ++j >= 5)
-                    return;
-                if (l == 9 && layout.resizable && isTradeMessageVisible(s) && ++j >= 5)
                     return;
             }
 
@@ -9160,7 +9152,7 @@ public class client extends JagApplet {
                 }
                 l++;
             }
-            if (j1 == 9 && !layout.resizable && isTradeMessageVisible(s))
+            if (j1 == 9 && isTradeMessageVisible(s))
                 l++;
         }
 
