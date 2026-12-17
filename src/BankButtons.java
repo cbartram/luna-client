@@ -64,8 +64,8 @@ final class BankButtons {
             ART_SEARCH = 4, ART_PLACEHOLDERS = 5, ART_COUNT = 6;
 
     private static final int OUTLINE = 0x0e0c09;
-    private static final int FACE = 0x4a3f30;
-    private static final int HOVERED_FACE = 0x5c4f3c;
+    static final int FACE = 0x4a3f30;
+    static final int HOVERED_FACE = 0x5c4f3c;
     private static final int SELECTED_FACE = 0x6e5e47;
     private static final int LIGHT_EDGE = 0x73654d;
     private static final int DARK_EDGE = 0x2a241b;
@@ -287,7 +287,7 @@ final class BankButtons {
     }
 
     /** A bevelled box lit from the top left, like the tab row's. */
-    private static void box(int x, int y, int width, int height, int face) {
+    static void box(int x, int y, int width, int height, int face) {
         Drawable.drawFullRect(x, y, width, height, face);
         Drawable.drawRect(x, y, width, height, OUTLINE);
         Drawable.drawHorizontalLine(LIGHT_EDGE, x + 1, y + 1, width - 2);

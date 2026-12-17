@@ -88,6 +88,8 @@ final class ModernSprites {
     private RgbSprite[] xpButton;
     /** The bank's bottom row buttons and icons, see {@link BankButtons#ART_COUNT}, or null when the cache lacks one. */
     private RgbSprite[] bankButtons;
+    /** The equipment tab buttons' art, see {@link EquipmentButtons#ART_COUNT}, or null when the cache lacks one. */
+    private RgbSprite[] equipmentButtons;
     /** The newer interface sprites read so far by sheet and index, null for those the newer cache lacks. */
     private final Map<String, RgbSprite> interfaceSprites = new HashMap<>();
     /** What each 377 interface sprite seen so far is drawn as. */
@@ -218,6 +220,11 @@ final class ModernSprites {
         return active ? bankButtons : null;
     }
 
+    /** The newer equipment tab button sprites, or null when the 377 art is drawn or the cache lacks them. */
+    RgbSprite[] equipmentButtonArtwork() {
+        return active ? equipmentButtons : null;
+    }
+
     /** The stone highlight of a selected tab. */
     IndexedSprite tabStone(int tab) {
         return tabStones[tab];
@@ -343,12 +350,14 @@ final class ModernSprites {
         StatusOrbs.Artwork orbArt = readOrbs(cache);
         RgbSprite[] xpButtonArt = readXpButton(cache);
         RgbSprite[] bankButtonArt = readBankButtons(cache);
+        RgbSprite[] equipmentButtonArt = readEquipmentButtons(cache);
         // everything is read before anything is kept, so a cache that lacks a sprite leaves no half built art
         System.arraycopy(stones, 0, tabStones, 0, TABS);
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
         orbs = orbArt;
         xpButton = xpButtonArt;
         bankButtons = bankButtonArt;
+        equipmentButtons = equipmentButtonArt;
         sidebarRows = rows;
         modernResizable = resizableArt;
         modernFixed = fixedArt;
@@ -515,6 +524,27 @@ final class ModernSprites {
         RgbSprite[] sprites = {rgbSprite(cache, "miscgraphics", 0), rgbSprite(cache, "miscgraphics", 9),
                 rgbSprite(cache, "bankbuttons", 0), rgbSprite(cache, "bankbuttons", 1),
                 rgbSprite(cache, "bankbuttons", 2), rgbSprite(cache, "bankbuttons", 7)};
+        for (RgbSprite sprite : sprites) {
+            if (sprite == null) return null;
+        }
+        return sprites;
+    }
+
+    /**
+     * Reads the equipment tab buttons' art: the stone button border ({@code v2_stone_button} 0 to 7), the border of a
+     * hovered button ({@code v2_stone_button_in} 0 to 7), and the items kept on death and guide prices icons
+     * ({@code options_icons} 18 and 28).
+     *
+     * @return the sprites in {@link EquipmentButtons#ART_COUNT} order, or null when the cache lacks any of them
+     */
+    static RgbSprite[] readEquipmentButtons(OsrsSpriteCache cache) throws IOException {
+        RgbSprite[] sprites = new RgbSprite[EquipmentButtons.ART_COUNT];
+        for (int piece = 0; piece < EquipmentButtons.BORDER_PIECES; piece++) {
+            sprites[EquipmentButtons.ART_BORDER + piece] = rgbSprite(cache, "v2_stone_button", piece);
+            sprites[EquipmentButtons.ART_HOVERED_BORDER + piece] = rgbSprite(cache, "v2_stone_button_in", piece);
+        }
+        sprites[EquipmentButtons.ART_ICONS + EquipmentButtons.ITEMS_KEPT_ON_DEATH] = rgbSprite(cache, "options_icons", 18);
+        sprites[EquipmentButtons.ART_ICONS + EquipmentButtons.GUIDE_PRICES] = rgbSprite(cache, "options_icons", 28);
         for (RgbSprite sprite : sprites) {
             if (sprite == null) return null;
         }

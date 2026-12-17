@@ -36,6 +36,7 @@ public final class ResizableClientInputTest {
                 xpButtonInput();
                 bankButtonInput();
                 bankTabInput();
+                equipmentButtonInput();
                 optionsPanelInput();
                 loginAndFullscreenInput();
                 dragOwnership();
@@ -529,6 +530,85 @@ public final class ResizableClientInputTest {
                 fixture.game.generateContextOptions(-521);
                 check(fixture.game.anInt1183 == 1 && bank.anIntArray276[0] == 55,
                         "a bank layout without the bank's inventory has no tab row in " + mode);
+            }
+        } finally {
+            JagInterface.interfaces = previous;
+        }
+    }
+
+    /**
+     * The equipment tab's buttons offer their option over every pixel of their box in both layouts, a click sends
+     * their virtual button and clears a selected item, and they are gone on any other tab or under a side interface.
+     */
+    private static void equipmentButtonInput() throws Exception {
+        JagInterface[] previous = JagInterface.interfaces;
+        try {
+            JagInterface.interfaces = new JagInterface[20050];
+            // the equipment tab, the interface the fixture gives every other tab, and an interface over the side panel
+            for (int id : new int[] {EquipmentButtons.EQUIPMENT_INTERFACE, 1, 3213}) {
+                JagInterface empty = new JagInterface();
+                empty.id = id;
+                empty.type = 0;
+                empty.width = 190;
+                empty.height = 261;
+                empty.anIntArray258 = new int[0];
+                empty.anIntArray232 = new int[0];
+                empty.anIntArray276 = new int[0];
+                JagInterface.interfaces[id] = empty;
+            }
+            Field hovered = client.class.getDeclaredField("equipmentButtonHovered");
+            hovered.setAccessible(true);
+            for (boolean resizable : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, true);
+                ClientLayout layout = fixture.game.layout;
+                String mode = resizable ? "resizable" : "fixed";
+                fixture.game.tabId = EquipmentButtons.EQUIPMENT_TAB;
+                fixture.game.anIntArray1081[EquipmentButtons.EQUIPMENT_TAB] = EquipmentButtons.EQUIPMENT_INTERFACE;
+                fixture.game.anInt1089 = -1;
+                for (int button = 0; button < EquipmentButtons.COUNT; button++) {
+                    int size = EquipmentButtons.SIZE;
+                    for (Point corner : new Point[] {new Point(0, 0), new Point(size - 1, size - 1)}) {
+                        Point point = new Point(layout.inventory.x + EquipmentButtons.left(button) + corner.x,
+                                layout.inventory.y + EquipmentButtons.TOP + corner.y);
+                        fixture.sample(point, point);
+                        fixture.game.anInt1146 = 1;
+                        boolean entering = hovered.getInt(fixture.game) != button;
+                        fixture.game.aBoolean1181 = false;
+                        fixture.game.generateContextOptions(-521);
+                        check(fixture.game.aBoolean1181 == entering,
+                                "the side panel is redrawn when the mouse enters a button, and only then, in " + mode);
+                        int top = fixture.game.anInt1183 - 1;
+                        check(top == 1 && fixture.game.rightClickOptions[top].equals(EquipmentButtons.OPTIONS[button]),
+                                "the equipment tab offers " + EquipmentButtons.OPTIONS[button] + " in " + mode + ": "
+                                        + fixture.game.rightClickOptions[Math.max(0, top)]);
+                        check(hovered.getInt(fixture.game) == button, "and shows the button hovered in " + mode);
+                        checkButtonClick(fixture, EquipmentButtons.VIRTUAL_BUTTONS[button],
+                                EquipmentButtons.OPTIONS[button] + " in " + mode);
+                        check(fixture.game.anInt1146 == 0, "an equipment tab button clears a selected item in " + mode);
+                    }
+                }
+                Point beside = new Point(layout.inventory.x + EquipmentButtons.left(EquipmentButtons.GUIDE_PRICES) - 1,
+                        layout.inventory.y + EquipmentButtons.TOP + 4);
+                fixture.sample(beside, beside);
+                fixture.game.aBoolean1181 = false;
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1 && hovered.getInt(fixture.game) == -1 && fixture.game.aBoolean1181,
+                        "nothing is offered beside the buttons, and leaving one redraws the panel, in " + mode);
+
+                Point over = new Point(layout.inventory.x + EquipmentButtons.left(EquipmentButtons.ITEMS_KEPT_ON_DEATH) + 4,
+                        layout.inventory.y + EquipmentButtons.TOP + 4);
+                fixture.sample(over, over);
+                fixture.game.tabId = 3;
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "another tab has no equipment buttons in " + mode);
+                fixture.game.tabId = EquipmentButtons.EQUIPMENT_TAB;
+                fixture.game.anInt1089 = 3213;
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "nor does an interface over the side panel in " + mode);
+                fixture.game.anInt1089 = -1;
+                fixture.game.anIntArray1081[EquipmentButtons.EQUIPMENT_TAB] = 1;
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 1, "nor a server's own interface in the equipment tab in " + mode);
             }
         } finally {
             JagInterface.interfaces = previous;

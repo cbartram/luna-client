@@ -438,6 +438,22 @@ public final class ModernSpritesTest {
                             "XP drops button sprites " + other + " and " + state + " differ");
                 }
             }
+            RgbSprite[] equipment = ModernSprites.readEquipmentButtons(cache);
+            check(equipment != null && equipment.length == EquipmentButtons.ART_COUNT,
+                    "the cache has the equipment tab buttons");
+            for (int art = 0; art < equipment.length; art++) {
+                RgbSprite sprite = equipment[art];
+                int box = art < EquipmentButtons.ART_ICONS ? 9 : 32;
+                check(sprite.width_1494 == box && sprite.height_1495 == box && sprite.attrib_492 >= 0
+                                && sprite.attrib_1493 >= 0 && sprite.attrib_492 + sprite.width_1490 <= box
+                                && sprite.attrib_1493 + sprite.height_1491 <= box,
+                        "equipment tab button sprite " + art + " fills a " + box + " pixel box and stays inside it");
+            }
+            for (int piece = 0; piece < EquipmentButtons.BORDER_PIECES; piece++) {
+                check(!java.util.Arrays.equals(equipment[EquipmentButtons.ART_BORDER + piece].pixels_1489,
+                                equipment[EquipmentButtons.ART_HOVERED_BORDER + piece].pixels_1489),
+                        "the hovered border piece " + piece + " differs");
+            }
             for (int tab = 0; tab < ModernSprites.TABS; tab++) {
                 check(tab == 7 || cache.contains("side_icons," + tab), "the cache has the icon of tab " + tab);
             }

@@ -66,6 +66,8 @@ public class client extends JagApplet {
     private static final int COMPASS_ACTION = 10020;
     /** Menu actions of the bank's deposit buttons: this value plus 0 for the inventory or 1 for worn items. */
     private static final int BANK_BUTTON_ACTION = 10040;
+    /** Menu actions of the equipment tab's buttons: this value plus an {@link EquipmentButtons} button. */
+    private static final int EQUIPMENT_BUTTON_ACTION = 10060;
     /** Menu actions of the bank's search button, its quantity buttons and the X button's "Set custom quantity". */
     private static final int BANK_SEARCH_ACTION = 10044, BANK_QUANTITY_ACTION = 10050,
             BANK_CUSTOM_QUANTITY_ACTION = 10051;
@@ -710,6 +712,8 @@ public class client extends JagApplet {
     boolean quickPrayerSetup;
     /** The icon each bank deposit button shows, chosen again every frame for the 377 or newer art. */
     private final IndexedSprite[] bankButtonIcons = new IndexedSprite[BankButtons.DEPOSIT_BUTTONS.length];
+    /** The equipment tab button under the mouse, or -1, see {@link EquipmentButtons}. */
+    private int equipmentButtonHovered = -1;
     /** The bank's tab row and tab views. */
     final BankTabs bankTabs = new BankTabs();
     /** The bank search, which shows only the items whose names hold the text typed into its prompt. */
@@ -1348,6 +1352,49 @@ public class client extends JagApplet {
             int deposit = button - BankButtons.DEPOSIT_INVENTORY;
             addClientOption(BankButtons.DEPOSIT_OPTIONS[deposit], BANK_BUTTON_ACTION + deposit);
         }
+    }
+
+    /** The equipment tab button under the mouse while the equipment tab is shown, or -1. */
+    int equipmentButtonOver() {
+        if (!EquipmentButtons.shown(tabId, anInt1089, anIntArray1081) || !layout.isInInventory(super.mouseX, super.mouseY))
+            return -1;
+        return EquipmentButtons.at(super.mouseX - layout.inventory.x, super.mouseY - layout.inventory.y);
+    }
+
+    /**
+     * Offers the equipment tab button under the mouse as the menu, and redraws the side panel when the button under the
+     * mouse changes.
+     */
+    private void updateEquipmentButtonInput() {
+        int button = equipmentButtonOver();
+        if (button != -1) addClientOption(EquipmentButtons.OPTIONS[button], EQUIPMENT_BUTTON_ACTION + button);
+        if (button != equipmentButtonHovered) {
+            equipmentButtonHovered = button;
+            aBoolean1181 = true;
+        }
+    }
+
+    /**
+     * Draws the equipment tab's buttons into the side panel image, with the newer art, or with the skull shown over
+     * players' heads and a pile of coins.
+     */
+    private void drawEquipmentButtons() {
+        RgbSprite[] art = modernSprites.equipmentButtonArtwork();
+        RgbSprite[] icons = null;
+        if (art == null) {
+            icons = new RgbSprite[EquipmentButtons.COUNT];
+            if (aClass50_Sub1_Sub1_Sub1Array1288 != null)
+                icons[EquipmentButtons.ITEMS_KEPT_ON_DEATH] = aClass50_Sub1_Sub1_Sub1Array1288[0];
+            icons[EquipmentButtons.GUIDE_PRICES] = ItemDefinition.method221((byte) -33, 0,
+                    EquipmentButtons.COINS_ICON_AMOUNT, EquipmentButtons.COINS);
+        }
+        EquipmentButtons.draw(isContextMenuActive ? -1 : equipmentButtonHovered, icons, art);
+    }
+
+    /** Clicks the server's virtual button behind an equipment tab button, which opens its screen. */
+    void useEquipmentButton(int button) {
+        sendButtonClick(EquipmentButtons.VIRTUAL_BUTTONS[button]);
+        finishClientAction();
     }
 
     /** Adds a row that clicks one of the bank's own Select buttons, as hovering it would. */
@@ -9419,6 +9466,7 @@ public class client extends JagApplet {
                 method66(layout.inventory.y, JagInterface.forId(anIntArray1081[tabId]), 1, 0, layout.inventory.x, super.mouseX, 23658,
                         super.mouseY);
             }
+        updateEquipmentButtonInput();
         hideSkillPopup();
         if (anInt915 != anInt1280) {
             aBoolean1181 = true;
@@ -11155,6 +11203,10 @@ public class client extends JagApplet {
         }
         if (i1 >= BANK_BUTTON_ACTION && i1 < BANK_BUTTON_ACTION + BankButtons.DEPOSIT_BUTTONS.length) {
             useBankButton(i1 - BANK_BUTTON_ACTION);
+            return;
+        }
+        if (i1 >= EQUIPMENT_BUTTON_ACTION && i1 < EQUIPMENT_BUTTON_ACTION + EquipmentButtons.COUNT) {
+            useEquipmentButton(i1 - EQUIPMENT_BUTTON_ACTION);
             return;
         }
         if (i1 == BANK_QUANTITY_ACTION) {
@@ -13318,6 +13370,8 @@ public class client extends JagApplet {
             drawOptionsPanel();
         else if (anIntArray1081[tabId] != -1)
             drawInterface(0, 0, JagInterface.forId(anIntArray1081[tabId]), 0, 8);
+        if (EquipmentButtons.shown(tabId, anInt1089, anIntArray1081))
+            drawEquipmentButtons();
         drawPanel(inventoryImage, layout.inventory, ClientLayout.INVENTORY_ALPHA);
         gameViewportImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
