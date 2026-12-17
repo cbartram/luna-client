@@ -5,6 +5,7 @@ import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
@@ -34,6 +35,7 @@ public final class ResizableClientInputTest {
                 statusOrbInput();
                 compassInput();
                 xpButtonInput();
+                worldMapButtonInput();
                 bankButtonInput();
                 bankTabInput();
                 equipmentButtonInput();
@@ -822,6 +824,127 @@ public final class ResizableClientInputTest {
             }
         } finally {
             client.settings.xpDrops = previous;
+        }
+    }
+
+    /**
+     * The world map button below the minimap offers Open (its left click) and Pop out in both layouts. A left click
+     * opens the map without walking or sending anything, clicks on the open map never reach the game, and Esc closes
+     * it.
+     */
+    private static void worldMapButtonInput() throws Exception {
+        for (boolean resizable : new boolean[] {false, true}) {
+            for (boolean orbs : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, orbs);
+                fixture.game.loginScreenFont = new JagFont(new InputFontArchive(), "fixture", false);
+                ClientLayout layout = fixture.game.layout;
+                client.thisPlayer = new Player();
+                client.thisPlayer.unitX = 50 * 128 + 64;
+                client.thisPlayer.unitY = 50 * 128 + 64;
+                client.thisPlayer.walkingQueueX[0] = 50;
+                client.thisPlayer.walkingQueueY[0] = 50;
+                fixture.game.minimapState = 0;
+                fixture.game.topLeftTileX = 3150;
+                fixture.game.topLeftTileY = 3150;
+                fixture.game.worldMap = new WorldMap(new WorldMapCache(new WorldMapCache.Source() {
+                    public boolean exists(int regionX, int regionY) {
+                        return false;
+                    }
+
+                    public byte[] terrain(int regionX, int regionY) {
+                        return null;
+                    }
+
+                    public byte[] locs(int regionX, int regionY) {
+                        return null;
+                    }
+                }, null), WorldMapView.areas(new int[] {50 << 8 | 50}));
+                fixture.game.worldMap.update(3200.5, 3200.5);
+                String mode = (resizable ? "resizable" : "fixed") + (orbs ? " with orbs" : "");
+
+                Point button = new Point(layout.worldMapButton.x + MinimapButton.WORLD_MAP_SIZE / 2,
+                        layout.worldMapButton.y + MinimapButton.WORLD_MAP_SIZE / 2);
+                check(layout.isOverWorldMapButton(button.x, button.y) && !layout.isInViewport(button.x, button.y)
+                                && !layout.isOverXpButton(button.x, button.y)
+                                && layout.statusOrbOver(button.x, button.y) == -1,
+                        "the world map button is its own target in " + mode);
+                Point physical = fixture.ui == null ? button
+                        : fixture.ui.toScreen(button.x, button.y, ResizableUi.ORBS);
+                check(fixture.ui == null || fixture.ui.panelAt(physical.x, physical.y) == ResizableUi.ORBS,
+                        "the resizable button takes input with the orbs in " + mode);
+
+                fixture.sample(physical, physical);
+                fixture.game.generateContextOptions(-521);
+                check(fixture.game.anInt1183 == 3
+                                && fixture.game.rightClickOptions[2].equals("Open @gre@World Map")
+                                && fixture.game.rightClickOptions[1].equals("Pop out @gre@World Map"),
+                        "hovering the button offers only its own rows in " + mode);
+                fixture.game.anInt28 = 2;
+                fixture.game.updateMouseClicks();
+                check(fixture.game.isContextMenuActive && fixture.game.anInt1304 == ClientLayout.AREA_VIEWPORT,
+                        "right clicking the button opens its menu beside it in " + mode);
+                fixture.game.isContextMenuActive = false;
+
+                int position = fixture.game.outBuffer.position;
+                fixture.game.anInt1146 = 1;
+                fixture.game.anInt28 = 1;
+                fixture.game.updateClicks();
+                check(fixture.game.worldMapOpen(), "clicking the button opens the map in " + mode);
+                check(fixture.game.walkCalls == 0 && fixture.game.outBuffer.position == position,
+                        "clicking the button never walks or sends anything in " + mode);
+                check(fixture.game.anInt1146 == 0, "opening the map drops a selected item in " + mode);
+                check(fixture.game.worldMap.view().centreX() == 3200.5, "the map opens on the player in " + mode);
+
+                // clicks on the open map over the minimap and the game view, where they would walk
+                Point minimap = new Point(layout.minimap.x + 98, layout.minimap.y + 100);
+                Point world = new Point(layout.viewport.x + 200, layout.viewport.y + 150);
+                for (Point spot : new Point[] {minimap, world}) {
+                    Point screen = fixture.ui == null ? spot : fixture.ui.toScreen(spot.x, spot.y, ClientLayout.AREA_VIEWPORT);
+                    fixture.sample(screen, screen);
+                    fixture.game.generateContextOptions(-521);
+                    fixture.game.anInt28 = 1;
+                    fixture.game.anInt21 = 0;
+                    fixture.game.updateClicks();
+                }
+                check(fixture.game.walkCalls == 0 && fixture.game.outBuffer.position == position,
+                        "clicks on the open map never walk or send anything in " + mode);
+                fixture.game.keyStatus[1] = 1;
+                check(!fixture.game.cameraKeyHeld(1), "a held arrow key does not turn the camera behind the map in " + mode);
+                fixture.game.keyStatus[1] = 0;
+
+                fixture.game.inputBuffer[fixture.game.anInt35] = 27;
+                fixture.game.anInt35 = fixture.game.anInt35 + 1 & 0x7f;
+                fixture.game.updateChatbox();
+                check(!fixture.game.worldMapOpen(), "Esc closes the map in " + mode);
+                Point screen = fixture.ui == null ? minimap : fixture.ui.toScreen(minimap.x, minimap.y, ResizableUi.MINIMAP);
+                fixture.sample(screen, screen);
+                fixture.game.generateContextOptions(-521);
+                fixture.game.anInt28 = 1;
+                fixture.game.updateClicks();
+                check(fixture.game.walkCalls == 1, "once the map is closed the same minimap click walks in " + mode);
+
+                // Ctrl+M opens and closes the map once per press, and logging out closes it
+                fixture.game.keyCodeHeld[KeyEvent.VK_CONTROL] = true;
+                fixture.game.keyCodeHeld[KeyEvent.VK_M] = true;
+                fixture.game.updateWorldMap();
+                check(fixture.game.worldMapOpen(), "Ctrl+M opens the map in " + mode);
+                fixture.game.updateWorldMap();
+                check(fixture.game.worldMapOpen(), "holding Ctrl+M does not close it again in " + mode);
+                fixture.game.keyCodeHeld[KeyEvent.VK_M] = false;
+                fixture.game.updateWorldMap();
+                fixture.game.keyCodeHeld[KeyEvent.VK_M] = true;
+                fixture.game.updateWorldMap();
+                check(!fixture.game.worldMapOpen(), "pressing Ctrl+M again closes it in " + mode);
+                fixture.game.keyCodeHeld[KeyEvent.VK_CONTROL] = false;
+                fixture.game.keyCodeHeld[KeyEvent.VK_M] = false;
+                fixture.game.openWorldMap();
+                fixture.game.isLoggedIn = false;
+                fixture.game.updateWorldMap();
+                check(!fixture.game.worldMapOpen(), "logging out closes the map in " + mode);
+                fixture.game.openWorldMap();
+                check(!fixture.game.worldMapOpen(), "the map does not open on the login screen in " + mode);
+                fixture.game.isLoggedIn = true;
+            }
         }
     }
 

@@ -50,13 +50,15 @@ public final class ClientLayout {
     public final Rectangle viewport;
     public final Rectangle minimap;
     /**
-     * The area the status orbs and the XP drops button are drawn in, on the left of the minimap: {@link #xpButton}, and
-     * while the orbs are shown also {@link StatusOrbs#SPACIOUS_BOUNDS} when {@link #spaciousOrbs} is set, otherwise
+     * The area the status orbs and the minimap buttons are drawn in: {@link #xpButton} and {@link #worldMapButton},
+     * and while the orbs are shown also {@link StatusOrbs#SPACIOUS_BOUNDS} when {@link #spaciousOrbs} is set, otherwise
      * {@link StatusOrbs#BOUNDS}.
      */
     public final Rectangle orbs;
     /** The XP drops button left of the compass, see {@link MinimapButton#XP_DROPS}. It is shown in both layouts. */
     public final Rectangle xpButton;
+    /** The world map button below the minimap, see {@link MinimapButton#WORLD_MAP}. It is shown in both layouts. */
+    public final Rectangle worldMapButton;
     /** The inventory / selected tab contents. */
     public final Rectangle inventory;
     public final Rectangle chatbox;
@@ -196,16 +198,21 @@ public final class ClientLayout {
         spaciousOrbs = resizable && minimap.y + spacious.y + spacious.height <= inventoryBlock.y;
         Rectangle button = MinimapButton.XP_DROPS.bounds();
         xpButton = new Rectangle(minimap.x + button.x, minimap.y + button.y, button.width, button.height);
+        Rectangle mapButton = MinimapButton.WORLD_MAP.bounds();
+        worldMapButton = new Rectangle(minimap.x + mapButton.x, minimap.y + mapButton.y, mapButton.width,
+                mapButton.height);
+        // the browser's Rectangle has no union
+        int left = Math.min(mapButton.x, button.x), top = Math.min(mapButton.y, button.y);
+        int right = Math.max(mapButton.x + mapButton.width, button.x + button.width);
+        int bottom = Math.max(mapButton.y + mapButton.height, button.y + button.height);
         if (statusOrbs) {
             Rectangle orbBounds = StatusOrbs.bounds(spaciousOrbs);
-            // the browser's Rectangle has no union
-            int left = Math.min(orbBounds.x, button.x), top = Math.min(orbBounds.y, button.y);
-            int right = Math.max(orbBounds.x + orbBounds.width, button.x + button.width);
-            int bottom = Math.max(orbBounds.y + orbBounds.height, button.y + button.height);
-            orbs = new Rectangle(minimap.x + left, minimap.y + top, right - left, bottom - top);
-        } else {
-            orbs = new Rectangle(xpButton.x, xpButton.y, xpButton.width, xpButton.height);
+            left = Math.min(left, orbBounds.x);
+            top = Math.min(top, orbBounds.y);
+            right = Math.max(right, orbBounds.x + orbBounds.width);
+            bottom = Math.max(bottom, orbBounds.y + orbBounds.height);
         }
+        orbs = new Rectangle(minimap.x + left, minimap.y + top, right - left, bottom - top);
 
         privateChatY = resizable ? chatbox.y - chatShift - 28 : 329;
         fullscreenInterfaceX = resizable ? Math.max(0, (clientWidth - FIXED_WIDTH) / 2) : 0;
@@ -268,7 +275,7 @@ public final class ClientLayout {
     public boolean isOverPanel(int x, int y, boolean chatClickThrough) {
         return resizable && ((minimap.contains(x, y) && (!ResizableMinimap.enabled()
                 || ResizableMinimap.contains(x - minimap.x, y - minimap.y)))
-                || isOverStatusOrb(x, y) || isOverXpButton(x, y)
+                || isOverStatusOrb(x, y) || isOverXpButton(x, y) || isOverWorldMapButton(x, y)
                 || (inventoryBlock.contains(x, y) && (!ResizableSidebar.enabled()
                     || ResizableSidebar.contains(x - inventoryBlock.x, y - inventoryBlock.y)))
                 || (chatboxBlock.contains(x, y) && !(chatClickThrough && chatMessages.contains(x, y))));
@@ -292,6 +299,11 @@ public final class ClientLayout {
     /** True if the point is over the XP drops button, which is shown in both layouts. */
     public boolean isOverXpButton(int x, int y) {
         return MinimapButton.XP_DROPS.contains(x - minimap.x, y - minimap.y);
+    }
+
+    /** True if the point is over the world map button, which is shown in both layouts. */
+    public boolean isOverWorldMapButton(int x, int y) {
+        return MinimapButton.WORLD_MAP.contains(x - minimap.x, y - minimap.y);
     }
 
     /**

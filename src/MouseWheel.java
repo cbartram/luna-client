@@ -4,7 +4,8 @@ import java.awt.Point;
  * Turns mouse wheel movement into scrolling and zooming, on the game thread.
  * <p>
  * Over the chatbox, the side panel or an open interface the wheel scrolls what is under the mouse. Over the round
- * minimap it zooms the minimap, and over the rest of the game view it zooms the camera. Wheel movement is counted in
+ * minimap it zooms the minimap, and over the rest of the game view it zooms the camera. While the world map is open it
+ * zooms the map. Wheel movement is counted in
  * hundredths of a notch and is positive when the wheel turns towards the player, which scrolls down and zooms out.
  */
 final class MouseWheel {
@@ -79,6 +80,10 @@ final class MouseWheel {
         }
         int x = game.mouseX;
         int y = game.mouseY;
+        if (game.worldMapOpen()) {
+            game.worldMap.scroll(units, x, y);
+            return;
+        }
         if (game.anInt1053 != -1) {
             int pixels = scrollPixels(units);
             if (!scrollRoot(game, game.openInterfaceID, layout.fullscreenInterfaceX, layout.fullscreenInterfaceY, x, y,
@@ -87,7 +92,7 @@ final class MouseWheel {
             }
             return;
         }
-        if (layout.isOverStatusOrb(x, y) || layout.isOverXpButton(x, y)) {
+        if (layout.isOverStatusOrb(x, y) || layout.isOverXpButton(x, y) || layout.isOverWorldMapButton(x, y)) {
             return;
         }
         if (layout.minimap.contains(x, y)

@@ -92,7 +92,7 @@ final class CameraDrag {
     static boolean canStart(client game) {
         ClientLayout layout = game.layout;
         if (!client.settings.middleMouseCamera || !game.isLoggedIn || layout == null || game.isContextMenuActive
-                || game.anInt1053 != -1) {
+                || game.anInt1053 != -1 || game.worldMapOpen()) {
             return false;
         }
         int x = game.mouseX, y = game.mouseY;

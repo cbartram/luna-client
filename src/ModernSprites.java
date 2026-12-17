@@ -86,6 +86,8 @@ final class ModernSprites {
     private StatusOrbs.Artwork orbs;
     /** The XP drops button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
     private RgbSprite[] xpButton;
+    /** The world map button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
+    private RgbSprite[] worldMapButton;
     /** The bank's bottom row buttons and icons, see {@link BankButtons#ART_COUNT}, or null when the cache lacks one. */
     private RgbSprite[] bankButtons;
     /** The equipment tab buttons' art, see {@link EquipmentButtons#ART_COUNT}, or null when the cache lacks one. */
@@ -213,6 +215,11 @@ final class ModernSprites {
     /** The newer XP drops button sprites, or null when the 377 art is drawn or the cache lacks them. */
     RgbSprite[] xpButtonArtwork() {
         return active ? xpButton : null;
+    }
+
+    /** The newer world map button sprites, or null when the 377 art is drawn or the cache lacks them. */
+    RgbSprite[] worldMapButtonArtwork() {
+        return active ? worldMapButton : null;
     }
 
     /** The newer bank button sprites, or null when the 377 art is drawn or the cache lacks them. */
@@ -349,6 +356,7 @@ final class ModernSprites {
         }
         StatusOrbs.Artwork orbArt = readOrbs(cache);
         RgbSprite[] xpButtonArt = readXpButton(cache);
+        RgbSprite[] worldMapButtonArt = readWorldMapButton(cache);
         RgbSprite[] bankButtonArt = readBankButtons(cache);
         RgbSprite[] equipmentButtonArt = readEquipmentButtons(cache);
         // everything is read before anything is kept, so a cache that lacks a sprite leaves no half built art
@@ -356,6 +364,7 @@ final class ModernSprites {
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
         orbs = orbArt;
         xpButton = xpButtonArt;
+        worldMapButton = worldMapButtonArt;
         bankButtons = bankButtonArt;
         equipmentButtons = equipmentButtonArt;
         sidebarRows = rows;
@@ -511,6 +520,42 @@ final class ModernSprites {
         RgbSprite[] sprites = new RgbSprite[4];
         for (int state = 0; state < sprites.length; state++) sprites[state] = rgbSprite(cache, "orb_xp", state);
         return sprites[MinimapButton.PLAIN] == null ? null : sprites;
+    }
+
+    /**
+     * Builds the world map button from the newer game's world map orb: the 30 pixel {@code ring_30} with the 22 pixel
+     * {@code worldmap_icon} globe in its middle, frame 0 plain and frame 1 hovered. The orb has no switched on look, so
+     * the plain and hovered pictures also stand for the switched on states.
+     *
+     * @return the sprites in {@link MinimapButton} order, or null when the cache lacks the ring or the plain globe
+     */
+    static RgbSprite[] readWorldMapButton(OsrsSpriteCache cache) throws IOException {
+        RgbSprite ring = rgbSprite(cache, "ring_30", 0);
+        RgbSprite globe = rgbSprite(cache, "worldmap_icon", 0), hoveredGlobe = rgbSprite(cache, "worldmap_icon", 1);
+        if (ring == null || globe == null) return null;
+        RgbSprite plain = layered(ring, globe);
+        RgbSprite hovered = hoveredGlobe == null ? plain : layered(ring, hoveredGlobe);
+        return new RgbSprite[] {plain, plain, hovered, hovered};
+    }
+
+    /** A copy of a sprite with another drawn over its middle, both whole frames of the same kind as {@code rgbSprite}. */
+    static RgbSprite layered(RgbSprite under, RgbSprite over) {
+        RgbSprite result = new RgbSprite(under.width_1490, under.height_1491);
+        System.arraycopy(under.pixels_1489, 0, result.pixels_1489, 0, under.width_1490 * under.height_1491);
+        int left = (under.width_1490 - over.width_1490) / 2, top = (under.height_1491 - over.height_1491) / 2;
+        for (int y = 0; y < over.height_1491; y++) {
+            for (int x = 0; x < over.width_1490; x++) {
+                int colour = over.pixels_1489[x + y * over.width_1490];
+                int targetX = left + x, targetY = top + y;
+                if (colour != 0 && targetX >= 0 && targetY >= 0 && targetX < result.width_1490
+                        && targetY < result.height_1491) {
+                    result.pixels_1489[targetX + targetY * result.width_1490] = colour;
+                }
+            }
+        }
+        result.attrib_492 = under.attrib_492;
+        result.attrib_1493 = under.attrib_1493;
+        return result;
     }
 
     /**

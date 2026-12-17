@@ -124,6 +124,12 @@ game view takes the rest. Click any tab to open it again; a tab the server opens
 opens it too. With Keys close side panel on, the open tab's F key closes it as well. Transparent side panel draws the
 side panel's contents over the game view, under a light tint, without the stone background.
 
+The globe button below the minimap opens the world map over the game; Ctrl+M and `::worldmap` open it too. Drag it to
+look around, zoom with the mouse wheel or the + and - buttons, and switch between the surface, underground and special
+area maps with the button in its top left corner. A yellow arrow marks where you are, and Focus centres the map on you
+again. Esc or the X closes it. On the desktop, right click the globe and choose Pop out to open the map in its own
+window, which you can resize and keep open beside the game; the browser cannot open windows, so there it says so.
+
 # Share a client
 
 ```bash

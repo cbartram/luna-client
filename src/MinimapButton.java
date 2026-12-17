@@ -1,24 +1,20 @@
 import java.awt.Rectangle;
 
 /**
- * A round button beside the minimap, 27 pixels across like the orbs, such as the XP drops button left of the compass.
+ * A round button beside the minimap, such as the XP drops button left of the compass, 27 pixels across like the orbs,
+ * and the world map button below the minimap, 30 across like its newer art.
  * <p>
  * Positions are relative to the top left corner of the minimap panel, as for {@link StatusOrbs}, so both layouts place
  * a button the same way against the minimap. A button is drawn into an int pixel buffer, from the sprites of a newer
  * cache when they are loaded and otherwise as a stone disc with an icon, leaving the pixels outside it untouched.
  */
 final class MinimapButton {
-    /** The width and height of a button. */
+    /** The width and height of the XP drops button, and of the orbs. */
     static final int SIZE = 27;
+    /** The width and height of the world map button, the size of the newer game's {@code ring_30}. */
+    static final int WORLD_MAP_SIZE = 30;
     /** The newer cache's sprites of a button, in this order: plain, switched on, hovered, switched on and hovered. */
     static final int PLAIN = 0, ACTIVE = 1, HOVERED = 2, ACTIVE_HOVERED = 3;
-
-    private static final int RADIUS = SIZE / 2;
-    private static final int INNER_RADIUS = 10;
-    /** Squared distances from the centre that separate the outline, the ring and the inside, as for the orbs. */
-    private static final int OUTER_EDGE = RADIUS * RADIUS + RADIUS;
-    private static final int RING_EDGE = (RADIUS - 1) * (RADIUS - 1) + RADIUS - 1;
-    private static final int INNER_EDGE = INNER_RADIUS * INNER_RADIUS + INNER_RADIUS;
 
     private static final int OUTLINE = 0x0e0c09;
     private static final int RING = 0x6b5d43;
@@ -32,7 +28,7 @@ final class MinimapButton {
      * The XP drops button: left of the compass and above the hitpoints orb, as in the newer game, one pixel clear of the
      * resizable minimap's compass input circle.
      */
-    static final MinimapButton XP_DROPS = new MinimapButton(-28, 6, new String[] {
+    static final MinimapButton XP_DROPS = new MinimapButton(-28, 6, SIZE, new String[] {
             "#...#.####.",
             "#...#.#...#",
             ".#.#..#...#",
@@ -42,25 +38,54 @@ final class MinimapButton {
             "#...#.#....",
     });
 
-    /** The top left corner of the button's box, relative to the minimap origin. */
-    final int left, top;
-    private final String[] icon;
+    /**
+     * The world map button: in the bottom right corner of the minimap panel, as in the newer game, where it overlaps the
+     * rim of the round map a little, as the newer game's does. With the newer art it is {@code ring_30} holding the
+     * {@code worldmap_icon} globe.
+     */
+    static final MinimapButton WORLD_MAP = new MinimapButton(ClientLayout.MINIMAP_WIDTH - WORLD_MAP_SIZE,
+            ClientLayout.MINIMAP_HEIGHT - WORLD_MAP_SIZE, WORLD_MAP_SIZE, new String[] {
+            "...#####...",
+            ".##..#..##.",
+            ".#...#...#.",
+            "#....#....#",
+            "#....#....#",
+            "###########",
+            "#....#....#",
+            "#....#....#",
+            ".#...#...#.",
+            ".##..#..##.",
+            "...#####...",
+    });
 
-    private MinimapButton(int left, int top, String[] icon) {
+    /** The top left corner of the button's box, relative to the minimap origin, and its width and height. */
+    final int left, top, size;
+    private final String[] icon;
+    private final int radius, innerRadius;
+    /** Squared distances from the centre that separate the outline, the ring and the inside, as for the orbs. */
+    private final int outerEdge, ringEdge, innerEdge;
+
+    private MinimapButton(int left, int top, int size, String[] icon) {
         this.left = left;
         this.top = top;
+        this.size = size;
         this.icon = icon;
+        radius = (size - 1) / 2;
+        innerRadius = radius - 3;
+        outerEdge = radius * radius + radius;
+        ringEdge = (radius - 1) * (radius - 1) + radius - 1;
+        innerEdge = innerRadius * innerRadius + innerRadius;
     }
 
     /** The button's box, relative to the minimap origin. */
     Rectangle bounds() {
-        return new Rectangle(left, top, SIZE, SIZE);
+        return new Rectangle(left, top, size, size);
     }
 
     /** True if a point relative to the minimap origin is over the round button. */
     boolean contains(int x, int y) {
-        int dx = x - left - RADIUS, dy = y - top - RADIUS;
-        return dx * dx + dy * dy <= OUTER_EDGE;
+        int dx = x - left - radius, dy = y - top - radius;
+        return dx * dx + dy * dy <= outerEdge;
     }
 
     /**
@@ -80,21 +105,21 @@ final class MinimapButton {
             blit(pixels, width, height, sprite, boxX, boxY);
             return;
         }
-        int centreX = boxX + RADIUS, centreY = boxY + RADIUS;
+        int centreX = boxX + radius, centreY = boxY + radius;
         int ring = active ? ACTIVE_RING : RING;
         if (hovered) ring = shade(ring, 1.3);
-        for (int dy = -RADIUS; dy <= RADIUS; dy++) {
-            for (int dx = -RADIUS; dx <= RADIUS; dx++) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
                 int distance = dx * dx + dy * dy;
-                if (distance > OUTER_EDGE) continue;
+                if (distance > outerEdge) continue;
                 int colour;
-                if (distance > RING_EDGE) {
+                if (distance > ringEdge) {
                     colour = OUTLINE;
-                } else if (distance > INNER_EDGE) {
+                } else if (distance > innerEdge) {
                     // light from the top left gives the ring a bevel
                     colour = shade(ring, dx + dy < 0 ? 1.2 : 0.75);
                 } else {
-                    double light = 1.2 - 0.45 * (dx + dy + 2 * INNER_RADIUS) / (4.0 * INNER_RADIUS);
+                    double light = 1.2 - 0.45 * (dx + dy + 2 * innerRadius) / (4.0 * innerRadius);
                     colour = shade(INSIDE, hovered ? light + 0.25 : light);
                 }
                 plot(pixels, width, height, centreX + dx, centreY + dy, colour);

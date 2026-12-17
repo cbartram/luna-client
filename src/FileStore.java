@@ -14,7 +14,19 @@ public class FileStore {
 		maxSize = _maxSize;
 	}
 
-	public synchronized byte[] get(int id) {
+	/**
+	 * Every store shares {@link #tmpBuf} and the one data file, so reads and writes of all stores take one lock: the
+	 * on demand fetcher's thread and the game thread (the world map) both read stores.
+	 */
+	private static final Object LOCK = new Object();
+
+	public byte[] get(int id) {
+		synchronized (LOCK) {
+			return read(id);
+		}
+	}
+
+	private byte[] read(int id) {
 		try {
 			seek(id * 6, index);
 			int l;
@@ -68,14 +80,22 @@ public class FileStore {
 		}
 	}
 
-	public synchronized boolean put(int len, byte buf[], int id) {
-		boolean success = put(buf, id, true, len);
-		if (!success)
-			success = put(buf, id, false, len);
-		return success;
+	public boolean put(int len, byte buf[], int id) {
+		synchronized (LOCK) {
+			boolean success = put(buf, id, true, len);
+			if (!success)
+				success = put(buf, id, false, len);
+			return success;
+		}
 	}
 
-	public synchronized boolean put(byte buf[], int id, boolean overwrite, int len) {
+	public boolean put(byte buf[], int id, boolean overwrite, int len) {
+		synchronized (LOCK) {
+			return write(buf, id, overwrite, len);
+		}
+	}
+
+	private boolean write(byte buf[], int id, boolean overwrite, int len) {
 		try {
 			int sector;
 			if (overwrite) {

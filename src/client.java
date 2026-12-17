@@ -66,6 +66,8 @@ public class client extends JagApplet {
     private static final int FIRST_PRAYER_VARP = 83, LAST_PRAYER_VARP = 100;
     /** Menu action of the compass, which turns the camera to face north. */
     private static final int COMPASS_ACTION = 10020;
+    /** Menu actions of the world map button: open the map over the game, or in its own window on the desktop. */
+    static final int WORLD_MAP_ACTION = 10021, WORLD_MAP_POP_OUT_ACTION = 10022;
     /** Menu actions of the bank's deposit buttons: this value plus 0 for the inventory or 1 for worn items. */
     private static final int BANK_BUTTON_ACTION = 10040;
     /** Menu actions of the equipment tab's buttons: this value plus an {@link EquipmentButtons} button. */
@@ -692,6 +694,13 @@ public class client extends JagApplet {
      * Turns the camera while the middle mouse button is dragged over the game view.
      */
     final CameraDrag cameraDrag = new CameraDrag();
+
+    /** The world map, built once the cache is loaded; null if it could not be. */
+    WorldMap worldMap;
+    /** The picture of the open world map, as large as the client. */
+    private JagImageProducer worldMapImage;
+    /** True while the last frame showed the world map, so the game screen is drawn whole again after it closes. */
+    private boolean worldMapDrawn;
 
     /**
      * Separate presentation buffers for the rounded resizable panels.
@@ -1785,6 +1794,110 @@ public class client extends JagApplet {
         addClientOption((xpDrops.enabled() ? "Hide" : "Show") + " @gre@XP drops", XP_BUTTON_ACTION);
     }
 
+    /** Builds the world map from the loaded cache; without it the button and the shortcuts do nothing. */
+    private void loadWorldMap(Archive configArchive, Archive mediaArchive) {
+        try {
+            worldMap = WorldMap.load(this, configArchive, mediaArchive);
+        } catch (RuntimeException exception) {
+            System.err.println("The world map could not be loaded: " + exception);
+            worldMap = null;
+        }
+    }
+
+    boolean worldMapOpen() {
+        return worldMap != null && worldMap.isOpen();
+    }
+
+    /**
+     * Opens the world map over the game. Any menu, item drag, selected item or spell is dropped, as the map takes the
+     * mouse.
+     */
+    void openWorldMap() {
+        if (worldMap == null || !isLoggedIn) return;
+        isContextMenuActive = false;
+        anInt1113 = 0;
+        finishClientAction();
+        worldMap.open();
+    }
+
+    /** Opens the world map in its own window, which on the browser only reports that it cannot. */
+    void popOutWorldMap() {
+        if (worldMap == null) return;
+        finishClientAction();
+        worldMap.popOut();
+    }
+
+    void closeWorldMap() {
+        if (worldMap != null) worldMap.close();
+    }
+
+    /** The world map button's rows. The last row is the left click, which opens the map over the game. */
+    void addWorldMapButtonOptions() {
+        if (worldMap == null) return;
+        addClientOption("Pop out @gre@World Map", WORLD_MAP_POP_OUT_ACTION);
+        addClientOption("Open @gre@World Map", WORLD_MAP_ACTION);
+    }
+
+    /**
+     * Keeps the world map up to date once per game update: Ctrl+M, where the player is, the pop out window and the
+     * regions still to render. The map closes on logout.
+     */
+    void updateWorldMap() {
+        if (worldMap == null) return;
+        if (!isLoggedIn || thisPlayer == null) {
+            closeWorldMap();
+            worldMap.update(Double.NaN, Double.NaN);
+            return;
+        }
+        if (worldMap.ctrlMPressed(super.keyCodeHeld[KeyEvent.VK_CONTROL], super.keyCodeHeld[KeyEvent.VK_M])) {
+            if (worldMapOpen()) closeWorldMap();
+            else openWorldMap();
+        }
+        worldMap.update(topLeftTileX + thisPlayer.unitX / 128.0, topLeftTileY + thisPlayer.unitY / 128.0);
+        String message = worldMap.takeMessage();
+        if (message != null) pushMessage("", (byte) -123, message, 0);
+    }
+
+    /**
+     * Handles this update's click: the open world map takes it, otherwise the menu, the minimap, the tabs and the
+     * chatbox buttons do.
+     */
+    void updateClicks() {
+        if (worldMapOpen()) {
+            updateWorldMapMouse();
+            return;
+        }
+        updateMouseClicks();
+        if (anInt1053 == -1) {
+            updateMinimapClick();
+            processMouseClickOnTabs21();
+            method39(true);
+        }
+    }
+
+    /** Gives this update's mouse input to the open world map; nothing reaches the game behind it. */
+    private void updateWorldMapMouse() {
+        worldMap.mouse(super.anInt28, super.anInt29, super.anInt30, super.anInt21, super.mouseX, super.mouseY,
+                WorldMapWindow.supported());
+        super.anInt28 = 0;
+    }
+
+    /** Draws the open world map over the whole client, the way a full screen interface is drawn. */
+    private void drawWorldMap() {
+        int width = layout.resizable ? layout.viewport.width : clientWidth;
+        int height = layout.resizable ? layout.viewport.height : clientHeight;
+        if (worldMapImage == null || worldMapImage.width != width || worldMapImage.height != height) {
+            worldMapImage = new JagImageProducer(width, height, getParentComponent());
+        }
+        worldMapImage.pushPixels();
+        worldMap.draw(worldMapImage.pixels, width, height, fontChatboxButtons, font_p11_full, WorldMapWindow.supported());
+        drawInterfaceImage(worldMapImage, 0, 0, super.graphics);
+        if (gameViewportImage != null) {
+            gameViewportImage.pushPixels();
+            ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
+        }
+    }
+
     /** Opens the options tab at the XP drops page of the settings panel. */
     void openXpDropSetup() {
         setSidePanelClosed(false);
@@ -2817,12 +2930,7 @@ public class client extends JagApplet {
             aBoolean1240 = true;
             super.anInt28 = 0;
         }
-        updateMouseClicks();
-        if (anInt1053 == -1) {
-            updateMinimapClick();
-            processMouseClickOnTabs21();
-            method39(true);
-        }
+        updateClicks();
         if (super.anInt21 == 1 || super.anInt28 == 1)
             anInt1094++;
         if (anInt1284 != 0 || anInt1044 != 0 || currentlyHovered1129 != 0) {
@@ -2960,6 +3068,9 @@ public class client extends JagApplet {
      * The arrow keys always work; WASD only works while no text input is taking keystrokes.
      */
     public boolean cameraKeyHeld(int direction) {
+        // the open world map takes every key, so the camera behind it stays still
+        if (worldMapOpen())
+            return false;
         if (super.keyStatus[direction] == 1)
             return true;
         if (isTypingText())
@@ -3143,6 +3254,12 @@ public class client extends JagApplet {
             int key = readCharFromChatbox();
             if (key == -1)
                 break;
+            if (worldMapOpen()) {
+                // the map covers the chat, so keys typed over it would go nowhere the player can see
+                if (key == ESCAPE_KEY)
+                    closeWorldMap();
+                continue;
+            }
             if (pressTabKey(key))
                 continue;
             if (key == ESCAPE_KEY && settings.escClosesInterface && closeWithEscape())
@@ -3356,7 +3473,9 @@ public class client extends JagApplet {
 
                         }
                     }
-                    if (chatInput.startsWith("::")) {
+                    if (chatInput.equalsIgnoreCase("::worldmap")) {
+                        openWorldMap();
+                    } else if (chatInput.startsWith("::")) {
                         outBuffer.putOpcode(56);
                         outBuffer.putByte(chatInput.length() - 1);
                         outBuffer.putString(chatInput.substring(2));
@@ -6861,6 +6980,7 @@ public class client extends JagApplet {
             Animation.unpack(configArchive);
             ObjectDefinition.unpack(configArchive);
             TileDefinition.unpack(configArchive);
+            loadWorldMap(configArchive, mediaArchive);
             ItemDefinition.unpack(configArchive);
             NpcDefinition.unpack(configArchive);
             IdentityKit.unpack(configArchive);
@@ -7615,6 +7735,13 @@ public class client extends JagApplet {
             if (!Arrays.equals(skillTooltipArea, skillTooltipBox(new String[1][]))) shouldRenderUI = true;
             skillTooltipArea = null;
         }
+        if (worldMapOpen()) {
+            // the map takes the mouse even over a full screen interface, so it is drawn over one too
+            drawWorldMap();
+            worldMapDrawn = true;
+            ClientPerformance.end(ClientPerformance.UI, interfaceStarted);
+            return;
+        }
         if (anInt1053 != -1 && (loadingStage == 2 || super.imageProducer != null)) {
             if (loadingStage == 2) {
                 updateInterfaceAnimations(anInt951, anInt1053);
@@ -7643,6 +7770,11 @@ public class client extends JagApplet {
             drawInterfaceImage(super.imageProducer, 0, 0, super.graphics);
             ClientPerformance.end(ClientPerformance.UI, interfaceStarted);
             return;
+        }
+        if (worldMapDrawn) {
+            // the map covered every panel, so they are all drawn again
+            worldMapDrawn = false;
+            shouldRenderUI = true;
         }
         if (resizableUi != null) {
             resizableUi.beginFrame();
@@ -8041,7 +8173,7 @@ public class client extends JagApplet {
     }
 
     /**
-     * Draws the XP drops button and, while they are shown, the status orbs beside the minimap: into their own
+     * Draws the minimap buttons and, while they are shown, the status orbs beside the minimap: into their own
      * see-through panel in the resizable layout, and over the stone frame and the left edge of the minimap in the fixed
      * layout.
      */
@@ -8060,6 +8192,11 @@ public class client extends JagApplet {
         boolean buttonHovered = !isContextMenuActive && layout.isOverXpButton(super.mouseX, super.mouseY);
         MinimapButton.XP_DROPS.draw(pixels, area.width, area.height, originX, originY, xpDrops.enabled(), buttonHovered,
                 modernSprites.xpButtonArtwork());
+        if (worldMap != null) {
+            boolean mapHovered = !isContextMenuActive && layout.isOverWorldMapButton(super.mouseX, super.mouseY);
+            MinimapButton.WORLD_MAP.draw(pixels, area.width, area.height, originX, originY, worldMap.windowOpen(),
+                    mapHovered, modernSprites.worldMapButtonArtwork());
+        }
         if (layout.statusOrbs) {
             updateStatusOrbs();
             int hovered = isContextMenuActive ? -1 : layout.statusOrbOver(super.mouseX, super.mouseY);
@@ -9476,6 +9613,7 @@ public class client extends JagApplet {
         } else {
             updateGame28((byte) 4);
         }
+        updateWorldMap();
         saveZoomWhenSettled();
         method77(false);
     }
@@ -9585,6 +9723,8 @@ public class client extends JagApplet {
             addClientOption("Face North", COMPASS_ACTION);
         } else if (orb == -1 && layout.isOverXpButton(super.mouseX, super.mouseY)) {
             addXpButtonOptions();
+        } else if (orb == -1 && layout.isOverWorldMapButton(super.mouseX, super.mouseY)) {
+            addWorldMapButtonOptions();
         }
         sortMenuOptions();
         if (settings.shiftClickDrop && super.keyCodeHeld[KeyEvent.VK_SHIFT])
@@ -10659,8 +10799,9 @@ public class client extends JagApplet {
         }
         if (layout.isOverStatusOrb(super.anInt29, super.anInt30) || layout.isOverCompass(super.anInt29, super.anInt30)
                 || layout.isOverXpButton(super.anInt29, super.anInt30)
+                || anInt1183 > 1 && layout.isOverWorldMapButton(super.anInt29, super.anInt30)
                 || anInt1183 > 1 && layout.isOverChatStrip(super.anInt29, super.anInt30)) {
-            // the menu floats beside the orbs, the compass, the XP drops button or the resizable chat buttons, placed
+            // the menu floats beside the orbs, the compass, the minimap buttons or the resizable chat buttons, placed
             // from the viewport's origin but kept inside the whole client
             int clientRight = layout.resizable ? layout.viewport.width : ClientLayout.FIXED_WIDTH;
             int clientBottom = layout.resizable ? layout.viewport.height : ClientLayout.FIXED_HEIGHT;
@@ -11349,6 +11490,14 @@ public class client extends JagApplet {
         }
         if (i1 == XP_BUTTON_SETUP_ACTION) {
             openXpDropSetup();
+            return;
+        }
+        if (i1 == WORLD_MAP_ACTION) {
+            openWorldMap();
+            return;
+        }
+        if (i1 == WORLD_MAP_POP_OUT_ACTION) {
+            popOutWorldMap();
             return;
         }
         if (i1 >= OPTIONS_ACTION && i1 <= OPTIONS_ACTION + OptionsPanel.BACK) {
@@ -12567,6 +12716,9 @@ public class client extends JagApplet {
     @Override
     protected int getEffectiveFramerate() {
         int requestedFps = super.getEffectiveFramerate();
+        // the pop out world map is part of the client, so using it is not leaving the game
+        if (requestedFps > 1 && !super.awtFocus && worldMap != null && worldMap.windowFocused())
+            requestedFps = Math.max(requestedFps, frameLimit());
         return isLoggedIn ? requestedFps : Math.min(requestedFps, 30);
     }
 
@@ -14170,7 +14322,8 @@ public class client extends JagApplet {
 
     public void updateMinimapClick() {
         if (minimapState != 0 || layout.isOverStatusOrb(super.anInt29, super.anInt30)
-                || layout.isOverCompass(super.anInt29, super.anInt30)) {
+                || layout.isOverCompass(super.anInt29, super.anInt30)
+                || layout.isOverWorldMapButton(super.anInt29, super.anInt30)) {
             return;
         }
         if (super.anInt28 == 1 && (!layout.resizable || !ResizableMinimap.enabled()

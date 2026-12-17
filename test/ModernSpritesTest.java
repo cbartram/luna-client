@@ -31,6 +31,7 @@ public final class ModernSpritesTest {
         rejectsBrokenSectorChains();
         findsTabStones();
         orbArtworkStaysInItsArea();
+        layersTheWorldMapOrb();
         realCache();
         System.out.println("ModernSpritesTest passed");
     }
@@ -401,6 +402,41 @@ public final class ModernSpritesTest {
     }
 
     /** Checks a real newer cache when one is given, and saves the painted frame for a look. */
+    /**
+     * The world map orb is the newer game's ring with its globe drawn over the middle: the globe's see-through pixels
+     * keep the ring, and the button draws the result inside its own box.
+     */
+    private static void layersTheWorldMapOrb() {
+        RgbSprite ring = new RgbSprite(30, 30), globe = new RgbSprite(22, 22);
+        java.util.Arrays.fill(ring.pixels_1489, 0x111111);
+        ring.pixels_1489[0] = 0;
+        java.util.Arrays.fill(globe.pixels_1489, 0x2266aa);
+        globe.pixels_1489[0] = 0;
+        RgbSprite orb = ModernSprites.layered(ring, globe);
+        check(orb.width_1490 == 30 && orb.height_1491 == 30 && orb.width_1494 == 30, "the orb keeps the ring's size");
+        check(orb.pixels_1489[0] == 0 && orb.pixels_1489[3 + 3 * 30] == 0x111111, "the ring shows outside the globe");
+        check(orb.pixels_1489[4 + 4 * 30] == 0x111111, "a see-through globe pixel keeps the ring under it");
+        check(orb.pixels_1489[5 + 4 * 30] == 0x2266aa && orb.pixels_1489[25 + 25 * 30] == 0x2266aa
+                        && orb.pixels_1489[26 + 26 * 30] == 0x111111,
+                "the globe sits 4 pixels in from each side");
+        check(ring.pixels_1489[15 + 15 * 30] == 0x111111, "the ring itself is left alone");
+
+        MinimapButton button = MinimapButton.WORLD_MAP;
+        int width = ClientLayout.MINIMAP_WIDTH, height = ClientLayout.MINIMAP_HEIGHT;
+        int[] pixels = new int[width * height];
+        button.draw(pixels, width, height, 0, 0, false, false, new RgbSprite[] {orb, orb, orb, orb});
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                boolean inBox = x >= button.left && y >= button.top && x < button.left + button.size
+                        && y < button.top + button.size;
+                check(inBox || pixels[x + y * width] == 0, "the orb draws only inside its box, at " + x + "," + y);
+            }
+        }
+        check(pixels[button.left + 15 + (button.top + 15) * width] == 0x2266aa
+                        && pixels[width - 1 + (height - 1) * width] == 0x111111,
+                "the orb fills the minimap panel's bottom right corner");
+    }
+
     private static void realCache() throws IOException {
         String configured = System.getenv("LUNA_MODERN_SPRITE_CACHE");
         if (configured == null || configured.isBlank()) {
@@ -438,6 +474,25 @@ public final class ModernSpritesTest {
                             "XP drops button sprites " + other + " and " + state + " differ");
                 }
             }
+            RgbSprite[] worldMap = ModernSprites.readWorldMapButton(cache);
+            check(worldMap != null && worldMap.length == 4, "the cache has the world map orb");
+            int size = MinimapButton.WORLD_MAP_SIZE, middle = size / 2;
+            for (int state = 0; state < worldMap.length; state++) {
+                RgbSprite sprite = worldMap[state];
+                check(sprite.width_1490 == size && sprite.height_1491 == size && sprite.attrib_492 == 0
+                                && sprite.attrib_1493 == 0,
+                        "world map orb sprite " + state + " fills the button's 30 pixel box");
+                check(sprite.pixels_1489[0] == 0 && sprite.pixels_1489[size * size - 1] == 0,
+                        "the orb's corners are see-through");
+                check(sprite.pixels_1489[middle + middle * size] != 0 && sprite.pixels_1489[middle] != 0,
+                        "the globe fills the middle and the ring the edge");
+            }
+            check(!java.util.Arrays.equals(worldMap[MinimapButton.PLAIN].pixels_1489,
+                            worldMap[MinimapButton.HOVERED].pixels_1489),
+                    "the hovered globe differs from the plain one");
+            check(worldMap[MinimapButton.ACTIVE] == worldMap[MinimapButton.PLAIN]
+                            && worldMap[MinimapButton.ACTIVE_HOVERED] == worldMap[MinimapButton.HOVERED],
+                    "the orb looks the same with the pop out open");
             RgbSprite[] equipment = ModernSprites.readEquipmentButtons(cache);
             check(equipment != null && equipment.length == EquipmentButtons.ART_COUNT,
                     "the cache has the equipment tab buttons");

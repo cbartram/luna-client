@@ -221,7 +221,8 @@ public final class ResizableUi {
             return ClientLayout.AREA_CHATBOX;
         if (orbsBounds.contains(screenX, screenY)
                 && (statusOrbs && StatusOrbs.contains(x - minimap.source.x, y - minimap.source.y, spaciousOrbs)
-                || MinimapButton.XP_DROPS.contains(x - minimap.source.x, y - minimap.source.y))) return ORBS;
+                || MinimapButton.XP_DROPS.contains(x - minimap.source.x, y - minimap.source.y)
+                || MinimapButton.WORLD_MAP.contains(x - minimap.source.x, y - minimap.source.y))) return ORBS;
         if (minimapBounds.contains(screenX, screenY)
                 && (!ResizableMinimap.enabled() || ResizableMinimap.contains(x - minimap.source.x, y - minimap.source.y))) return MINIMAP;
         return NONE;
