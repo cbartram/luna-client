@@ -141,6 +141,17 @@ public final class ResizableUi {
      * {@link #TRANSPARENT_PIXEL} stay see-through, so the game view shows between the drawn parts.
      */
     public void drawKeyedPixels(int[] pixels, int width, int height, Rectangle logicalArea, int panelCode, int alpha) {
+        drawKeyedPixels(pixels, width, height, logicalArea, panelCode, alpha, 0);
+    }
+
+    /**
+     * Copies a native component into its panel like {@link #drawPixels}, except that pixels holding
+     * {@link #TRANSPARENT_PIXEL} take the given colour, such as a translucent tint over the game view.
+     *
+     * @param keyColour the ARGB colour of the marked pixels; 0 leaves them see-through
+     */
+    public void drawKeyedPixels(int[] pixels, int width, int height, Rectangle logicalArea, int panelCode, int alpha,
+                                int keyColour) {
         if (width <= 0 || height <= 0 || (long) width * height > pixels.length
                 || logicalArea.width != width || logicalArea.height != height) {
             throw new IllegalArgumentException("Pixel data does not match the component dimensions");
@@ -151,7 +162,7 @@ public final class ResizableUi {
         int[] stagingPixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
         for (int index = 0; index < width * height; index++) {
             int pixel = pixels[index];
-            stagingPixels[index] = pixel == TRANSPARENT_PIXEL ? 0 : 0xff000000 | pixel;
+            stagingPixels[index] = pixel == TRANSPARENT_PIXEL ? keyColour : 0xff000000 | pixel;
         }
         Graphics2D graphics = graphicsFor(panelCode, alpha);
         try {

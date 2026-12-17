@@ -290,7 +290,7 @@ public final class OptionsPanelTest {
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
                 "F12", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
-                "Skill icons")) {
+                "Skill icons", "Transparent side panel", "Keys close side panel")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");

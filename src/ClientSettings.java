@@ -61,6 +61,10 @@ public final class ClientSettings {
     public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
     /** Hovering a skill in the skills tab shows its experience and the experience of the next level beside the mouse. */
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
+    /** The resizable side panel shows the game view behind its contents instead of its stone background. */
+    public boolean transparentSidePanel = ClientConfiguration.get().bool("transparentSidePanel");
+    /** A tab's key closes the resizable side panel when that tab is already open, as a click on its stone does. */
+    public boolean sidePanelHotkeyCloses = ClientConfiguration.get().bool("sidePanelHotkeyCloses");
     /** Where the experience drops rise: 0 at the right of the game view, 1 in its middle, 2 at its left. */
     public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
     /** The font of the experience drops: 0 small, 1 medium, 2 large. */
@@ -114,6 +118,8 @@ public final class ClientSettings {
         settings.clickThroughChatbox = configuration.bool("clickThroughChatbox");
         settings.chatboxShadow = configuration.bool("chatboxShadow");
         settings.skillTooltips = configuration.bool("skillTooltips");
+        settings.transparentSidePanel = configuration.bool("transparentSidePanel");
+        settings.sidePanelHotkeyCloses = configuration.bool("sidePanelHotkeyCloses");
         settings.xpDropsPosition = configuration.integer("xpDropsPosition", 0, 2);
         settings.xpDropsSize = configuration.integer("xpDropsSize", 0, 2);
         settings.xpDropsSpeed = configuration.integer("xpDropsSpeed", 0, 2);
@@ -147,6 +153,8 @@ public final class ClientSettings {
                     Map.entry("clickThroughChatbox", String.valueOf(clickThroughChatbox)),
                     Map.entry("chatboxShadow", String.valueOf(chatboxShadow)),
                     Map.entry("skillTooltips", String.valueOf(skillTooltips)),
+                    Map.entry("transparentSidePanel", String.valueOf(transparentSidePanel)),
+                    Map.entry("sidePanelHotkeyCloses", String.valueOf(sidePanelHotkeyCloses)),
                     Map.entry("xpDropsPosition", String.valueOf(xpDropsPosition)),
                     Map.entry("xpDropsSize", String.valueOf(xpDropsSize)),
                     Map.entry("xpDropsSpeed", String.valueOf(xpDropsSpeed)),

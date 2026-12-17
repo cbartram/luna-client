@@ -39,7 +39,7 @@ public final class ClientConfiguration {
             "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
-            "splitPrivateChat", "windowMode", "maximized");
+            "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -72,6 +72,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("clickThroughChatbox", "false");
         values.putIfAbsent("chatboxShadow", "true");
         values.putIfAbsent("skillTooltips", "true");
+        values.putIfAbsent("transparentSidePanel", "false");
+        values.putIfAbsent("sidePanelHotkeyCloses", "false");
         values.putIfAbsent("xpDropsPosition", "0");
         values.putIfAbsent("xpDropsSize", "1");
         values.putIfAbsent("xpDropsSpeed", "1");
@@ -416,7 +418,8 @@ public final class ClientConfiguration {
         for (String key : List.of("members", "lowMemory", "debug", "rsaEnabled", "coloredGameMessages", "showFps",
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
-                "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized"))
+                "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
+                "transparentSidePanel", "sidePanelHotkeyCloses"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

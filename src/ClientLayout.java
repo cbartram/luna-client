@@ -320,8 +320,9 @@ public final class ClientLayout {
         return isInside(viewport, x, y) && !isOverPanel(x, y, chatClickThrough);
     }
 
+    /** True if the point is over the side panel, which a closed resizable side panel does not show. */
     public boolean isInInventory(int x, int y) {
-        return isInside(inventory, x, y);
+        return !(resizable && ResizableSidebar.contentHidden()) && isInside(inventory, x, y);
     }
 
     /** True if the point is over the chatbox, which a collapsed chat does not show. */

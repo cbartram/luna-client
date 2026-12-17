@@ -86,6 +86,8 @@ final class OptionsPages {
                 .toggle("Click through chatbox", () -> client.settings.clickThroughChatbox,
                         game::setClickThroughChatbox)
                 .toggle("Chatbox shadow", () -> client.settings.chatboxShadow, game::setChatboxShadow)
+                .toggle("Transparent side panel", () -> client.settings.transparentSidePanel,
+                        game::setTransparentSidePanel)
                 .toggle("XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .buttons(panel.link("XP drop setup", xpDrops))
                 .toggle("Skill XP tooltips", () -> client.settings.skillTooltips, game::setSkillTooltips)
@@ -134,8 +136,9 @@ final class OptionsPages {
                     () -> indexOf(KEYBIND_TABS, client.settings.tabKeybinds.tabOfKey(bound)),
                     index -> game.bindTabKey(bound, KEYBIND_TABS[index]));
         }
-        keybinds.buttons(new OptionsPanel.Button("Restore defaults", "Restore @gre@default keys",
-                game::resetTabKeys));
+        keybinds.toggle("Keys close side panel", () -> client.settings.sidePanelHotkeyCloses,
+                        game::setSidePanelHotkeyCloses)
+                .buttons(new OptionsPanel.Button("Restore defaults", "Restore @gre@default keys", game::resetTabKeys));
         return panel;
     }
 

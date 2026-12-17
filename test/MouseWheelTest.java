@@ -23,6 +23,7 @@ public final class MouseWheelTest {
             chatScrolling();
             interfaceScrolling();
             optionsPanelScrolling();
+            closedSidePanel();
             zoomPersistence(configurationFixture);
             clickThroughChatMargin();
             System.out.println("MouseWheelTest passed");
@@ -306,6 +307,32 @@ public final class MouseWheelTest {
         wheel.scroll(game, NOTCH);
         check(panel.scroll() == 0 && SceneGraph.getCameraZoom() == CLASSIC,
                 "a page whose rows fit neither scrolls nor zooms the camera");
+    }
+
+    /** Over a closed resizable side panel the wheel zooms the camera, and over the open one it scrolls the panel. */
+    private static void closedSidePanel() throws Exception {
+        ClientLayout layout = ClientLayout.create(true, 1257, 681, false);
+        client game = loggedInClient(layout);
+        MouseWheel wheel = new MouseWheel();
+        game.tabId = client.OPTIONS_TAB;
+        game.anIntArray1081[client.OPTIONS_TAB] = client.OPTIONS_INTERFACE;
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Keybinds");
+        move(game, layout.inventory.x + 60, layout.inventory.y + 120);
+        try {
+            ResizableSidebar.hideContent(true);
+            wheel.scroll(game, -NOTCH);
+            check(SceneGraph.getCameraZoom() > CLASSIC && panel.scroll() == 0,
+                    "the wheel over a closed side panel zooms the camera");
+            ResizableSidebar.hideContent(false);
+            int zoomed = SceneGraph.getCameraZoom();
+            wheel.scroll(game, NOTCH);
+            check(panel.scroll() == MouseWheel.SCROLL_PIXELS_PER_NOTCH && SceneGraph.getCameraZoom() == zoomed,
+                    "the wheel over the open side panel scrolls it");
+        } finally {
+            ResizableSidebar.hideContent(false);
+            SceneGraph.setCameraZoom(CLASSIC);
+        }
     }
 
     /**

@@ -38,6 +38,8 @@ public final class ClientSettings {
     public boolean clickThroughChatbox = ClientConfiguration.get().bool("clickThroughChatbox");
     public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
+    public boolean transparentSidePanel = ClientConfiguration.get().bool("transparentSidePanel");
+    public boolean sidePanelHotkeyCloses = ClientConfiguration.get().bool("sidePanelHotkeyCloses");
     public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
     public int xpDropsSize = ClientConfiguration.get().integer("xpDropsSize", 0, 2);
     public int xpDropsSpeed = ClientConfiguration.get().integer("xpDropsSpeed", 0, 2);
@@ -76,6 +78,8 @@ public final class ClientSettings {
                     Map.entry("clickThroughChatbox", Boolean.toString(clickThroughChatbox)),
                     Map.entry("chatboxShadow", Boolean.toString(chatboxShadow)),
                     Map.entry("skillTooltips", Boolean.toString(skillTooltips)),
+                    Map.entry("transparentSidePanel", Boolean.toString(transparentSidePanel)),
+                    Map.entry("sidePanelHotkeyCloses", Boolean.toString(sidePanelHotkeyCloses)),
                     Map.entry("xpDropsPosition", Integer.toString(xpDropsPosition)),
                     Map.entry("xpDropsSize", Integer.toString(xpDropsSize)),
                     Map.entry("xpDropsSpeed", Integer.toString(xpDropsSpeed)),

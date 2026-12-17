@@ -134,9 +134,16 @@ public final class ResizableSidebar {
     };
     private static final int[][] ROWS = createRows();
     private static final Area OUTLINE = createOutline();
+    /**
+     * The rows of the 249x343 inventory block between its two tab rows: the side panel's contents and the stone frame on
+     * either side of them. With both the 377 and the newer art the top tab row ends at 45 and the bottom one starts at 306.
+     */
+    static final int CONTENT_TOP = 45, CONTENT_BOTTOM = 306;
     /** The outline of other sidebar art when it replaces the native media, see {@link #useRows(int[][])}. */
     private static volatile int[][] replacementRows;
     private static volatile Area replacementOutline;
+    /** True while the side panel is closed, see {@link #hideContent(boolean)}. */
+    private static volatile boolean contentHidden;
 
     private static int[][] createRows() {
         int[][] rows = new int[343][];
@@ -184,6 +191,20 @@ public final class ResizableSidebar {
         replacementRows = rows;
     }
 
+    /**
+     * Leaves out the rows between the two tab rows ({@link #CONTENT_TOP} to {@link #CONTENT_BOTTOM}), for a resizable side
+     * panel closed by a click on its open tab: nothing is drawn there, so the game view shows and takes the input. The
+     * {@link #outline()} keeps those rows, since the panel mask only cuts what is drawn.
+     */
+    public static void hideContent(boolean hidden) {
+        contentHidden = hidden;
+    }
+
+    /** True while the rows between the tab rows are left out, see {@link #hideContent(boolean)}. */
+    public static boolean contentHidden() {
+        return contentHidden;
+    }
+
     public static Area outline() {
         Area replacement = replacementOutline;
         return new Area(replacement != null ? replacement : OUTLINE);
@@ -193,6 +214,7 @@ public final class ResizableSidebar {
         int[][] replacement = replacementRows;
         int[][] rows = replacement != null ? replacement : ROWS;
         if (x < 0 || x >= 249 || y < 0 || y >= rows.length || rows[y] == null) return false;
+        if (contentHidden && y >= CONTENT_TOP && y < CONTENT_BOTTOM) return false;
         int[] columns = rows[y];
         for (int i = 0; i < columns.length; i += 2) {
             if (x >= columns[i] && x < columns[i + 1]) return true;

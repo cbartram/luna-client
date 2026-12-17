@@ -105,6 +105,11 @@ public class client extends JagApplet {
     /** The parchment colours along the top of the chat buttons artwork, left out below a transparent chatbox. */
     private static final int CHAT_BUTTONS_PARCHMENT_LIGHT = 0xb9a17c, CHAT_BUTTONS_PARCHMENT_DARK = 0xaa8e69;
     private static final int CHAT_BUTTONS_PARCHMENT_ROWS = 12;
+    /**
+     * What a transparent side panel shows where its stone background was, as an ARGB colour: a light black tint, so the
+     * game view stays in sight behind the contents while bright scenery does not wash out their text.
+     */
+    static final int SIDE_PANEL_TINT = 0x40000000;
     private static final int TRADE_MESSAGE_COLOR = 0x800080;
     private static final int SPECIAL_TRADE_MESSAGE_COLOR = 0xffffff;
 
@@ -411,6 +416,11 @@ public class client extends JagApplet {
      * choice lasts until the client closes.
      */
     boolean chatCollapsed;
+    /**
+     * Whether the player closed the side panel by clicking its open tab, leaving only the tab rows. Only the resizable
+     * layout leaves the panel out, see {@link #sidePanelHidden()}.
+     */
+    boolean sidePanelClosed;
     public int cameraJitter[];
     public int anInt1106;
     public int anInt1107;
@@ -1777,6 +1787,7 @@ public class client extends JagApplet {
 
     /** Opens the options tab at the XP drops page of the settings panel. */
     void openXpDropSetup() {
+        setSidePanelClosed(false);
         if (anIntArray1081 != null && anIntArray1081[OPTIONS_TAB] != -1 && tabId != OPTIONS_TAB) {
             tabId = OPTIONS_TAB;
             aBoolean950 = true;
@@ -1861,6 +1872,49 @@ public class client extends JagApplet {
      */
     void showChatWhenNeeded() {
         if (layout.chatCollapsed && chatNeedsShowing()) setChatCollapsed(false);
+    }
+
+    /**
+     * Closes the side panel, leaving only the tab rows, or opens it again. The resizable layout then leaves the panel's
+     * contents and the frame beside them out, and gives their place to the game view. The fixed layout always shows the
+     * panel, and any tab opened there opens it again.
+     */
+    void setSidePanelClosed(boolean closed) {
+        ResizableSidebar.hideContent(closed);
+        if (sidePanelClosed == closed) return;
+        sidePanelClosed = closed;
+        // a menu opened over the panel's contents would stay behind without them
+        if (closed && isContextMenuActive && anInt1304 == ClientLayout.AREA_INVENTORY) isContextMenuActive = false;
+        // while the map loads the game view is not drawn again, so the whole screen is, to clear the closed contents
+        if (closed && loadingStage != 2) shouldRenderUI = true;
+        aBoolean1181 = true;
+        aBoolean950 = true;
+    }
+
+    /** True while the side panel is closed in the resizable layout, so only its tab rows are drawn. */
+    boolean sidePanelHidden() {
+        return layout.resizable && sidePanelClosed;
+    }
+
+    /**
+     * Opens the side panel again once an interface takes it over, such as the bank's inventory, see
+     * {@link #setSidePanelClosed(boolean)}.
+     */
+    void showSidePanelWhenNeeded() {
+        if (sidePanelClosed && anInt1089 != -1) setSidePanelClosed(false);
+    }
+
+    void setTransparentSidePanel(boolean enabled) {
+        if (settings.transparentSidePanel == enabled) return;
+        settings.transparentSidePanel = enabled;
+        settings.save();
+        aBoolean1181 = true;
+    }
+
+    void setSidePanelHotkeyCloses(boolean enabled) {
+        if (settings.sidePanelHotkeyCloses == enabled) return;
+        settings.sidePanelHotkeyCloses = enabled;
+        settings.save();
     }
 
     void setClickThroughChatbox(boolean enabled) {
@@ -2339,103 +2393,33 @@ public class client extends JagApplet {
         System.gc();
     }
 
+    /**
+     * The 377 tab stones' click bounds in the fixed layout, in tab order: left and right, top, all inclusive, and the
+     * exclusive bottom. Neighbouring stones overlap by a few pixels, where the later tab wins.
+     */
+    private static final int[][] CLASSIC_TAB_BOUNDS = {
+            {539, 573, 169, 205}, {569, 599, 168, 205}, {597, 627, 168, 205}, {625, 669, 168, 203},
+            {666, 696, 168, 205}, {694, 724, 168, 205}, {722, 756, 169, 205},
+            {540, 574, 466, 502}, {572, 602, 466, 503}, {599, 629, 466, 503}, {627, 671, 467, 502},
+            {669, 699, 466, 503}, {696, 726, 466, 503}, {724, 758, 466, 502}};
+
     public void processMouseClickOnTabs21() {
+        if (super.anInt28 != 1) return;
         int tabClickX = super.anInt29 - layout.inventoryDx; // compared with the classic tab positions
         int tabClickY = super.anInt30 - layout.inventoryDy;
-        if (super.anInt28 == 1 && modernSprites.active()) {
+        int clicked = -1;
+        if (modernSprites.active()) {
             // the newer tab stones are evenly spaced, so they are picked by where they are drawn
             int tab = ModernSprites.tabAt(tabClickX, tabClickY);
-            if (tab != -1 && anIntArray1081[tab] != -1) {
-                aBoolean1181 = true;
-                tabId = tab;
-                aBoolean950 = true;
-            }
-        } else if (super.anInt28 == 1) {
-            if (tabClickX >= 539 && tabClickX <= 573 && tabClickY >= 169 && tabClickY < 205
-                    && anIntArray1081[0] != -1) {
-                aBoolean1181 = true;
-                tabId = 0;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 569 && tabClickX <= 599 && tabClickY >= 168 && tabClickY < 205
-                    && anIntArray1081[1] != -1) {
-                aBoolean1181 = true;
-                tabId = 1;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 597 && tabClickX <= 627 && tabClickY >= 168 && tabClickY < 205
-                    && anIntArray1081[2] != -1) {
-                aBoolean1181 = true;
-                tabId = 2;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 625 && tabClickX <= 669 && tabClickY >= 168 && tabClickY < 203
-                    && anIntArray1081[3] != -1) {
-                aBoolean1181 = true;
-                tabId = 3;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 666 && tabClickX <= 696 && tabClickY >= 168 && tabClickY < 205
-                    && anIntArray1081[4] != -1) {
-                aBoolean1181 = true;
-                tabId = 4;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 694 && tabClickX <= 724 && tabClickY >= 168 && tabClickY < 205
-                    && anIntArray1081[5] != -1) {
-                aBoolean1181 = true;
-                tabId = 5;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 722 && tabClickX <= 756 && tabClickY >= 169 && tabClickY < 205
-                    && anIntArray1081[6] != -1) {
-                aBoolean1181 = true;
-                tabId = 6;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 540 && tabClickX <= 574 && tabClickY >= 466 && tabClickY < 502
-                    && anIntArray1081[7] != -1) {
-                aBoolean1181 = true;
-                tabId = 7;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 572 && tabClickX <= 602 && tabClickY >= 466 && tabClickY < 503
-                    && anIntArray1081[8] != -1) {
-                aBoolean1181 = true;
-                tabId = 8;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 599 && tabClickX <= 629 && tabClickY >= 466 && tabClickY < 503
-                    && anIntArray1081[9] != -1) {
-                aBoolean1181 = true;
-                tabId = 9;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 627 && tabClickX <= 671 && tabClickY >= 467 && tabClickY < 502
-                    && anIntArray1081[10] != -1) {
-                aBoolean1181 = true;
-                tabId = 10;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 669 && tabClickX <= 699 && tabClickY >= 466 && tabClickY < 503
-                    && anIntArray1081[11] != -1) {
-                aBoolean1181 = true;
-                tabId = 11;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 696 && tabClickX <= 726 && tabClickY >= 466 && tabClickY < 503
-                    && anIntArray1081[12] != -1) {
-                aBoolean1181 = true;
-                tabId = 12;
-                aBoolean950 = true;
-            }
-            if (tabClickX >= 724 && tabClickX <= 758 && tabClickY >= 466 && tabClickY < 502
-                    && anIntArray1081[13] != -1) {
-                aBoolean1181 = true;
-                tabId = 13;
-                aBoolean950 = true;
+            if (tab != -1 && anIntArray1081[tab] != -1) clicked = tab;
+        } else {
+            for (int tab = 0; tab < CLASSIC_TAB_BOUNDS.length; tab++) {
+                int[] bounds = CLASSIC_TAB_BOUNDS[tab];
+                if (tabClickX >= bounds[0] && tabClickX <= bounds[1] && tabClickY >= bounds[2] && tabClickY < bounds[3]
+                        && anIntArray1081[tab] != -1) clicked = tab;
             }
         }
+        if (clicked != -1) clickTab(clicked);
     }
 
     public void loadPlayer22() {
@@ -2862,6 +2846,7 @@ public class client extends JagApplet {
 
         updateChatbox();
         showChatWhenNeeded();
+        showSidePanelWhenNeeded();
         super.anInt20++;
         if (super.anInt20 > 4500) {
             super.anInt20 -= 500;
@@ -3103,14 +3088,17 @@ public class client extends JagApplet {
     boolean pressTabKey(int key) {
         if (!TabKeybinds.isFunctionKey(key))
             return false;
-        if (anInt1053 == -1)
-            openTab(settings.tabKeybinds.tabFor(key));
+        if (anInt1053 == -1) {
+            int tab = settings.tabKeybinds.tabFor(key);
+            if (settings.sidePanelHotkeyCloses) clickTab(tab);
+            else openTab(tab);
+        }
         return true;
     }
 
     /**
-     * Opens a side tab the way clicking its stone does, so a flashing tab stops flashing and tells the server. Tabs the
-     * server left empty are not opened.
+     * Opens a side tab, and the side panel if it was closed, so a flashing tab stops flashing and tells the server. Tabs
+     * the server left empty are not opened.
      */
     void openTab(int tab) {
         if (tab < 0 || tab >= anIntArray1081.length || anIntArray1081[tab] == -1)
@@ -3118,6 +3106,22 @@ public class client extends JagApplet {
         tabId = tab;
         aBoolean1181 = true;
         aBoolean950 = true;
+        setSidePanelClosed(false);
+    }
+
+    /**
+     * Acts on a click on a tab's stone. In the resizable layout a click on the open tab closes the side panel, as in the
+     * newer game, unless an interface such as the bank's inventory fills the panel; any other click opens the clicked
+     * tab, and the panel with it, see {@link #openTab(int)}.
+     */
+    void clickTab(int tab) {
+        if (tab < 0 || tab >= anIntArray1081.length || anIntArray1081[tab] == -1)
+            return;
+        if (layout.resizable && tab == tabId && !sidePanelClosed && anInt1089 == -1) {
+            setSidePanelClosed(true);
+        } else {
+            openTab(tab);
+        }
     }
 
     /** Opens the private message prompt for the last player who sent one, as their "Message" option does. */
@@ -4069,6 +4073,7 @@ public class client extends JagApplet {
                 tabId = buffer.getByteNegated();
                 aBoolean1181 = true;
                 aBoolean950 = true;
+                setSidePanelClosed(false);
                 opcode = -1;
                 return true;
             }
@@ -4589,6 +4594,8 @@ public class client extends JagApplet {
             }
             if (opcode == 238) {
                 anInt1213 = buffer.getByte();
+                // a closed side panel opens for a flashing tab, as it does for a tab the server opens
+                setSidePanelClosed(false);
                 if (anInt1213 == tabId) {
                     if (anInt1213 == 3)
                         tabId = 1;
@@ -5952,6 +5959,14 @@ public class client extends JagApplet {
      */
     private boolean isChatboxTransparent() {
         return layout.resizable && settings.transparentChatbox && canToggleGameMessageColors();
+    }
+
+    /**
+     * True while the side panel's contents are drawn over the game view without their stone background: the resizable
+     * layout with the setting on. The tab rows and the frame around the contents stay opaque.
+     */
+    boolean isSidePanelTransparent() {
+        return resizableUi != null && layout.resizable && settings.transparentSidePanel;
     }
 
     /**
@@ -7756,7 +7771,8 @@ public class client extends JagApplet {
             if (anInt1089 == -1 && modernSprites.active()) {
                 drawModernTabRow(0);
             } else if (anInt1089 == -1) {
-                if (anIntArray1081[tabId] != -1) {
+                // a closed side panel shows no tab as selected
+                if (anIntArray1081[tabId] != -1 && !sidePanelHidden()) {
                     if (tabId == 0)
                         aClass50_Sub1_Sub1_Sub3_880.drawSprite(22, 10);
                     if (tabId == 1)
@@ -7793,7 +7809,7 @@ public class client extends JagApplet {
             if (anInt1089 == -1 && modernSprites.active()) {
                 drawModernTabRow(7);
             } else if (anInt1089 == -1) {
-                if (anIntArray1081[tabId] != -1) {
+                if (anIntArray1081[tabId] != -1 && !sidePanelHidden()) {
                     if (tabId == 7)
                         aClass50_Sub1_Sub1_Sub3_983.drawSprite(42, 0);
                     if (tabId == 8)
@@ -7917,7 +7933,10 @@ public class client extends JagApplet {
             g.dispose();
         }
 
-        // inventory block: left side (three pieces, the lower two are cut from the chatbox pieces) and right side
+        // inventory block: left side (three pieces, the lower two are cut from the chatbox pieces) and right side, all
+        // between the tab rows, so a closed side panel leaves them out
+        if (sidePanelHidden())
+            return;
         g = resizableUi.graphicsFor(ClientLayout.AREA_INVENTORY, ClientLayout.INVENTORY_ALPHA);
         drawPanelFrameRegion(g, uiSideRockLeft1, inventoryLeft, layout.frameRockLeft.y, 0, uiSideRockLeft1.width);
         drawPanelFrameRegion(g, uiSideChatboxTop, inventoryLeft, layout.frameChatboxTop.y,
@@ -7935,7 +7954,7 @@ public class client extends JagApplet {
      * @param firstTab 0 for the top row, 7 for the bottom row
      */
     private void drawModernTabRow(int firstTab) {
-        if (tabId >= firstTab && tabId < firstTab + 7 && anIntArray1081[tabId] != -1) {
+        if (tabId >= firstTab && tabId < firstTab + 7 && anIntArray1081[tabId] != -1 && !sidePanelHidden()) {
             drawPanelSprite(modernSprites.tabStone(tabId), modernSprites.tabStoneX(tabId), modernSprites.tabY(tabId), false);
         }
         for (int tab = firstTab; tab < firstTab + 7; tab++) {
@@ -8496,6 +8515,7 @@ public class client extends JagApplet {
                 walkableInterfaceId = -1;
                 aBoolean1239 = false;
                 tabId = 3;
+                setSidePanelClosed(false);
                 chatboxInterfaceType = 0;
                 isContextMenuActive = false;
                 aBoolean866 = false;
@@ -11797,6 +11817,7 @@ public class client extends JagApplet {
                 aBoolean1181 = true;
                 tabId = 3;
                 aBoolean950 = true;
+                setSidePanelClosed(false);
             }
             return;
         }
@@ -13427,9 +13448,17 @@ public class client extends JagApplet {
     }
 
     public void method134(byte byte0) {
+        // a closed side panel leaves only the tab rows, which are drawn on their own
+        if (sidePanelHidden())
+            return;
         inventoryImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = tabsOffsets;
-        drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1185, 0, 0, false);
+        boolean transparent = isSidePanelTransparent();
+        if (transparent) {
+            Arrays.fill(inventoryImage.pixels, ResizableUi.TRANSPARENT_PIXEL);
+        } else {
+            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1185, 0, 0, false);
+        }
         if (anInt1089 != -1)
             drawInterface(0, 0, JagInterface.forId(anInt1089), 0, 8);
         else if (optionsPanelShown())
@@ -13438,7 +13467,14 @@ public class client extends JagApplet {
             drawInterface(0, 0, JagInterface.forId(anIntArray1081[tabId]), 0, 8);
         if (EquipmentButtons.shown(tabId, anInt1089, anIntArray1081))
             drawEquipmentButtons();
-        drawPanel(inventoryImage, layout.inventory, ClientLayout.INVENTORY_ALPHA);
+        if (transparent) {
+            // the game view is only drawn again while the map is loaded, and the tint must not darken it twice
+            resizableUi.drawKeyedPixels(inventoryImage.pixels, inventoryImage.width, inventoryImage.height,
+                    layout.inventory, ClientLayout.AREA_INVENTORY, ClientLayout.INVENTORY_ALPHA,
+                    loadingStage == 2 ? SIDE_PANEL_TINT : 0);
+        } else {
+            drawPanel(inventoryImage, layout.inventory, ClientLayout.INVENTORY_ALPHA);
+        }
         gameViewportImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
         if (byte0 == 7)
