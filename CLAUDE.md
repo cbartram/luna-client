@@ -63,6 +63,15 @@ To add a persisted preference: add the key to `PREFERENCES` in `src/luna/ClientC
 
 `buildSrc/` (`DownloadCache`, `PrepareReleaseCache`) downloads or takes the cache ZIP, validates the six core stores, and writes the ignored `data/bootstrap/` seed (`cache.zip` plus `cache.sha256`). The jar bundles that seed and `luna.CacheBootstrap` extracts it at runtime into `cacheDirectory` (default `~/luna/cache`). The mutable cache must never be packaged inside the jar; `verifyClientJar` enforces this. To change assets, supply a new cache ZIP rather than editing the generated seed.
 
+### LWJGL
+
+The desktop client has one third party dependency, LWJGL 3 for the GPU renderer: `lwjgl`, `lwjgl-opengl` and `lwjgl-glfw` in the root `build.gradle`, with natives for Windows and Linux x64. `./gradlew run` and the distribution zip take it from the runtime classpath. Players get only `luna-dev.jar`, so the `jar` task merges the runtime classpath into it, and LWJGL unpacks its natives from there when it is first used.
+
+* `verifyClientJar` checks that the jar holds the classes, all six natives, the licence texts from `data/licenses/` and the manifest values `Multi-Release` and `Enable-Native-Access`. A new library needs its licence text there too, since LWJGL's jars have none.
+* `DuplicatesStrategy.FAIL` applies to everything except LWJGL's `.sha1` files, so a file that two libraries share stops the build until the `jar` task says what to do with it.
+* The browser build does not have the dependency (`browser/build.gradle` has its own `dependencies` block), so shared code that imports `org.lwjgl` fails `:browser:compileJava`.
+* `LwjglNativesTest` loads the native library. Run it against the packed jar with `java -cp "build/libs/luna-dev.jar;build/classes/java/test" LwjglNativesTest`.
+
 ### Browser build (shared source boundary)
 
 `browser/build.gradle` task `generateSharedSources` copies `src/**/*.java` into `browser/build/generated/shared/` and rewrites imports: `java.awt.*`, `java.applet.*`, `javax.swing.*`, `java.net.Socket`, `java.net.InetAddress` and `java.io.RandomAccessFile` become small adapters under `browser/src/main/java/luna/browser/`. TeaVM then compiles the result. Consequences:

@@ -32,6 +32,8 @@ public final class ClientConfiguration {
     public static final int MAX_SUPERSAMPLE = 4;
     /** How many colours the {@code xpDropsColour} setting chooses between. */
     public static final int XP_DROP_COLOURS = 9;
+    /** The samples per pixel the {@code antiAliasing} setting accepts. 0 is off. */
+    public static final List<Integer> ANTI_ALIASING_SAMPLES = List.of(0, 2, 4, 8, 16);
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
@@ -39,7 +41,8 @@ public final class ClientConfiguration {
             "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
-            "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses");
+            "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
+            "gpuRenderer", "antiAliasing");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -57,6 +60,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("loginMusicEnabled", "true");
         values.putIfAbsent("renderThreads", "auto");
         values.putIfAbsent("supersample", "1");
+        values.putIfAbsent("gpuRenderer", "false");
+        values.putIfAbsent("antiAliasing", "4");
         values.putIfAbsent("statusOrbs", "false");
         values.putIfAbsent("transparentChatbox", "false");
         values.putIfAbsent("modernSprites", "false");
@@ -266,6 +271,19 @@ public final class ClientConfiguration {
     }
 
     /**
+     * The samples per pixel the GPU renderer smooths edges with, one of {@link #ANTI_ALIASING_SAMPLES}.
+     */
+    public int antiAliasing() {
+        try {
+            int samples = Integer.parseInt(string("antiAliasing"));
+            if (ANTI_ALIASING_SAMPLES.contains(samples)) return samples;
+        } catch (NumberFormatException exception) {
+            // The error names the setting without echoing its contents.
+        }
+        throw invalid("antiAliasing", "must be one of " + ANTI_ALIASING_SAMPLES);
+    }
+
+    /**
      * The side tab each F key opens: twelve tab indices from F1, each 0 to 13 or -1 for no tab.
      */
     public TabKeybinds tabKeybinds() {
@@ -419,7 +437,7 @@ public final class ClientConfiguration {
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
-                "transparentSidePanel", "sidePanelHotkeyCloses"))
+                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);
@@ -439,6 +457,7 @@ public final class ClientConfiguration {
         integer("targetFps", 1, 1000);
         renderThreads(16);
         integer("supersample", 1, MAX_SUPERSAMPLE);
+        antiAliasing();
         integer("drawDistance", 0, 27);
         integer("brightness", 1, 4);
         integer("musicVolume", 0, 4);

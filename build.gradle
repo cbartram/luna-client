@@ -19,6 +19,22 @@ java {
     }
 }
 
+repositories {
+    mavenCentral()
+}
+
+// The GPU renderer's OpenGL binding. These modules have native code for each platform the renderer runs on.
+def lwjglModules = ['lwjgl', 'lwjgl-opengl', 'lwjgl-glfw']
+def lwjglNatives = ['natives-windows', 'natives-linux']
+
+dependencies {
+    implementation platform('org.lwjgl:lwjgl-bom:3.4.3')
+    lwjglModules.each { module ->
+        implementation "org.lwjgl:${module}"
+        lwjglNatives.each { natives -> runtimeOnly "org.lwjgl:${module}::${natives}" }
+    }
+}
+
 application {
     mainClass = 'ClientLauncher'
     applicationName = 'luna-dev'
@@ -112,10 +128,25 @@ tasks.named('jar') {
     archiveFileName = 'luna-dev.jar'
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('client.properties')
+    from('data/licenses') {
+        into 'META-INF/licenses'
+    }
+    // Players get this one file, so it holds the libraries too.
+    from(configurations.runtimeClasspath.elements.map { libraries -> libraries.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/INDEX.LIST', '**/module-info.class'
+        // LWJGL puts the hash of each native in the module's main jar and in its natives jar.
+        filesMatching('META-INF/*/x64/org/lwjgl/**/*.sha1') {
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        }
+    }
     manifest {
         attributes('Main-Class': application.mainClass.get(),
                 'Implementation-Title': 'Luna',
-                'Implementation-Version': project.version)
+                'Implementation-Version': project.version,
+                // LWJGL has classes for newer Java versions under META-INF/versions, which are ignored without this.
+                'Multi-Release': 'true',
+                // Newer Java versions print a warning when a native library loads without this.
+                'Enable-Native-Access': 'ALL-UNNAMED')
     }
 }
 
@@ -182,6 +213,11 @@ tasks.register('verifyClientJar') {
                 if (jar.manifest.mainAttributes.getValue('Main-Class') != application.mainClass.get()) {
                     throw new GradleException('The executable JAR must use the shared client launcher.')
                 }
+                ['Multi-Release': 'true', 'Enable-Native-Access': 'ALL-UNNAMED'].each { attribute, value ->
+                    if (jar.manifest.mainAttributes.getValue(attribute) != value) {
+                        throw new GradleException("The executable JAR manifest must set ${attribute} to ${value} for LWJGL.")
+                    }
+                }
                 def required = ['client.class', 'ClientLauncher.class', 'luna/ClientConfiguration.class', 'luna/CacheBootstrap.class',
                         'luna/ClientStartup.class', 'client.properties',
                         'data/soundbank.sf2', 'bootstrap/cache.zip', 'bootstrap/cache.sha256']
@@ -189,6 +225,14 @@ tasks.register('verifyClientJar') {
                     ['background.png', 'logo.png'].each { image ->
                         required.add("data/title/${season}/${image}")
                     }
+                }
+                required.addAll(['org/lwjgl/opengl/GL.class',
+                        'windows/x64/org/lwjgl/lwjgl.dll', 'windows/x64/org/lwjgl/opengl/lwjgl_opengl.dll',
+                        'windows/x64/org/lwjgl/glfw/glfw.dll',
+                        'linux/x64/org/lwjgl/liblwjgl.so', 'linux/x64/org/lwjgl/opengl/liblwjgl_opengl.so',
+                        'linux/x64/org/lwjgl/glfw/libglfw.so'])
+                ['lwjgl', 'glfw', 'libffi', 'khronos'].each { library ->
+                    required.add("META-INF/licenses/${library}.txt")
                 }
                 required.each { path ->
                     if (jar.getJarEntry(path.toString()) == null) {
