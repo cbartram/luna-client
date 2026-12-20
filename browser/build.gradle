@@ -78,6 +78,8 @@ tasks.register('generateSharedSources', Sync) {
     }
     from(sharedSourceDirectory) {
         include '**/*.java'
+        // Only these files use LWJGL, which the browser does not have.
+        exclude 'Gl*.java'
         eachFile { details ->
             if (new File(browserSourceDirectory, details.path).isFile()) {
                 details.exclude()

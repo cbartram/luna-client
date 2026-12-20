@@ -2371,6 +2371,7 @@ public class client extends JagApplet {
 
     public void cleanupShutdown() {
         ParallelRasterizer.shutdown();
+        GpuRenderer.shutdown();
         players = null;
         localPlayers = null;
         updatedPlayers = null;
