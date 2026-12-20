@@ -10,19 +10,19 @@ public final class ClientPerformance {
     public static final int FRAMEBUFFER_COPY = 6, PRESENT = 7, CONVERSION = 8, UPLOAD = 9;
     public static final int RASTER = 10, MODEL = 11, VISIBILITY = 12, SUPERSAMPLE_RESOLVE = 13;
     /**
-     * The world pass on the GPU, all of it inside {@link #SCENE}, so it must not be added to that stage. They have no
-     * samples while the software draws.
+     * The stages of the world pass on the GPU. They have no samples while the software draws. The first two are parts of
+     * {@link #SCENE}, so do not add them to it.
      *
      * <p>{@code GPU_UPLOAD} is the time the game thread takes to hand over the triangles, changed textures and the palette,
-     * and to ask for the drawing. The GPU starts in the background meanwhile and is usually not finished at its end.</p>
+     * and to ask for the drawing. The GPU draws in the background and is usually not finished at the end of it.</p>
      *
-     * <p>{@code GPU_WAIT_AND_READBACK} therefore waits for the GPU to finish the drawing, and then averages the samples of
-     * anti aliasing, fetches the picture and copies it. It is not the cost of the readback alone: more triangles, more
-     * samples and a slow GPU make it longer too.</p>
+     * <p>{@code GPU_WAIT_AND_READBACK} waits until the GPU has finished the drawing, then averages the samples of anti
+     * aliasing, fetches the picture and copies it. It is not the cost of the readback alone: more triangles, more samples
+     * and a slower or busier GPU make it longer too.</p>
      *
-     * <p>{@code GPU_DRAWING} is the time the GPU itself took for the drawing, by its own clock. It overlaps the other two
-     * and is not part of the frame's time on the game thread. What the second stage has beyond it is certainly not waiting
-     * for the drawing, but the averaging, the transfer and the copy.</p>
+     * <p>{@code GPU_DRAWING} is the time the GPU spent on the drawing by its own clock. It runs beside the other two and is
+     * no time of the game thread. It shows how much of the second stage can be waiting, but the rest is not exactly the
+     * cost of the readback, because the GPU can also be late, for example while another program uses it.</p>
      */
     public static final int GPU_UPLOAD = 14, GPU_WAIT_AND_READBACK = 15, GPU_DRAWING = 16;
     private static final String[] STAGES = {"updates", "scenePreparation", "sceneAndModels", "textures", "overlays",

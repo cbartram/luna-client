@@ -90,8 +90,8 @@ public class client extends JagApplet {
     static final int OPTIONS_TAB = 11, OPTIONS_INTERFACE = 904;
     /** Whether this build has the GPU renderer. The browser's, the only one without window modes, has none. */
     static final boolean GPU_RENDERER = WINDOW_MODES;
-    /** The room for a message in the chatbox, left of its scrollbar, in pixels. */
-    static final int CHAT_TEXT_WIDTH = 458;
+    /** The room for a message in the chatbox, which starts four pixels from the edge and has a shadow of one, in pixels. */
+    static final int CHAT_TEXT_WIDTH = ClientLayout.CHAT_MESSAGES_WIDTH - 5;
     private static final int MAX_GPU_NOTICE_LINES = 4;
     /** Menu action of an item's Drop option. */
     private static final int DROP_ITEM_ACTION = 891;
@@ -1121,8 +1121,12 @@ public class client extends JagApplet {
         settings.save();
     }
 
-    /** Tells the player once that this GPU is untested, or why the GPU renderer was switched off. */
+    /**
+     * Tells the player once that this GPU is untested, or why the GPU renderer was switched off. Waits while the chatbox
+     * shows the kind of interface that {@link #pushMessage} replaces with the message.
+     */
     void showGpuNotice() {
+        if (anInt1191 != -1) return;
         String notice = GpuRenderer.takeNotice();
         if (notice == null) return;
         java.util.List<String> lines = OptionsPanel.wrap(notice, fontChatboxButtons, CHAT_TEXT_WIDTH);

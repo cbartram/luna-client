@@ -668,6 +668,15 @@ public final class OptionsPanelTest {
         GpuRenderer.prepareFrame(false);
         check(panel.refresh() && gpuTexts(panel).startsWith("The GPU renderer is not running."), "turned off");
 
+        // the fixed layout only draws the side panel again when it is asked to
+        game.generateContextOptions(-521);
+        game.aBoolean1181 = false;
+        game.generateContextOptions(-521);
+        check(!game.aBoolean1181, "the same status draws nothing");
+        frame(4);
+        game.generateContextOptions(-521);
+        check(game.aBoolean1181, "another status draws the page again without a click");
+
         client.settings.gpuRenderer = true;
         frame(4);
         GpuRenderer.disable("The driver is gone.");
@@ -728,11 +737,16 @@ public final class OptionsPanelTest {
         game.showGpuNotice();
         check(chatLines(game) == lines, "but only once");
         GpuRenderer.disable("The driver is gone.");
+        game.aBoolean1240 = false;
+        game.anInt1191 = 4882;
+        game.showGpuNotice();
+        check(chatLines(game) == lines && game.aString1058 == null, "an interface in the chatbox is not replaced");
+        game.anInt1191 = -1;
         game.showGpuNotice();
         game.showGpuNotice();
         check(chatLines(game) == lines + 1 && game.aStringArray1298[0].equals("The GPU renderer is off: The driver is gone."),
                 "a failure is mentioned once");
-        check(game.anIntArray1296[0] == 0 && game.aBoolean1240, "as a game message that is drawn at once");
+        check(game.anIntArray1296[0] == 0 && game.aBoolean1240, "as a game message that has the chatbox drawn again");
 
         GpuRenderer.setOpener(() -> new Driver("NVIDIA Corporation", "NVIDIA", "3.3.0"));
         frame(4);
@@ -742,6 +756,22 @@ public final class OptionsPanelTest {
         game.showGpuNotice();
         check(chatLines(game) == lines + 2 && game.aStringArray1298[0].contains("settings"),
                 "the log of a driver does not flood the chat: " + game.aStringArray1298[0]);
+
+        // the longest notice the chat shows whole, and one word more
+        int words = 1;
+        while (noticeLines(words + 1) <= 4) words++;
+        for (int more = 0; more <= 1; more++) {
+            GpuRenderer.setOpener(() -> new Driver("NVIDIA Corporation", "NVIDIA", "3.3.0"));
+            frame(4);
+            GpuRenderer.disable("word ".repeat(words + more));
+            game.aStringArray1298 = new String[100];
+            game.showGpuNotice();
+            check(chatLines(game) == (more == 0 ? 4 : 1), words + more + " words are " + chatLines(game) + " lines in the chat");
+        }
+    }
+
+    private static int noticeLines(int words) throws Exception {
+        return OptionsPanel.wrap("The GPU renderer is off: " + "word ".repeat(words), font(), client.CHAT_TEXT_WIDTH).size();
     }
 
     private static int chatLines(client game) {

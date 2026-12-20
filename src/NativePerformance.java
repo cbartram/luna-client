@@ -82,8 +82,9 @@ public final class NativePerformance {
     }
 
     /**
-     * Says who draws the world when the capture starts: the GPU with the samples and triangles of the last frame, or
-     * {@code gpu=off} for the software, where the settings before this one count instead.
+     * Says who drew the world in the frame before the capture starts: the GPU, with its samples and triangles, or
+     * {@code gpu=off} for the software. A capture without a warm up starts before the first such frame and says
+     * {@code gpu=off} too. How many of its frames the GPU drew is the number of samples in the stages of the GPU.
      */
     static String gpuSettings() {
         return "; gpu=" + GpuRenderer.rendererInUse() + "; msaa=" + GpuRenderer.samplesInUse() + "; triangles="

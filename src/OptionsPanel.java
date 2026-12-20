@@ -217,7 +217,7 @@ final class OptionsPanel {
             row.shown = text;
         }
         wrapTexts(WIDTH - MARGIN - left());
-        // less width never makes fewer lines, so the page still scrolls after this
+        // a word that is cut can save a line here, so the page may fit after all, with some of the width unused
         if (scrollable()) wrapTexts(right() - left());
         setScroll(scroll);
         return changed;
