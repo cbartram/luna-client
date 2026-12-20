@@ -18,6 +18,13 @@ final class GpuRenderer {
         return 0;
     }
 
+    static void prepareFrame(boolean wanted) {
+    }
+
+    static boolean render(int[] target, int width, int height, int samples, Runnable worldPass) {
+        return false;
+    }
+
     static boolean begin(int width, int height, int samples) {
         return false;
     }

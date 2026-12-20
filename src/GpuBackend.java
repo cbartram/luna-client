@@ -59,6 +59,13 @@ interface GpuBackend {
      */
     void paletteChanged();
 
+    /**
+     * Answers the messages the system has for a window of the backend. Called once for each frame the client shows, also
+     * for those without a {@link #draw}. A backend without a window has nothing to do.
+     */
+    default void answerMessages() {
+    }
+
     /** Frees everything the backend holds. It cannot be used afterwards, but a new one can be created. */
     void close();
 }

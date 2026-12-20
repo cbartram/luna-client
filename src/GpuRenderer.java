@@ -1,3 +1,5 @@
+import java.util.function.Supplier;
+
 /**
  * Draws the 3D world with a {@link GpuBackend}. This is the only class of the GPU renderer that the shared client code
  * calls, and the browser build replaces it. Everything here belongs to the game thread.
@@ -5,10 +7,17 @@
  * <p>Between {@link #begin} and {@link #end} the fillers in {@link ThreeDimensionalCanvas} hand over their triangles
  * instead of drawing them, and {@code end} draws them all at once. Outside such a pass they keep drawing in software, as
  * models in interfaces and item sprites do.</p>
+ *
+ * <p>OpenGL is not touched before the first pass. Whatever goes wrong from then on turns the renderer off for the rest
+ * of the session, and {@link #render} tells its caller to draw the frame in software.</p>
  */
 final class GpuRenderer {
 
+    /** Makes the backend for the first pass, or null if a fixture chose the backend itself. */
+    private static Supplier<GpuBackend> opener = GpuRenderer::openGl;
     private static GpuBackend backend;
+    /** Whether a backend was opened in this session, also if it is closed by now. */
+    private static boolean started;
     /** Why the renderer stays off for the rest of the session, or null. */
     private static String disabled;
     private static String notice;
@@ -30,7 +39,7 @@ final class GpuRenderer {
      * Whether {@link #begin} can start a pass.
      */
     static boolean available() {
-        return disabled == null && backend != null;
+        return disabled == null && (backend != null || opener != null);
     }
 
     /**
@@ -38,8 +47,8 @@ final class GpuRenderer {
      */
     static String status() {
         if (disabled != null) return disabled;
-        return backend == null ? "The GPU renderer is not running."
-                : backend.renderer() + ", OpenGL " + backend.version();
+        if (backend != null) return backend.renderer() + ", OpenGL " + backend.version();
+        return started ? "The GPU renderer is not running." : "The GPU renderer has not been started yet.";
     }
 
     /**
@@ -50,14 +59,56 @@ final class GpuRenderer {
     }
 
     /**
-     * Starts a pass for a picture of the given size. A pass that was never ended is forgotten.
+     * Has to be called once for each frame, before it is drawn and whatever it shows. Closes the backend to free its
+     * memory while the renderer is not wanted. Otherwise an open backend answers the system's messages, which nothing
+     * else does while the frames show no world.
+     */
+    static void prepareFrame(boolean wanted) {
+        if (!wanted) {
+            release();
+            return;
+        }
+        if (backend == null) return;
+        try {
+            backend.answerMessages();
+        } catch (RuntimeException | Error thrown) {
+            disable(reason(thrown));
+        }
+    }
+
+    /**
+     * Runs the world pass with the GPU as its renderer and writes the picture into {@code target}. A failure, wherever
+     * it happens, disables the renderer and is not thrown.
+     *
+     * @param worldPass draws the world through the fillers in {@link ThreeDimensionalCanvas}. It also finds the models
+     *         under the mouse, which are forgotten if this returns false, because the next try finds them again.
+     * @return false if the caller has to draw the frame in software. {@code target} may hold part of a picture then.
+     */
+    static boolean render(int[] target, int width, int height, int samples, Runnable worldPass) {
+        try {
+            if (!begin(width, height, samples)) return false;
+            worldPass.run();
+            end(target);
+            return true;
+        } catch (RuntimeException | Error thrown) {
+            // First, because the fillers draw nothing themselves during a pass.
+            abort();
+            Model.hoveredCount = 0;
+            disable(reason(thrown));
+            return false;
+        }
+    }
+
+    /**
+     * Starts a pass for a picture of the given size, and opens the backend if there is none. A pass that was never ended
+     * is forgotten. Throws when the backend does not open.
      *
      * @param samples the wanted samples per pixel, 0 for no anti aliasing.
      * @return false if the caller has to draw in software.
      */
     static boolean begin(int width, int height, int samples) {
         abort();
-        if (!available()) return false;
+        if (!available() || backend == null && !open()) return false;
         if (recorder == null) recorder = new GpuTriangleStream();
         recorder.clear();
         GpuRenderer.width = width;
@@ -65,6 +116,32 @@ final class GpuRenderer {
         GpuRenderer.samples = samples;
         recording = recorder;
         return true;
+    }
+
+    /**
+     * Opens the backend, and closes it again if the renderer does not support its driver.
+     *
+     * @return false if the renderer is disabled now.
+     */
+    private static boolean open() {
+        backend = opener.get();
+        GpuSupport.Verdict verdict = GpuSupport.classify(backend.vendor(), backend.renderer(), backend.version(),
+                System.getProperty("os.name"));
+        if (verdict.level() == GpuSupport.Level.UNSUPPORTED) {
+            disable(verdict.reason());
+            return false;
+        }
+        if (!started) {
+            started = true;
+            System.out.println("The GPU renderer runs on " + status());
+            if (verdict.level() == GpuSupport.Level.UNTESTED) notice = "The GPU renderer is on. " + verdict.reason();
+        }
+        return true;
+    }
+
+    /** A method of its own, so that nothing of OpenGL is loaded before it is called. */
+    private static GpuBackend openGl() {
+        return new GlBackend();
     }
 
     /**
@@ -148,26 +225,48 @@ final class GpuRenderer {
      * for the player. Only the first call counts.
      */
     static void disable(String reason) {
-        release();
+        Throwable thrown = close();
         if (disabled != null) return;
-        disabled = reason == null ? "The GPU renderer failed without giving a reason." : reason;
+        // The log of a driver can have several lines.
+        disabled = reason == null ? "The GPU renderer failed without giving a reason."
+                : reason.strip().replaceAll("\\s*\\R\\s*", " ");
         notice = "The GPU renderer is off: " + disabled;
-        System.err.println(notice);
+        System.err.println(thrown == null ? notice : notice + " It did not close cleanly either: " + thrown);
     }
 
     /**
-     * Closes the backend to free its memory. The renderer is not disabled by this.
+     * Says what went wrong in words for the player. Backends put those into an {@link IllegalStateException}.
+     */
+    private static String reason(Throwable thrown) {
+        if (thrown instanceof IllegalStateException && thrown.getMessage() != null) return thrown.getMessage();
+        return thrown instanceof LinkageError ? "The OpenGL library does not load: " + thrown : thrown.toString();
+    }
+
+    /**
+     * Closes the backend to free its memory. The renderer is not disabled by this, and the next {@link #begin} opens the
+     * backend again.
      */
     static void release() {
+        Throwable thrown = close();
+        if (thrown != null) System.err.println("The GPU renderer did not close cleanly: " + thrown);
+    }
+
+    /**
+     * Leaves the pass and lets go of the backend in any case.
+     *
+     * @return what went wrong while closing it, or null.
+     */
+    private static Throwable close() {
         abort();
-        if (backend == null) return;
+        if (backend == null) return null;
         GpuBackend open = backend;
         backend = null;
         recorder = null;
         try {
             open.close();
+            return null;
         } catch (RuntimeException | Error thrown) {
-            System.err.println("The GPU renderer did not close cleanly: " + thrown);
+            return thrown;
         }
     }
 
@@ -203,13 +302,23 @@ final class GpuRenderer {
     }
 
     /**
-     * Starts over with the given backend, or with none. Only for fixtures.
+     * Starts over with the given backend, or with none, and opens no other. Only for fixtures.
      */
     static void setBackend(GpuBackend backend) {
         abort();
         GpuRenderer.backend = backend;
+        opener = null;
+        started = backend != null;
         recorder = null;
         disabled = null;
         notice = null;
+    }
+
+    /**
+     * Starts over without a backend, and gets one from {@code opener} when a pass needs it. Only for fixtures.
+     */
+    static void setOpener(Supplier<GpuBackend> opener) {
+        setBackend(null);
+        GpuRenderer.opener = opener;
     }
 }

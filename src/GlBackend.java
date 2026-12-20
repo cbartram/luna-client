@@ -360,6 +360,11 @@ final class GlBackend implements GpuBackend {
         textures.allChanged();
     }
 
+    @Override
+    public void answerMessages() {
+        context.answerMessages();
+    }
+
     /**
      * Closing the context frees everything that was made in it. The framebuffer also has memory outside of it.
      */

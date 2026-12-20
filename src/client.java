@@ -6208,6 +6208,8 @@ public class client extends JagApplet {
             aBoolean1242 = !aBoolean1242;
         anInt1120 = 0;
         isLoggedIn = false;
+        // no frame is drawn while the login waits for the server
+        GpuRenderer.release();
         anInt850 = 0;
         login(thisPlayerName, thisPlayerPassword, true);
         if (!isLoggedIn)
@@ -12728,6 +12730,7 @@ public class client extends JagApplet {
 
     @Override
     public void repaintGame() {
+        GpuRenderer.prepareFrame(isLoggedIn && settings.gpuRenderer);
         if (aBoolean1016 || aBoolean1283 || aBoolean1097) {
             drawErrorScreen();
             return;
@@ -14685,17 +14688,11 @@ public class client extends JagApplet {
         Model.hoveredCount = 0;
         Model.mouseX = super.screenMouseX - layout.viewport.x;
         Model.mouseY = super.screenMouseY - layout.viewport.y;
-        int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
-        if (supersample == 1)
-            Drawable.clearScreen();
         ClientPerformance.end(ClientPerformance.SCENE_PREP, preparationStarted);
         long sceneStarted = ClientPerformance.begin(ClientPerformance.SCENE);
         ThreeDimensionalCanvas.projectionScale = SceneGraph.viewportProjectionScale();
         try {
-            if (supersample == 1)
-                renderWorldScene(k);
-            else
-                SceneSupersampler.render(gameViewportImage, supersample, () -> renderWorldScene(k));
+            drawWorldScene(k);
         } finally {
             ThreeDimensionalCanvas.projectionScale = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE;
         }
@@ -14720,6 +14717,23 @@ public class client extends JagApplet {
         anInt1218 = k1;
         anInt1219 = l1;
         anInt1220 = i2;
+    }
+
+    /**
+     * Draws the world into the bound viewport: on the GPU if that is turned on and works, and otherwise in software, over
+     * whatever a failed try on the GPU left there.
+     */
+    void drawWorldScene(int renderPlane) {
+        if (settings.gpuRenderer && GpuRenderer.render(gameViewportImage.pixels, Drawable.width, Drawable.height,
+                settings.antiAliasing,
+                () -> sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219)))
+            return;
+        int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
+        if (supersample == 1) {
+            Drawable.clearScreen();
+            renderWorldScene(renderPlane);
+        } else
+            SceneSupersampler.render(gameViewportImage, supersample, () -> renderWorldScene(renderPlane));
     }
 
     /**

@@ -436,7 +436,7 @@ public final class GpuRendererTest {
     }
 
     /** Faces one behind the other, each covering part of those behind it. */
-    private static Model layers() {
+    static Model layers() {
         Model model = model(5);
         int[] types = {1, 0, 1, 0, 1};
         int[] transparencies = {0, 0, 128, 64, 0};
@@ -452,7 +452,7 @@ public final class GpuRendererTest {
     }
 
     /** Two faces, the first behind the second. */
-    private static Model textured(int first, int second) {
+    static Model textured(int first, int second) {
         Model model = model(2);
         face(model, 0, 2, new int[] {-200, 0, 200}, new int[] {-200, 200, -200}, filled(100), 50, 70, 90, 0);
         face(model, 1, 3 | 1 << 2, new int[] {-100, 0, 100}, new int[] {-100, 100, -100}, new int[] {-100, -90, -80},
@@ -505,7 +505,7 @@ public final class GpuRendererTest {
     }
 
     /** Textures whose rows differ, so moving one by a row is seen. */
-    private static void textures() {
+    static void textures() {
         ThreeDimensionalCanvas.lowMemory = false;
         ThreeDimensionalCanvas.loadedTextures = TEXTURES;
         for (int id = 0; id < TEXTURES; id++) {
