@@ -377,7 +377,7 @@ public final class GlMsaaTest {
             int[] plain = draw(stream, 0);
             int[] pixels = draw(stream, 16);
             int[] places = new int[4 * wide * 4 * high];
-            backend.draw(largeStream, 4 * wide, 4 * high, 0, 4 * (wide / 2), 4 * (high / 2), 4 * 512, places);
+            backend.draw(largeStream, 4 * wide, 4 * high, 0, false, 4 * (wide / 2), 4 * (high / 2), 4 * 512, places);
             for (int y = 1; y < high; y++) {
                 for (int x = 1; x < wide; x++) {
                     // The larger picture covers a pixel one to the right, so the last of the four has to be inside as well.
@@ -533,7 +533,7 @@ public final class GlMsaaTest {
     private static void recordScene(int samples, int[] pixels) {
         Drawable.putPixels(width, height, pixels);
         ThreeDimensionalCanvas.init3D(width, height);
-        check(GpuRenderer.begin(width, height, samples), "a pass starts");
+        check(GpuRenderer.begin(width, height, samples, false), "a pass starts");
         SCENE.draw();
     }
 
@@ -556,8 +556,8 @@ public final class GlMsaaTest {
         int[] pixels = new int[width * height];
         for (int count : COUNTS) {
             System.out.printf(Locale.ROOT, "Draw and read back with %d samples at %dx%d: 50,000 small triangles %s", count,
-                    width, height, time(() -> { }, () -> backend.draw(small, width, height, count, width / 2, height / 2, 512,
-                            pixels)));
+                    width, height, time(() -> { }, () -> backend.draw(small, width, height, count, false, width / 2,
+                            height / 2, 512, pixels)));
             if (withScene)
                 System.out.print("; the scene " + time(() -> recordScene(count, pixels), () -> GpuRenderer.end(pixels)));
             System.out.println();
@@ -644,7 +644,7 @@ public final class GlMsaaTest {
     private static int[] draw(GpuTriangleStream stream, int samples) {
         int[] pixels = new int[width * height];
         Arrays.fill(pixels, 0x5a5a5a5a);
-        backend.draw(stream, width, height, samples, width / 2, height / 2, 512, pixels);
+        backend.draw(stream, width, height, samples, false, width / 2, height / 2, 512, pixels);
         return pixels;
     }
 

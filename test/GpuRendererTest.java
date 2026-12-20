@@ -56,12 +56,12 @@ public final class GpuRendererTest {
 
     private static void withoutBackend() {
         GpuRenderer.setBackend(null);
-        check(!GpuRenderer.available() && !GpuRenderer.begin(WIDTH, HEIGHT, 4) && GpuRenderer.samplesInUse() == 0
+        check(!GpuRenderer.available() && !GpuRenderer.begin(WIDTH, HEIGHT, 4, false) && GpuRenderer.samplesInUse() == 0
                 && GpuRenderer.takeNotice() == null && !GpuRenderer.status().isBlank(), "nothing runs without a backend");
         Model model = layers();
         int[] expected = software(model);
         check(covered(expected) > 1000, "the model is visible");
-        GpuRenderer.begin(WIDTH, HEIGHT, 4);
+        GpuRenderer.begin(WIDTH, HEIGHT, 4, false);
         check(Arrays.equals(software(model), expected), "a refused pass leaves the software fillers on");
         GpuRenderer.textureChanged(3);
         GpuRenderer.paletteChanged();
@@ -162,14 +162,14 @@ public final class GpuRendererTest {
         check(Arrays.equals(software(model), expected), "a model before the first pass is drawn in software");
         record(backend, () -> render(model, 0, 0, 1000));
         check(Arrays.equals(software(model), expected), "a model after a pass is drawn in software");
-        check(GpuRenderer.begin(WIDTH, HEIGHT, 0), "a second pass starts");
+        check(GpuRenderer.begin(WIDTH, HEIGHT, 0, false), "a second pass starts");
         render(model, 0, 0, 1000);
         GpuRenderer.abort();
         check(Arrays.equals(software(model), expected), "a model after an aborted pass is drawn in software");
         refused("ending an aborted pass", IllegalStateException.class, () -> GpuRenderer.end(pixels));
         check(backend.pictures.size() == 1, "an aborted pass is not drawn");
 
-        GpuRenderer.begin(WIDTH, HEIGHT, 0);
+        GpuRenderer.begin(WIDTH, HEIGHT, 0, false);
         render(model, 0, 0, 1000);
         Picture picture = record(backend, () -> ThreeDimensionalCanvas.flatTriangle(1, 2, 3, 4, 5, 6, 7));
         check(picture.triangles() == 1, "a pass that was never ended leaves nothing in the next one");
@@ -180,15 +180,15 @@ public final class GpuRendererTest {
         FakeBackend backend = connect();
         prepare();
         int[] target = new int[40 * 30 + 1];
-        check(GpuRenderer.begin(40, 30, 8), "the pass starts");
+        check(GpuRenderer.begin(40, 30, 8, true), "the pass starts");
         ThreeDimensionalCanvas.halfParentWidth = 21;
         ThreeDimensionalCanvas.halfParentHeight = 13;
         ThreeDimensionalCanvas.projectionScale = 700;
         GpuRenderer.end(target);
         Picture picture = backend.pictures.get(0);
-        check(picture.width == 40 && picture.height == 30 && picture.samples == 8 && picture.centreX == 21
-                && picture.centreY == 13 && picture.projectionScale == 700 && picture.triangles() == 0,
-                "the backend gets the size, the samples and the projection of an empty pass");
+        check(picture.width == 40 && picture.height == 30 && picture.samples == 8 && picture.removeBanding
+                && picture.centreX == 21 && picture.centreY == 13 && picture.projectionScale == 700 && picture.triangles() == 0,
+                "the backend gets the size, the samples, the banding and the projection of an empty pass");
         check(target[0] == PICTURE && target[1199] == PICTURE && target[1200] == 0, "the picture is in the target");
         check(GpuRenderer.samplesInUse() == 8, "the samples are the backend's");
         check(GpuRenderer.available() && GpuRenderer.status().contains("Fake 9000")
@@ -202,7 +202,7 @@ public final class GpuRendererTest {
         FakeBackend backend = connect();
         for (boolean aborted : new boolean[] {false, true}) {
             prepare();
-            GpuRenderer.begin(WIDTH, HEIGHT, 0);
+            GpuRenderer.begin(WIDTH, HEIGHT, 0, false);
             render(textured(WATER, TEXTURES), 0, 0, 1000);
             render(model, 0, 0, 1000);
             check(covered(pixels) == 0, "nothing is drawn in software after a failure in the pass");
@@ -211,7 +211,7 @@ public final class GpuRendererTest {
             check(backend.pictures.isEmpty(), "a failed pass is not drawn");
             check(Arrays.equals(software(model), expected), "the frame can be drawn again in software");
         }
-        GpuRenderer.begin(WIDTH, HEIGHT, 0);
+        GpuRenderer.begin(WIDTH, HEIGHT, 0, false);
         render(textured(WATER, TEXTURES), 0, 0, 1000);
         check(record(backend, () -> render(model, 0, 0, 1000)).triangles() == 5,
                 "a failed pass that was never ended does not spoil the next one");
@@ -224,7 +224,7 @@ public final class GpuRendererTest {
         for (Throwable failure : new Throwable[] {new IllegalStateException("lost"), new OutOfMemoryError("lost"),
                 new UnsatisfiedLinkError("lost")}) {
             backend.failure = failure;
-            check(GpuRenderer.begin(WIDTH, HEIGHT, 0), "the pass starts");
+            check(GpuRenderer.begin(WIDTH, HEIGHT, 0, false), "the pass starts");
             Throwable thrown = null;
             try {
                 GpuRenderer.end(pixels);
@@ -243,7 +243,7 @@ public final class GpuRendererTest {
             return;
         }
         FakeBackend backend = connect();
-        GpuRenderer.begin(WIDTH, HEIGHT, 0);
+        GpuRenderer.begin(WIDTH, HEIGHT, 0, false);
         for (int triangle = 0; triangle < 5_000_000; triangle++)
             ThreeDimensionalCanvas.flatTriangle(1, 2, 3, 4, 5, 6, triangle);
         refused("a pass too large for the memory", OutOfMemoryError.class, () -> GpuRenderer.end(pixels));
@@ -319,10 +319,10 @@ public final class GpuRendererTest {
         Model model = layers();
         int[] expected = software(model);
         FakeBackend backend = connect();
-        GpuRenderer.begin(WIDTH, HEIGHT, 0);
+        GpuRenderer.begin(WIDTH, HEIGHT, 0, false);
         GpuRenderer.disable("The driver is gone.");
         check(Arrays.equals(software(model), expected), "disabling ends the pass");
-        check(backend.closed == 1 && !GpuRenderer.available() && !GpuRenderer.begin(WIDTH, HEIGHT, 0),
+        check(backend.closed == 1 && !GpuRenderer.available() && !GpuRenderer.begin(WIDTH, HEIGHT, 0, false),
                 "a disabled renderer closes its backend and starts no pass");
         check(GpuRenderer.status().equals("The driver is gone."), "the status is the reason");
         GpuRenderer.disable("Another reason.");
@@ -346,7 +346,7 @@ public final class GpuRendererTest {
 
     private static void releasing() {
         FakeBackend backend = connect();
-        GpuRenderer.begin(WIDTH, HEIGHT, 0);
+        GpuRenderer.begin(WIDTH, HEIGHT, 0, false);
         GpuRenderer.release();
         GpuRenderer.release();
         check(backend.closed == 1 && GpuRenderer.takeNotice() == null, "releasing closes the backend once, silently");
@@ -379,7 +379,7 @@ public final class GpuRendererTest {
     private static Picture record(FakeBackend backend, Runnable pass) {
         int before = backend.pictures.size();
         prepare();
-        check(GpuRenderer.begin(WIDTH, HEIGHT, 4), "the pass starts");
+        check(GpuRenderer.begin(WIDTH, HEIGHT, 4, false), "the pass starts");
         pass.run();
         check(covered(pixels) == 0, "the pass does not touch the screen");
         check(backend.pictures.size() == before, "the backend draws at the end of the pass");
@@ -547,8 +547,8 @@ public final class GpuRendererTest {
     }
 
     /** What one draw of the backend was given. The buffers are copies, because the stream is reused. */
-    private record Picture(ByteBuffer vertices, FloatBuffer bases, int width, int height, int samples, int centreX,
-            int centreY, int projectionScale) {
+    private record Picture(ByteBuffer vertices, FloatBuffer bases, int width, int height, int samples,
+            boolean removeBanding, int centreX, int centreY, int projectionScale) {
 
         int triangles() {
             return vertices.limit() / 3 / GpuTriangleStream.VERTEX_BYTES;
@@ -602,8 +602,8 @@ public final class GpuRendererTest {
         }
 
         @Override
-        public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
-                int projectionScale, int[] target) {
+        public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding,
+                int centreX, int centreY, int projectionScale, int[] target) {
             check(closed == 0, "a closed backend is not drawn with");
             if (failure instanceof Error error) throw error;
             if (failure != null) throw (RuntimeException) failure;
@@ -611,7 +611,7 @@ public final class GpuRendererTest {
             FloatBuffer bases = stream.bases();
             pictures.add(new Picture(ByteBuffer.allocate(vertices.remaining()).put(vertices).flip()
                     .order(ByteOrder.nativeOrder()), FloatBuffer.allocate(bases.remaining()).put(bases).flip(), width,
-                    height, samples, centreX, centreY, projectionScale));
+                    height, samples, removeBanding, centreX, centreY, projectionScale));
             this.samples = samples;
             Arrays.fill(target, 0, width * height, PICTURE);
         }

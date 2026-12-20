@@ -29,11 +29,11 @@ final class GpuRenderer {
     static void prepareFrame(boolean wanted) {
     }
 
-    static boolean render(int[] target, int width, int height, int samples, Runnable worldPass) {
+    static boolean render(int[] target, int width, int height, int samples, boolean removeBanding, Runnable worldPass) {
         return false;
     }
 
-    static boolean begin(int width, int height, int samples) {
+    static boolean begin(int width, int height, int samples, boolean removeBanding) {
         return false;
     }
 

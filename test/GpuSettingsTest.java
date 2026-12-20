@@ -6,8 +6,8 @@ import luna.ClientConfiguration;
 import luna.ClientConfigurationFixture;
 
 /**
- * Verifies the saved settings of the GPU renderer, {@code gpuRenderer} and {@code antiAliasing}: their defaults, what
- * is refused, and that both survive a save and a reload.
+ * Verifies the saved settings of the GPU renderer, {@code gpuRenderer}, {@code antiAliasing} and
+ * {@code removeColorBanding}: their defaults, what is refused, and that they survive a save and a reload.
  */
 public final class GpuSettingsTest {
 
@@ -23,10 +23,12 @@ public final class GpuSettingsTest {
 
     private static void defaults(ClientConfigurationFixture fixture) throws Exception {
         Properties file = ClientConfigurationFixture.read(fixture.path());
-        check(!file.containsKey("gpuRenderer") && !file.containsKey("antiAliasing"), "the file has neither key");
+        check(!file.containsKey("gpuRenderer") && !file.containsKey("antiAliasing")
+                && !file.containsKey("removeColorBanding"), "the file has none of the keys");
         ClientSettings settings = ClientSettings.load();
         check(!settings.gpuRenderer && settings.antiAliasing == 4 && !new ClientSettings().gpuRenderer
-                && new ClientSettings().antiAliasing == 4, "a file without the keys loads the defaults");
+                && new ClientSettings().antiAliasing == 4 && !settings.removeColorBanding
+                && !new ClientSettings().removeColorBanding, "a file without the keys loads the defaults");
     }
 
     private static void accepted(ClientConfigurationFixture fixture) throws Exception {
@@ -37,6 +39,8 @@ public final class GpuSettingsTest {
                     samples + " samples load");
         check(load(fixture, "gpuRenderer", "true").bool("gpuRenderer")
                 && !load(fixture, "gpuRenderer", "false").bool("gpuRenderer"), "both renderer values load");
+        check(load(fixture, "removeColorBanding", "true").bool("removeColorBanding")
+                && !load(fixture, "removeColorBanding", "false").bool("removeColorBanding"), "both banding values load");
     }
 
     private static void refused(ClientConfigurationFixture fixture) throws Exception {
@@ -45,9 +49,10 @@ public final class GpuSettingsTest {
             check(message.contains("Invalid client setting 'antiAliasing'"), "the message names the setting: " + message);
             check(value.isBlank() || message.contains("[0, 2, 4, 8, 16]"), "the message lists the values: " + message);
         }
-        for (String value : new String[] {"yes", "1", ""})
-            check(refusal(fixture, "gpuRenderer", value).contains("Invalid client setting 'gpuRenderer'"),
-                    "the message names the renderer setting");
+        for (String key : new String[] {"gpuRenderer", "removeColorBanding"})
+            for (String value : new String[] {"yes", "1", ""})
+                check(refusal(fixture, key, value).contains("Invalid client setting '" + key + "'"),
+                        "the message names the setting " + key);
     }
 
     private static void saved(ClientConfigurationFixture fixture) throws Exception {
@@ -56,14 +61,19 @@ public final class GpuSettingsTest {
             for (boolean renderer : new boolean[] {true, false}) {
                 settings.gpuRenderer = renderer;
                 settings.antiAliasing = samples;
+                settings.removeColorBanding = !renderer;
                 settings.save();
                 Properties file = ClientConfigurationFixture.read(fixture.path());
                 check(file.getProperty("gpuRenderer").equals(String.valueOf(renderer))
-                        && file.getProperty("antiAliasing").equals(String.valueOf(samples)), "both values are written");
+                        && file.getProperty("antiAliasing").equals(String.valueOf(samples))
+                        && file.getProperty("removeColorBanding").equals(String.valueOf(!renderer)),
+                        "all values are written");
                 ClientSettings reloaded = ClientSettings.load();
-                check(reloaded.gpuRenderer == renderer && reloaded.antiAliasing == samples,
-                        "both values survive a save and a reload");
-                check(new ClientSettings().gpuRenderer == renderer && new ClientSettings().antiAliasing == samples,
+                check(reloaded.gpuRenderer == renderer && reloaded.antiAliasing == samples
+                                && reloaded.removeColorBanding == !renderer,
+                        "all values survive a save and a reload");
+                check(new ClientSettings().gpuRenderer == renderer && new ClientSettings().antiAliasing == samples
+                                && new ClientSettings().removeColorBanding == !renderer,
                         "the running client's configuration has the saved values");
             }
         }

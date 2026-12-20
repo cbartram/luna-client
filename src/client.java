@@ -1121,6 +1121,13 @@ public class client extends JagApplet {
         settings.save();
     }
 
+    /** Lets the GPU renderer blend the shades of a face into each other from the next frame on, and saves the choice. */
+    void setRemoveColorBanding(boolean enabled) {
+        if (settings.removeColorBanding == enabled) return;
+        settings.removeColorBanding = enabled;
+        settings.save();
+    }
+
     /**
      * Tells the player once that this GPU is untested, or why the GPU renderer was switched off. Waits while the chatbox
      * shows the kind of interface that {@link #pushMessage} replaces with the message.
@@ -14765,7 +14772,7 @@ public class client extends JagApplet {
      */
     void drawWorldScene(int renderPlane) {
         if (settings.gpuRenderer && GpuRenderer.render(gameViewportImage.pixels, Drawable.width, Drawable.height,
-                settings.antiAliasing,
+                settings.antiAliasing, settings.removeColorBanding,
                 () -> sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219)))
             return;
         int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);

@@ -89,6 +89,8 @@ final class OptionsPages {
                 .choice("Anti aliasing", antiAliasing(),
                         () -> ClientConfiguration.ANTI_ALIASING_SAMPLES.indexOf(client.settings.antiAliasing),
                         index -> game.setAntiAliasing(ClientConfiguration.ANTI_ALIASING_SAMPLES.get(index)))
+                .toggle("Remove color banding", () -> client.settings.removeColorBanding,
+                        game::setRemoveColorBanding)
                 .text(OptionsPages::gpuStatus)
                 .text(() -> "Supersampling and Render threads do not change the world while the GPU renderer is on.");
 

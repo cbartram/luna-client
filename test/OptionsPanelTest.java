@@ -412,7 +412,8 @@ public final class OptionsPanelTest {
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
                 "F12", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
-                "Skill icons", "Transparent side panel", "Keys close side panel", "GPU renderer", "Anti aliasing")) {
+                "Skill icons", "Transparent side panel", "Keys close side panel", "GPU renderer", "Anti aliasing",
+                "Remove color banding")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");
@@ -577,6 +578,11 @@ public final class OptionsPanelTest {
             check(client.settings.antiAliasing == samples[index] && panel.page().rows.get(antiAliasing).index() == index
                     && ClientSettings.load().antiAliasing == samples[index], samples[index] + " samples are picked and saved");
         }
+        check(!client.settings.removeColorBanding, "color banding stays until it is removed");
+        panel.use(OptionsRows.element(panel, "Remove color banding", 0), false);
+        check(client.settings.removeColorBanding
+                && panel.page().rows.get(OptionsRows.row(panel, "Remove color banding")).value.getAsInt() == 1,
+                "the color banding row removes it");
 
         OptionsRows.open(panel, "Interfaces");
         boolean transparent = client.settings.transparentChatbox;
@@ -634,12 +640,14 @@ public final class OptionsPanelTest {
                         && String.valueOf(!colored).equals(saved.getProperty("coloredGameMessages"))
                         && "false".equals(saved.getProperty("loginMusicEnabled"))
                         && "true".equals(saved.getProperty("gpuRenderer"))
-                        && "16".equals(saved.getProperty("antiAliasing")),
+                        && "16".equals(saved.getProperty("antiAliasing"))
+                        && "true".equals(saved.getProperty("removeColorBanding")),
                 "every client row is saved in client.properties");
         ClientSettings reloaded = ClientSettings.load();
         check(reloaded.transparentChatbox == !transparent && !reloaded.xpDrops && reloaded.xpDropsColour == 3
                 && reloaded.npcAttackOptions == AttackOptions.HIDDEN && reloaded.windowMode == WindowMode.BORDERLESS
-                && reloaded.gpuRenderer && reloaded.antiAliasing == 16, "the saved settings reload");
+                && reloaded.gpuRenderer && reloaded.antiAliasing == 16 && reloaded.removeColorBanding,
+                "the saved settings reload");
         openPage(panel, OptionsPages.GPU);
         panel.use(OptionsRows.element(panel, "GPU renderer", 0), false);
         check(!client.settings.gpuRenderer && !ClientSettings.load().gpuRenderer, "the GPU renderer turns off again");
@@ -717,7 +725,7 @@ public final class OptionsPanelTest {
 
     /** A world pass without a world. */
     private static void frame(int samples) {
-        GpuRenderer.render(new int[12], 4, 3, samples, () -> { });
+        GpuRenderer.render(new int[12], 4, 3, samples, false, () -> { });
     }
 
     /** The player reads once in the chat that the GPU is untested, and why the renderer was switched off. */
@@ -824,8 +832,8 @@ public final class OptionsPanelTest {
         }
 
         @Override
-        public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
-                int projectionScale, int[] target) {
+        public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding,
+                int centreX, int centreY, int projectionScale, int[] target) {
             this.samples = Math.min(samples, most);
         }
 

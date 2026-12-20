@@ -139,7 +139,7 @@ public final class GpuWorldPassTest {
         GpuRenderer.setOpener(() -> backend);
         bind(viewport.width / 2, viewport.height / 2);
         Arrays.fill(viewport.pixels, SENTINEL);
-        check(GpuRenderer.render(viewport.pixels, viewport.width, viewport.height, 4, () -> {
+        check(GpuRenderer.render(viewport.pixels, viewport.width, viewport.height, 4, false, () -> {
             traverse();
             check(Arrays.stream(viewport.pixels).allMatch(pixel -> pixel == SENTINEL), "the pass leaves the screen alone");
         }), "the GPU draws: " + GpuRenderer.status());
@@ -260,6 +260,11 @@ public final class GpuWorldPassTest {
             client.settings.antiAliasing = samples;
             frame(true);
             check(opened.size() == 1 && opened.get(0).samples == samples, "the next frame has " + samples + " samples");
+        }
+        for (boolean remove : new boolean[] {true, false}) {
+            client.settings.removeColorBanding = remove;
+            frame(true);
+            check(opened.size() == 1 && opened.get(0).removeBanding == remove, "the next frame removes banding: " + remove);
         }
         check(GpuRenderer.status().contains("NVIDIA Fake") && GpuRenderer.status().contains("3.3.0"),
                 "the status names the GPU: " + GpuRenderer.status());
@@ -684,6 +689,7 @@ public final class GpuWorldPassTest {
         /** A bit for each kind of triangle in the last picture. */
         private int kinds;
         private int samples;
+        private boolean removeBanding;
         private int answered;
         private int closed;
 
@@ -715,8 +721,8 @@ public final class GpuWorldPassTest {
 
         /** Like a real one, it can have written a part of the picture before it fails. */
         @Override
-        public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
-                int projectionScale, int[] target) {
+        public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding,
+                int centreX, int centreY, int projectionScale, int[] target) {
             check(closed == 0, "a closed backend is not drawn with");
             if (failure != null) {
                 Arrays.fill(target, 0, width * height / 2, 0xff00ff);
@@ -734,6 +740,7 @@ public final class GpuWorldPassTest {
                 kinds |= 1 << (stream.vertices().getInt(triangle * 3 * GpuTriangleStream.VERTEX_BYTES
                         + GpuTriangleStream.FACE_OFFSET) & GpuTriangleStream.KIND_MASK);
             this.samples = samples;
+            this.removeBanding = removeBanding;
             Arrays.fill(target, 0, width * height, PICTURE);
         }
 

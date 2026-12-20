@@ -69,6 +69,8 @@ public final class ClientSettings {
     public boolean gpuRenderer = ClientConfiguration.get().bool("gpuRenderer");
     /** The samples per pixel the GPU renderer smooths edges with, see {@link ClientConfiguration#antiAliasing}. */
     public int antiAliasing = ClientConfiguration.get().antiAliasing();
+    /** The GPU renderer blends the shades of a face into each other instead of drawing them as visible bands. */
+    public boolean removeColorBanding = ClientConfiguration.get().bool("removeColorBanding");
     /** Where the experience drops rise: 0 at the right of the game view, 1 in its middle, 2 at its left. */
     public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
     /** The font of the experience drops: 0 small, 1 medium, 2 large. */
@@ -126,6 +128,7 @@ public final class ClientSettings {
         settings.sidePanelHotkeyCloses = configuration.bool("sidePanelHotkeyCloses");
         settings.gpuRenderer = configuration.bool("gpuRenderer");
         settings.antiAliasing = configuration.antiAliasing();
+        settings.removeColorBanding = configuration.bool("removeColorBanding");
         settings.xpDropsPosition = configuration.integer("xpDropsPosition", 0, 2);
         settings.xpDropsSize = configuration.integer("xpDropsSize", 0, 2);
         settings.xpDropsSpeed = configuration.integer("xpDropsSpeed", 0, 2);
@@ -163,6 +166,7 @@ public final class ClientSettings {
                     Map.entry("sidePanelHotkeyCloses", String.valueOf(sidePanelHotkeyCloses)),
                     Map.entry("gpuRenderer", String.valueOf(gpuRenderer)),
                     Map.entry("antiAliasing", String.valueOf(antiAliasing)),
+                    Map.entry("removeColorBanding", String.valueOf(removeColorBanding)),
                     Map.entry("xpDropsPosition", String.valueOf(xpDropsPosition)),
                     Map.entry("xpDropsSize", String.valueOf(xpDropsSize)),
                     Map.entry("xpDropsSpeed", String.valueOf(xpDropsSpeed)),

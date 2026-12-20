@@ -31,6 +31,7 @@ final class GpuRenderer {
     private static int width;
     private static int height;
     private static int samples;
+    private static boolean removeBanding;
 
     private GpuRenderer() {
     }
@@ -98,9 +99,9 @@ final class GpuRenderer {
      *         under the mouse, which are forgotten if this returns false, because the next try finds them again.
      * @return false if the caller has to draw the frame in software. {@code target} may hold part of a picture then.
      */
-    static boolean render(int[] target, int width, int height, int samples, Runnable worldPass) {
+    static boolean render(int[] target, int width, int height, int samples, boolean removeBanding, Runnable worldPass) {
         try {
-            if (!begin(width, height, samples)) return false;
+            if (!begin(width, height, samples, removeBanding)) return false;
             worldPass.run();
             end(target);
             return true;
@@ -118,9 +119,10 @@ final class GpuRenderer {
      * is forgotten. Throws when the backend does not open.
      *
      * @param samples the wanted samples per pixel, 0 for no anti aliasing.
+     * @param removeBanding whether the shades of a face run into each other without visible steps.
      * @return false if the caller has to draw in software.
      */
-    static boolean begin(int width, int height, int samples) {
+    static boolean begin(int width, int height, int samples, boolean removeBanding) {
         abort();
         if (!available() || backend == null && !open()) return false;
         if (recorder == null) recorder = new GpuTriangleStream();
@@ -128,6 +130,7 @@ final class GpuRenderer {
         GpuRenderer.width = width;
         GpuRenderer.height = height;
         GpuRenderer.samples = samples;
+        GpuRenderer.removeBanding = removeBanding;
         recording = recorder;
         return true;
     }
@@ -222,7 +225,7 @@ final class GpuRenderer {
         if (recorded == null) throw new IllegalStateException("There is no GPU pass to end.");
         if (thrown instanceof Error error) throw error;
         if (thrown != null) throw (RuntimeException) thrown;
-        backend.draw(recorded, width, height, samples, ThreeDimensionalCanvas.halfParentWidth,
+        backend.draw(recorded, width, height, samples, removeBanding, ThreeDimensionalCanvas.halfParentWidth,
                 ThreeDimensionalCanvas.halfParentHeight, ThreeDimensionalCanvas.projectionScale, target);
     }
 

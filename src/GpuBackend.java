@@ -36,14 +36,16 @@ interface GpuBackend {
      * @param width the width of the picture and the length of one row in {@code target}, in pixels.
      * @param height the height of the picture in pixels.
      * @param samples the wanted samples per pixel. 0 means no anti aliasing.
+     * @param removeBanding whether the shades of a face run into each other instead of showing the steps of the software
+     *         renderer.
      * @param centreX the x of the projection's centre in the picture, {@link ThreeDimensionalCanvas#halfParentWidth},
      *         which textures need, as they do the next two.
      * @param centreY the y of that centre, {@link ThreeDimensionalCanvas#halfParentHeight}.
      * @param projectionScale {@link ThreeDimensionalCanvas#projectionScale}, which the camera zoom changes.
      * @param target receives {@code width * height} pixels as 0xRRGGBB with a top byte of 0, the top row first.
      */
-    void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
-            int projectionScale, int[] target);
+    void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding, int centreX,
+            int centreY, int projectionScale, int[] target);
 
     /**
      * Tells the backend that the pixels of one texture changed. Takes effect in the next {@link #draw} and costs next to

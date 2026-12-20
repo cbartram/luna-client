@@ -42,6 +42,7 @@ public final class ClientSettings {
     public boolean sidePanelHotkeyCloses = ClientConfiguration.get().bool("sidePanelHotkeyCloses");
     public boolean gpuRenderer = ClientConfiguration.get().bool("gpuRenderer");
     public int antiAliasing = ClientConfiguration.get().antiAliasing();
+    public boolean removeColorBanding = ClientConfiguration.get().bool("removeColorBanding");
     public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
     public int xpDropsSize = ClientConfiguration.get().integer("xpDropsSize", 0, 2);
     public int xpDropsSpeed = ClientConfiguration.get().integer("xpDropsSpeed", 0, 2);
@@ -84,6 +85,7 @@ public final class ClientSettings {
                     Map.entry("sidePanelHotkeyCloses", Boolean.toString(sidePanelHotkeyCloses)),
                     Map.entry("gpuRenderer", Boolean.toString(gpuRenderer)),
                     Map.entry("antiAliasing", Integer.toString(antiAliasing)),
+                    Map.entry("removeColorBanding", Boolean.toString(removeColorBanding)),
                     Map.entry("xpDropsPosition", Integer.toString(xpDropsPosition)),
                     Map.entry("xpDropsSize", Integer.toString(xpDropsSize)),
                     Map.entry("xpDropsSpeed", Integer.toString(xpDropsSpeed)),

@@ -81,7 +81,7 @@ public final class GpuPerformanceTest {
 
     /** A world pass of that many small flat triangles. */
     private static boolean draw(int triangles) {
-        return GpuRenderer.render(new int[WIDTH * HEIGHT], WIDTH, HEIGHT, 8, () -> {
+        return GpuRenderer.render(new int[WIDTH * HEIGHT], WIDTH, HEIGHT, 8, false, () -> {
             for (int triangle = 0; triangle < triangles; triangle++)
                 check(GpuRenderer.flat(10, 20, 20, 10 + triangle, triangle, 20 + triangle, 0x336699), "it is recorded");
         });
@@ -144,7 +144,7 @@ public final class GpuPerformanceTest {
 
     private static void draw(GlBackend backend, GpuTriangleStream stream, int samples, int[] target) {
         for (int frame = 0; frame < FRAMES; frame++)
-            backend.draw(stream, WIDTH, HEIGHT, samples, WIDTH / 2, HEIGHT / 2, 512, target);
+            backend.draw(stream, WIDTH, HEIGHT, samples, false, WIDTH / 2, HEIGHT / 2, 512, target);
     }
 
     private static void start() {

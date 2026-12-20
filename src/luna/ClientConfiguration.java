@@ -42,7 +42,7 @@ public final class ClientConfiguration {
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
-            "gpuRenderer", "antiAliasing");
+            "gpuRenderer", "antiAliasing", "removeColorBanding");
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -62,6 +62,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("supersample", "1");
         values.putIfAbsent("gpuRenderer", "false");
         values.putIfAbsent("antiAliasing", "4");
+        values.putIfAbsent("removeColorBanding", "false");
         values.putIfAbsent("statusOrbs", "false");
         values.putIfAbsent("transparentChatbox", "false");
         values.putIfAbsent("modernSprites", "false");
@@ -437,7 +438,7 @@ public final class ClientConfiguration {
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
-                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer"))
+                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

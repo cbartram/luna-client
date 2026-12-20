@@ -580,7 +580,7 @@ public final class GlTriangleTest {
         long[] drawing = new long[recording.length];
         for (int run = -100; run < recording.length; run++) {
             long started = System.nanoTime();
-            check(GpuRenderer.begin(width, height, 0), "a pass starts");
+            check(GpuRenderer.begin(width, height, 0, false), "a pass starts");
             for (Face face : faces) face.draw();
             long recorded = System.nanoTime();
             GpuRenderer.end(pixels);
@@ -676,7 +676,7 @@ public final class GlTriangleTest {
     private static int[] draw(GlBackend backend, GpuTriangleStream stream) {
         int[] pixels = new int[width * height];
         Arrays.fill(pixels, 0x5a5a5a5a);
-        backend.draw(stream, width, height, 0, width / 2, height / 2, 512, pixels);
+        backend.draw(stream, width, height, 0, false, width / 2, height / 2, 512, pixels);
         return pixels;
     }
 
@@ -736,7 +736,7 @@ public final class GlTriangleTest {
         int[] pixels = new int[width * height];
         Arrays.fill(pixels, 0x5a5a5a5a);
         ThreeDimensionalCanvas.anInt1531 = 0;
-        check(GpuRenderer.begin(width, height, 0), "a pass starts");
+        check(GpuRenderer.begin(width, height, 0, false), "a pass starts");
         scene.draw();
         GpuRenderer.end(pixels);
         return pixels;

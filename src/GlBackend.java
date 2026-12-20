@@ -13,6 +13,10 @@ import org.lwjgl.opengl.GL33C;
  * <p>With anti aliasing the edges of triangles are smooth, because OpenGL tests several points of a pixel for being
  * inside. The colour is still worked out once for each pixel, so holes inside of a texture keep hard edges. NVIDIA's
  * driver works it out in four places of each pixel when there are 16 samples, which makes holes a little softer.</p>
+ *
+ * <p>The software has 128 steps of lightness for a colour and eight for a texture, which show as bands on large faces.
+ * Without banding a pixel gets a colour between two of those steps. Where a face is in one shade that is the colour of
+ * the step itself, apart from textures, whose eight steps are the middle of the shades they stand for.</p>
  */
 final class GlBackend implements GpuBackend {
 
@@ -106,6 +110,10 @@ final class GlBackend implements GpuBackend {
      * the triangle covers the pixel instead, or a texture would show its opposite edge, and the lightness stays between
      * those of the corners. A pixel that is covered as a whole looks the same as without anti aliasing, as long as the
      * driver works out only one colour for it.</p>
+     *
+     * <p>Without banding the lightness keeps its fraction. A Gouraud shaded pixel mixes the two palette entries around
+     * it, so the colours still follow the palette and with it the brightness setting. A textured one is darkened by the
+     * line through the middles of the software's eight levels. Which pixels are holes does not change.</p>
      */
     private static final String FRAGMENT_SHADER = HEADER
             + "const int BASIS_FLOATS = " + GpuTriangleStream.BASIS_FLOATS + ";\n"
@@ -124,6 +132,7 @@ final class GlBackend implements GpuBackend {
             // The x and y of the projection's centre, and its scale.
             uniform vec3 projection;
             uniform bool multisampled;
+            uniform bool removeBanding;
 
             centroid in vec2 covered;
             in float lightness;
@@ -157,6 +166,17 @@ final class GlBackend implements GpuBackend {
                 return (rgb - less & COLOUR_MASK) >> (shade >> 6);
             }
 
+            // How much of a texel's colour is left: 1 at level 0, 1/2 at level 4 and 5/16 at level 7.
+            float remaining(float shade) {
+                float level = clamp(shade / 16.0 - 0.5, 0.0, 7.0);
+                return max(1.0 - level / 8.0, 0.75 - level / 16.0);
+            }
+
+            vec3 paletteColour(int light) {
+                int index = hue << 7 | light;
+                return texelFetch(palette, ivec2(index & 255, index >> 8 & 255), 0).rgb;
+            }
+
             void main() {
                 pixel = colour;
                 vec2 shift = covered - gl_FragCoord.xy;
@@ -166,15 +186,18 @@ final class GlBackend implements GpuBackend {
                 vec2 change = vec2(dFdx(lightness) / dFdx(gl_FragCoord.x), dFdy(lightness) / dFdy(gl_FragCoord.y));
                 float middle = lightness + change.x * (shift.x + TO_MIDDLE) + change.y * shift.y;
                 int light = int(clamp(middle + ROUNDING, range.x, range.y));
+                float exact = clamp(middle, range.x, range.y);
                 if (kind == GOURAUD) {
-                    int index = hue << 7 | light;
-                    pixel.rgb = texelFetch(palette, ivec2(index & 255, index >> 8 & 255), 0).rgb;
+                    pixel.rgb = removeBanding
+                            ? mix(paletteColour(int(exact)), paletteColour(min(int(exact) + 1, 127)), fract(exact))
+                            : paletteColour(light);
                 } else if (kind == TEXTURE) {
                     vec4 texel = textureHere(shift);
                     ivec3 bytes = ivec3(texel.rgb * 255.0 + 0.5);
                     int rgb = shaded(bytes.r << 16 | bytes.g << 8 | bytes.b, light);
                     if (rgb == 0 && texel.a < 1.0) discard;
-                    pixel = vec4(vec3(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255) / 255.0, 1.0);
+                    pixel = vec4(removeBanding ? texel.rgb * remaining(exact)
+                            : vec3(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255) / 255.0, 1.0);
                 }
             }
             """;
@@ -182,10 +205,11 @@ final class GlBackend implements GpuBackend {
     private final GlContext context;
     private final GlTarget framebuffer;
     private final GlTextures textures;
-    /** Where the shader's uniforms {@code size}, {@code projection} and {@code multisampled} are. */
+    /** Where the shader's uniforms {@code size}, {@code projection}, {@code multisampled}, {@code removeBanding} are. */
     private final int sizeLocation;
     private final int projectionLocation;
     private final int multisampledLocation;
+    private final int removeBandingLocation;
     private final int maxBasisFloats;
     /** Asks the GPU for the time it spends on the drawing, only while a performance capture runs. */
     private final int drawingTimer;
@@ -207,6 +231,7 @@ final class GlBackend implements GpuBackend {
             sizeLocation = GL33C.glGetUniformLocation(program, "size");
             projectionLocation = GL33C.glGetUniformLocation(program, "projection");
             multisampledLocation = GL33C.glGetUniformLocation(program, "multisampled");
+            removeBandingLocation = GL33C.glGetUniformLocation(program, "removeBanding");
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "palette"), PALETTE_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "textures"), TEXTURE_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "bases"), BASIS_UNIT);
@@ -321,8 +346,8 @@ final class GlBackend implements GpuBackend {
     }
 
     @Override
-    public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
-            int projectionScale, int[] target) {
+    public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding, int centreX,
+            int centreY, int projectionScale, int[] target) {
         context.check();
         long uploadStarted = ClientPerformance.begin(ClientPerformance.GPU_UPLOAD);
         boolean timed = uploadStarted != 0;
@@ -339,6 +364,7 @@ final class GlBackend implements GpuBackend {
         GL33C.glUniform2f(sizeLocation, width, height);
         GL33C.glUniform3f(projectionLocation, centreX, centreY, projectionScale);
         GL33C.glUniform1i(multisampledLocation, framebuffer.samples() == 0 ? GL33C.GL_FALSE : GL33C.GL_TRUE);
+        GL33C.glUniform1i(removeBandingLocation, removeBanding ? GL33C.GL_TRUE : GL33C.GL_FALSE);
         // New storage for each picture, so the driver never waits for the one before.
         ByteBuffer vertices = stream.vertices();
         GL33C.glBufferData(GL33C.GL_ARRAY_BUFFER, (long) vertices.remaining() + PADDING, GL33C.GL_STREAM_DRAW);
