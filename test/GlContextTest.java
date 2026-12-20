@@ -324,7 +324,7 @@ public final class GlContextTest {
      * The memory the process has outside the Java heap, where the driver and the buffers for reading back are. Do not
      * collect garbage for it: the process gives a shrunken heap back later than Java reports it.
      */
-    private static long nativeMemory() {
+    static long nativeMemory() {
         return ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean())
                 .getCommittedVirtualMemorySize() - Runtime.getRuntime().totalMemory();
     }

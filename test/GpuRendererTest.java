@@ -521,7 +521,7 @@ public final class GpuRendererTest {
     }
 
     /** A client that was never constructed, since a headless fixture cannot, with only what the animation reads. */
-    private static client client() throws Exception {
+    static client client() throws Exception {
         Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafe.setAccessible(true);
         client game = (client) ((sun.misc.Unsafe) unsafe.get(null)).allocateInstance(client.class);

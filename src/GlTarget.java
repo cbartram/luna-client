@@ -10,11 +10,17 @@ import org.lwjgl.system.MemoryUtil;
  * <p>Nothing is flipped. OpenGL counts rows from the bottom and reads the bottom row first, so what is drawn at the
  * bottom of the viewport is the client's top row: {@code ndc = 2 * position / size - 1} for x and for y.</p>
  *
+ * <p>With anti aliasing the drawing goes into a second framebuffer that keeps several samples for each pixel, and
+ * {@link #read} takes their average into the first one.</p>
+ *
  * <p>The storage only grows, so a window that changes its size costs an allocation only when it gets larger than ever
- * before. All methods are called on the thread that owns the context, and {@link #close()} before the context is
- * closed.</p>
+ * before. The second framebuffer is also made anew for another number of samples, and freed when there are none. All
+ * methods are called on the thread that owns the context, and {@link #close()} before the context is closed.</p>
  */
 final class GlTarget {
+
+    private static final int MOST_SAMPLES = 16;
+    private static final int FEWEST_SAMPLES = 2;
 
     private final GlContext context;
     private final int framebuffer;
@@ -24,6 +30,15 @@ final class GlTarget {
     private int width;
     private int height;
     private IntBuffer pixels;
+    /** The framebuffer with samples and its colour buffer, 0 while there is none. */
+    private int sampledFramebuffer;
+    private int sampledColour;
+    private int sampledWidth;
+    private int sampledHeight;
+    /** The number of samples the second framebuffer was made for, and the one the driver gave it. */
+    private int wantedSamples;
+    private int samples;
+    private boolean fewerSamplesLogged;
     private boolean closed;
 
     GlTarget(GlContext context) {
@@ -34,12 +49,22 @@ final class GlTarget {
     }
 
     /**
-     * Makes this framebuffer the one that is drawn to, with a viewport of the given size. What it holds is undefined, so
-     * clear it first. A clear covers the whole storage, which can be larger than the viewport.
-     *
-     * @throws IllegalStateException when the driver has no framebuffer of this size.
+     * Binds it without anti aliasing, see {@link #bind(int, int, int)}.
      */
     void bind(int width, int height) {
+        bind(width, height, 0);
+    }
+
+    /**
+     * Makes this framebuffer the one that is drawn to, with a viewport of the given size. What it holds is undefined, so
+     * clear it first. A clear covers the whole storage, which can be larger than the viewport. Call this for each
+     * picture, also when nothing changed.
+     *
+     * @param wantedSamples the wanted samples per pixel, which {@link #samples()} tells the outcome of. If the driver has
+     *         no memory for them, it is tried with fewer, down to none.
+     * @throws IllegalStateException when the driver has no framebuffer of this size.
+     */
+    void bind(int width, int height, int wantedSamples) {
         check();
         if (width < 1 || height < 1) throw new IllegalArgumentException("No picture is " + width + "x" + height + ".");
         GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, framebuffer);
@@ -50,6 +75,8 @@ final class GlTarget {
             freePixels();
             pixels = MemoryUtil.memAllocInt(count);
         }
+        prepareSamples(width, height, usableSamples(wantedSamples, context.maxSamples()));
+        GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, samples == 0 ? framebuffer : sampledFramebuffer);
         GL33C.glViewport(0, 0, width, height);
         this.width = width;
         this.height = height;
@@ -71,6 +98,82 @@ final class GlTarget {
     }
 
     /**
+     * The samples per pixel to use when {@code wanted} are asked for and the driver has {@code most}: 16, 8, 4, 2 or 0,
+     * whichever is the highest that is not more than either.
+     */
+    static int usableSamples(int wanted, int most) {
+        for (int count = MOST_SAMPLES; count >= FEWEST_SAMPLES; count /= 2)
+            if (count <= wanted && count <= most) return count;
+        return 0;
+    }
+
+    /**
+     * Makes sure that the second framebuffer is large enough and has this number of samples, or is gone if it is 0. What
+     * did not fit into the memory is not tried again before the picture gets larger or the number changes.
+     */
+    private void prepareSamples(int width, int height, int count) {
+        if (count == 0) {
+            freeSamples();
+            return;
+        }
+        boolean sameCount = count == wantedSamples;
+        if (sameCount && width <= sampledWidth && height <= sampledHeight) return;
+        int newWidth = sameCount ? Math.max(width, sampledWidth) : width;
+        int newHeight = sameCount ? Math.max(height, sampledHeight) : height;
+        freeSamples();
+        wantedSamples = count;
+        sampledWidth = newWidth;
+        sampledHeight = newHeight;
+        int tried = count;
+        while (tried >= FEWEST_SAMPLES && !allocateSamples(tried)) tried /= 2;
+        if (samples >= count || fewerSamplesLogged) return;
+        fewerSamplesLogged = true;
+        System.err.println("The driver has no framebuffer of " + newWidth + "x" + newHeight + " with " + count
+                + " samples per pixel, using " + samples + ".");
+    }
+
+    private boolean allocateSamples(int count) {
+        sampledFramebuffer = GL33C.glGenFramebuffers();
+        sampledColour = GL33C.glGenRenderbuffers();
+        GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, sampledFramebuffer);
+        GL33C.glBindRenderbuffer(GL33C.GL_RENDERBUFFER, sampledColour);
+        GL33C.glRenderbufferStorageMultisample(GL33C.GL_RENDERBUFFER, count, GL33C.GL_RGBA8, sampledWidth, sampledHeight);
+        GL33C.glFramebufferRenderbuffer(GL33C.GL_FRAMEBUFFER, GL33C.GL_COLOR_ATTACHMENT0, GL33C.GL_RENDERBUFFER,
+                sampledColour);
+        if (GL33C.glGetError() == GL33C.GL_NO_ERROR
+                && GL33C.glCheckFramebufferStatus(GL33C.GL_FRAMEBUFFER) == GL33C.GL_FRAMEBUFFER_COMPLETE) {
+            samples = GL33C.glGetRenderbufferParameteri(GL33C.GL_RENDERBUFFER, GL33C.GL_RENDERBUFFER_SAMPLES);
+            return true;
+        }
+        deleteSamples();
+        return false;
+    }
+
+    /** The memory is only given back once the framebuffer is gone too. Deleting 0 does nothing. */
+    private void deleteSamples() {
+        GL33C.glDeleteFramebuffers(sampledFramebuffer);
+        GL33C.glDeleteRenderbuffers(sampledColour);
+        sampledFramebuffer = 0;
+        sampledColour = 0;
+        samples = 0;
+    }
+
+    private void freeSamples() {
+        deleteSamples();
+        wantedSamples = 0;
+        sampledWidth = 0;
+        sampledHeight = 0;
+    }
+
+    /**
+     * The samples per pixel of the last {@link #bind}, as the driver reports them, which can be more than were asked for.
+     * 0 without anti aliasing.
+     */
+    int samples() {
+        return samples;
+    }
+
+    /**
      * Waits until everything drawn so far is finished and copies the picture of the last {@link #bind} into
      * {@code target} as 0xRRGGBB with a top byte of 0, the client's top row first. The rest of {@code target} stays as
      * it is. Also answers the messages of the context's hidden window.
@@ -83,6 +186,11 @@ final class GlTarget {
         if (count == 0) throw new IllegalStateException("Nothing was bound yet.");
         if (target.length < count)
             throw new IllegalArgumentException(target.length + " pixels do not hold " + width + "x" + height + ".");
+        if (samples > 0) {
+            GL33C.glBindFramebuffer(GL33C.GL_READ_FRAMEBUFFER, sampledFramebuffer);
+            GL33C.glBindFramebuffer(GL33C.GL_DRAW_FRAMEBUFFER, framebuffer);
+            GL33C.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL33C.GL_COLOR_BUFFER_BIT, GL33C.GL_NEAREST);
+        }
         GL33C.glBindFramebuffer(GL33C.GL_READ_FRAMEBUFFER, framebuffer);
         GL33C.glReadPixels(0, 0, width, height, GL33C.GL_BGRA, GL33C.GL_UNSIGNED_INT_8_8_8_8_REV, pixels.clear());
         checkError("The picture");
@@ -98,7 +206,10 @@ final class GlTarget {
         if (closed) throw new IllegalStateException("The framebuffer is closed.");
     }
 
-    private static void checkError(String what) {
+    /**
+     * Throws an {@link IllegalStateException} when OpenGL has reported an error since the last check.
+     */
+    static void checkError(String what) {
         int error = GL33C.glGetError();
         if (error != GL33C.GL_NO_ERROR)
             throw new IllegalStateException(what + " failed with OpenGL error 0x" + Integer.toHexString(error) + ".");
@@ -111,13 +222,14 @@ final class GlTarget {
     }
 
     /**
-     * Frees the framebuffer and the memory for reading it. Does nothing the second time.
+     * Frees both framebuffers and the memory for reading them. Does nothing the second time.
      */
     void close() {
         context.check();
         if (closed) return;
         closed = true;
         freePixels();
+        freeSamples();
         GL33C.glDeleteFramebuffers(framebuffer);
         GL33C.glDeleteRenderbuffers(colour);
     }

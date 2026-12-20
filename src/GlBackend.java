@@ -1,0 +1,377 @@
+import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
+
+import org.lwjgl.opengl.GL33C;
+
+/**
+ * Draws the recorded triangles with OpenGL so that they cover the pixels and have the colours the fillers in
+ * {@link ThreeDimensionalCanvas} would give them. It draws on the thread that created it, in a context of its own.
+ *
+ * <p>There is no depth buffer and no culling. OpenGL draws triangles in the order they are in the buffer, which is the
+ * painter's order of the software renderer.</p>
+ *
+ * <p>With anti aliasing the edges of triangles are smooth, because OpenGL tests several points of a pixel for being
+ * inside. The colour is still worked out once for each pixel, so holes inside of a texture keep hard edges. NVIDIA's
+ * driver works it out in four places of each pixel when there are 16 samples, which makes holes a little softer.</p>
+ */
+final class GlBackend implements GpuBackend {
+
+    private static final int POSITION = 0;
+    private static final int VALUE = 1;
+    private static final int DATA = 2;
+    private static final int FACE = 3;
+    private static final int SECOND_VALUE = 4;
+    private static final int THIRD_VALUE = 5;
+    /** The room behind the last vertex that {@link #SECOND_VALUE} and {@link #THIRD_VALUE} reach into. */
+    private static final int PADDING = 2 * GpuTriangleStream.VERTEX_BYTES;
+
+    private static final int PALETTE_SIDE = 256;
+
+    /** The texture units, which are also what the shader's samplers are set to. */
+    private static final int PALETTE_UNIT = 0;
+    private static final int TEXTURE_UNIT = 1;
+    private static final int BASIS_UNIT = 2;
+
+    private static final String HEADER = "#version 330 core\n"
+            + "const int GOURAUD = " + GpuTriangleStream.GOURAUD + ";\n"
+            + "const int TEXTURE = " + GpuTriangleStream.TEXTURE + ";\n";
+
+    /**
+     * The software fills a pixel (x, y) when the point (x + 1, y) is inside the triangle, and OpenGL when the pixel's
+     * centre is. OFFSET moves the corners so that the centre lies where the software looks. x stays 1/64 short of it,
+     * because a point exactly on an edge belongs to the triangle on its left in software and on its right in OpenGL.
+     *
+     * <p>With anti aliasing {@code range} holds the lowest and the highest lightness of the corners, and otherwise
+     * everything a lightness can be. Only the first corner of a triangle finds the values of the other two in
+     * {@code secondValue} and {@code thirdValue}, and the flat varyings come from that one.</p>
+     */
+    private static final String VERTEX_SHADER = HEADER
+            + "const int KIND_MASK = " + GpuTriangleStream.KIND_MASK + ";\n"
+            + "const int TRANSPARENCY_SHIFT = " + GpuTriangleStream.TRANSPARENCY_SHIFT + ";\n"
+            + "const int TRANSPARENCY_MASK = " + GpuTriangleStream.TRANSPARENCY_MASK + ";\n"
+            + "const int BASIS_SHIFT = " + GpuTriangleStream.BASIS_SHIFT + ";\n"
+            + "layout(location = " + POSITION + ") in vec2 position;\n"
+            + "layout(location = " + VALUE + ") in float value;\n"
+            + "layout(location = " + DATA + ") in int data;\n"
+            + "layout(location = " + FACE + ") in uint face;\n"
+            + "layout(location = " + SECOND_VALUE + ") in float secondValue;\n"
+            + "layout(location = " + THIRD_VALUE + ") in float thirdValue;\n"
+            + """
+            const vec2 OFFSET = vec2(-31.0 / 64.0, 1.0 / 2.0);
+
+            uniform vec2 size;
+            uniform bool multisampled;
+
+            // The place in the view, taken inside of the part of the pixel that the triangle covers.
+            centroid out vec2 covered;
+            // Of a textured face this is the shade, which grows as the face gets darker.
+            out float lightness;
+            flat out vec2 range;
+            flat out int hue;
+            flat out vec4 colour;
+            flat out int kind;
+            flat out int layer;
+            flat out int basis;
+
+            void main() {
+                kind = int(face) & KIND_MASK;
+                int transparency = int(face) >> TRANSPARENCY_SHIFT & TRANSPARENCY_MASK;
+                colour.rgb = vec3(data >> 16 & 255, data >> 8 & 255, data & 255) / 255.0;
+                colour.a = float(256 - transparency) / 256.0;
+                layer = data;
+                basis = int(face >> BASIS_SHIFT);
+                hue = kind == GOURAUD ? int(value) >> 7 : 0;
+                lightness = value - float(hue << 7);
+                vec2 corners = vec2(min(value, min(secondValue, thirdValue)), max(value, max(secondValue, thirdValue)));
+                range = multisampled ? clamp(corners - float(hue << 7), 0.0, 127.0) : vec2(0.0, 127.0);
+                covered = position + OFFSET;
+                gl_Position = vec4(2.0 * (position + OFFSET) / size - 1.0, 0.0, 1.0);
+            }
+            """;
+
+    /**
+     * The top nine bits of a palette index are its hue and saturation, and the other seven its lightness. The client
+     * lights a face by changing only the lightness of its corners, so only that is interpolated. A number that small
+     * also keeps more digits than the whole index would: close to 65,535 a float has steps of 1/256.
+     *
+     * <p>The pixel's centre lies at x + 63/64 of the software's picture, while the software gives the pixel the value of
+     * a point between x and x + 1, depending on where the row enters the triangle. The shader takes the value in the
+     * middle of those.</p>
+     *
+     * <p>A textured face is not interpolated apart from its shade. Its texel follows from the pixel itself and the three
+     * vectors of its basis, as {@link GpuTriangleStream} describes: u stops at the edges of the texture and v starts over.
+     * The shade picks one of eight levels, with the software's own integer maths.</p>
+     *
+     * <p>With anti aliasing a triangle also gets pixels whose centre lies outside of it. There everything is taken where
+     * the triangle covers the pixel instead, or a texture would show its opposite edge, and the lightness stays between
+     * those of the corners. A pixel that is covered as a whole looks the same as without anti aliasing, as long as the
+     * driver works out only one colour for it.</p>
+     */
+    private static final String FRAGMENT_SHADER = HEADER
+            + "const int BASIS_FLOATS = " + GpuTriangleStream.BASIS_FLOATS + ";\n"
+            + "const int SIDE = " + GlTextures.SIDE + ";\n"
+            + "const int COLOUR_MASK = " + GlTextures.COLOUR_MASK + ";\n"
+            + """
+            const float TO_MIDDLE = -31.0 / 64.0;
+            // Interpolation can turn 5 into 4.99999.
+            const float ROUNDING = 1.0 / 1024.0;
+            // A smaller distance from the pixel's centre, squared, is only the inaccuracy of the interpolation.
+            const float CENTRE = 1.0 / 1024.0;
+
+            uniform sampler2D palette;
+            uniform sampler2DArray textures;
+            uniform samplerBuffer bases;
+            // The x and y of the projection's centre, and its scale.
+            uniform vec3 projection;
+            uniform bool multisampled;
+
+            centroid in vec2 covered;
+            in float lightness;
+            flat in vec2 range;
+            flat in int hue;
+            flat in vec4 colour;
+            flat in int kind;
+            flat in int layer;
+            flat in int basis;
+
+            out vec4 pixel;
+
+            vec3 basisVector(int number) {
+                int at = basis * BASIS_FLOATS + number * 3;
+                return vec3(texelFetch(bases, at).r, texelFetch(bases, at + 1).r, texelFetch(bases, at + 2).r);
+            }
+
+            vec4 textureHere(vec2 shift) {
+                // The client's own pixel, without the offset of the corners.
+                vec3 direction = vec3(gl_FragCoord.xy - 0.5 + shift - projection.xy, projection.z);
+                float depth = dot(basisVector(2), direction);
+                vec2 at = depth == 0.0 ? vec2(0.0)
+                        : float(SIDE) * vec2(dot(basisVector(0), direction), dot(basisVector(1), direction)) / depth;
+                return texelFetch(textures, ivec3(int(clamp(at.x, 0.0, float(SIDE - 1))),
+                        int(floor(at.y)) & SIDE - 1, layer), 0);
+            }
+
+            int shaded(int rgb, int shade) {
+                int level = shade >> 4 & 3;
+                int less = level == 0 ? 0 : level == 1 ? rgb >> 3 : level == 2 ? rgb >> 2 : (rgb >> 2) + (rgb >> 3);
+                return (rgb - less & COLOUR_MASK) >> (shade >> 6);
+            }
+
+            void main() {
+                pixel = colour;
+                vec2 shift = covered - gl_FragCoord.xy;
+                if (!multisampled || dot(shift, shift) < CENTRE) shift = vec2(0.0);
+                // Not inside the if, where the language does not define it. The step to the next place that gets a colour
+                // is less than a pixel when a pixel has several of them.
+                vec2 change = vec2(dFdx(lightness) / dFdx(gl_FragCoord.x), dFdy(lightness) / dFdy(gl_FragCoord.y));
+                float middle = lightness + change.x * (shift.x + TO_MIDDLE) + change.y * shift.y;
+                int light = int(clamp(middle + ROUNDING, range.x, range.y));
+                if (kind == GOURAUD) {
+                    int index = hue << 7 | light;
+                    pixel.rgb = texelFetch(palette, ivec2(index & 255, index >> 8 & 255), 0).rgb;
+                } else if (kind == TEXTURE) {
+                    vec4 texel = textureHere(shift);
+                    ivec3 bytes = ivec3(texel.rgb * 255.0 + 0.5);
+                    int rgb = shaded(bytes.r << 16 | bytes.g << 8 | bytes.b, light);
+                    if (rgb == 0 && texel.a < 1.0) discard;
+                    pixel = vec4(vec3(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255) / 255.0, 1.0);
+                }
+            }
+            """;
+
+    private final GlContext context;
+    private final GlTarget framebuffer;
+    private final GlTextures textures;
+    /** Where the shader's uniforms {@code size}, {@code projection} and {@code multisampled} are. */
+    private final int sizeLocation;
+    private final int projectionLocation;
+    private final int multisampledLocation;
+    private final int maxBasisFloats;
+    private boolean paletteStale = true;
+    private boolean closed;
+
+    /**
+     * Opens the context and makes everything that does not depend on a picture.
+     *
+     * @throws IllegalStateException when there can be no context or the driver refuses the shaders, with a readable
+     *         reason. Nothing is left open then.
+     */
+    GlBackend() {
+        context = GlContext.open();
+        try {
+            framebuffer = new GlTarget(context);
+            int program = program(VERTEX_SHADER, FRAGMENT_SHADER);
+            GL33C.glUseProgram(program);
+            sizeLocation = GL33C.glGetUniformLocation(program, "size");
+            projectionLocation = GL33C.glGetUniformLocation(program, "projection");
+            multisampledLocation = GL33C.glGetUniformLocation(program, "multisampled");
+            GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "palette"), PALETTE_UNIT);
+            GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "textures"), TEXTURE_UNIT);
+            GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "bases"), BASIS_UNIT);
+            maxBasisFloats = GL33C.glGetInteger(GL33C.GL_MAX_TEXTURE_BUFFER_SIZE);
+            makeVertices();
+            makePalette();
+            makeBases();
+            textures = new GlTextures(GL33C.GL_TEXTURE0 + TEXTURE_UNIT);
+            GL33C.glEnable(GL33C.GL_BLEND);
+            GL33C.glBlendFunc(GL33C.GL_SRC_ALPHA, GL33C.GL_ONE_MINUS_SRC_ALPHA);
+            GL33C.glDisable(GL33C.GL_DITHER);
+            GlTarget.checkError("Setting up the renderer");
+        } catch (RuntimeException | Error failure) {
+            context.close();
+            throw failure;
+        }
+    }
+
+    /**
+     * Describes {@link GpuTriangleStream#vertices()} to the vertex array of the context. The one buffer stays bound.
+     */
+    private static void makeVertices() {
+        GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, GL33C.glGenBuffers());
+        int stride = GpuTriangleStream.VERTEX_BYTES;
+        GL33C.glVertexAttribPointer(POSITION, 2, GL33C.GL_FLOAT, false, stride, GpuTriangleStream.POSITION_OFFSET);
+        GL33C.glVertexAttribPointer(VALUE, 1, GL33C.GL_FLOAT, false, stride, GpuTriangleStream.VALUE_OFFSET);
+        GL33C.glVertexAttribIPointer(DATA, 1, GL33C.GL_INT, stride, GpuTriangleStream.DATA_OFFSET);
+        GL33C.glVertexAttribIPointer(FACE, 1, GL33C.GL_UNSIGNED_INT, stride, GpuTriangleStream.FACE_OFFSET);
+        GL33C.glVertexAttribPointer(SECOND_VALUE, 1, GL33C.GL_FLOAT, false, stride,
+                GpuTriangleStream.VALUE_OFFSET + stride);
+        GL33C.glVertexAttribPointer(THIRD_VALUE, 1, GL33C.GL_FLOAT, false, stride,
+                GpuTriangleStream.VALUE_OFFSET + 2 * stride);
+        for (int attribute : new int[] {POSITION, VALUE, DATA, FACE, SECOND_VALUE, THIRD_VALUE})
+            GL33C.glEnableVertexAttribArray(attribute);
+        GL33C.glProvokingVertex(GL33C.GL_FIRST_VERTEX_CONVENTION);
+    }
+
+    /**
+     * Makes the texture that holds the palette and leaves it bound to its unit, where the shader looks for it.
+     */
+    private static void makePalette() {
+        GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + PALETTE_UNIT);
+        GL33C.glBindTexture(GL33C.GL_TEXTURE_2D, GL33C.glGenTextures());
+        GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_MIN_FILTER, GL33C.GL_NEAREST);
+        GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_MAG_FILTER, GL33C.GL_NEAREST);
+        GL33C.glTexImage2D(GL33C.GL_TEXTURE_2D, 0, GL33C.GL_RGBA8, PALETTE_SIDE, PALETTE_SIDE, 0, GL33C.GL_BGRA,
+                GL33C.GL_UNSIGNED_INT_8_8_8_8_REV, (ByteBuffer) null);
+    }
+
+    /**
+     * Makes the buffer for {@link GpuTriangleStream#bases()} and the texture through which the shader reads it. Both stay
+     * bound.
+     */
+    private static void makeBases() {
+        int buffer = GL33C.glGenBuffers();
+        GL33C.glBindBuffer(GL33C.GL_TEXTURE_BUFFER, buffer);
+        GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + BASIS_UNIT);
+        GL33C.glBindTexture(GL33C.GL_TEXTURE_BUFFER, GL33C.glGenTextures());
+        GL33C.glTexBuffer(GL33C.GL_TEXTURE_BUFFER, GL33C.GL_R32F, buffer);
+    }
+
+    /**
+     * Compiles and links a program in the current context.
+     *
+     * @throws IllegalStateException when the driver refuses it, with the driver's log.
+     */
+    static int program(String vertexShader, String fragmentShader) {
+        int program = GL33C.glCreateProgram();
+        GL33C.glAttachShader(program, shader(GL33C.GL_VERTEX_SHADER, "vertex", vertexShader));
+        GL33C.glAttachShader(program, shader(GL33C.GL_FRAGMENT_SHADER, "fragment", fragmentShader));
+        GL33C.glLinkProgram(program);
+        if (GL33C.glGetProgrami(program, GL33C.GL_LINK_STATUS) == GL33C.GL_FALSE)
+            throw new IllegalStateException("The driver does not link the shaders: "
+                    + GL33C.glGetProgramInfoLog(program).strip());
+        return program;
+    }
+
+    private static int shader(int type, String name, String source) {
+        int shader = GL33C.glCreateShader(type);
+        GL33C.glShaderSource(shader, source);
+        GL33C.glCompileShader(shader);
+        if (GL33C.glGetShaderi(shader, GL33C.GL_COMPILE_STATUS) == GL33C.GL_FALSE)
+            throw new IllegalStateException("The driver does not compile the " + name + " shader: "
+                    + GL33C.glGetShaderInfoLog(shader).strip());
+        return shader;
+    }
+
+    @Override
+    public String vendor() {
+        return context.vendor();
+    }
+
+    @Override
+    public String renderer() {
+        return context.renderer();
+    }
+
+    @Override
+    public String version() {
+        return context.version();
+    }
+
+    @Override
+    public int maxSamples() {
+        return context.maxSamples();
+    }
+
+    @Override
+    public int samplesInUse() {
+        return framebuffer.samples();
+    }
+
+    @Override
+    public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
+            int projectionScale, int[] target) {
+        context.check();
+        FloatBuffer bases = stream.bases();
+        if (bases.remaining() > maxBasisFloats)
+            throw new IllegalStateException("The driver takes no more than " + maxBasisFloats / GpuTriangleStream.BASIS_FLOATS
+                    + " textured triangles at once.");
+        // First, because it takes any OpenGL error that is waiting for a lack of memory.
+        framebuffer.bind(width, height, samples);
+        if (paletteStale) uploadPalette();
+        textures.upload();
+        GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT);
+        GL33C.glUniform2f(sizeLocation, width, height);
+        GL33C.glUniform3f(projectionLocation, centreX, centreY, projectionScale);
+        GL33C.glUniform1i(multisampledLocation, framebuffer.samples() == 0 ? GL33C.GL_FALSE : GL33C.GL_TRUE);
+        // New storage for each picture, so the driver never waits for the one before.
+        ByteBuffer vertices = stream.vertices();
+        GL33C.glBufferData(GL33C.GL_ARRAY_BUFFER, (long) vertices.remaining() + PADDING, GL33C.GL_STREAM_DRAW);
+        GL33C.glBufferSubData(GL33C.GL_ARRAY_BUFFER, 0, vertices);
+        GL33C.glBufferData(GL33C.GL_TEXTURE_BUFFER, bases, GL33C.GL_STREAM_DRAW);
+        GL33C.glDrawArrays(GL33C.GL_TRIANGLES, 0, 3 * stream.triangles());
+        framebuffer.read(target);
+    }
+
+    private void uploadPalette() {
+        GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + PALETTE_UNIT);
+        GL33C.glTexSubImage2D(GL33C.GL_TEXTURE_2D, 0, 0, 0, PALETTE_SIDE, PALETTE_SIDE, GL33C.GL_BGRA,
+                GL33C.GL_UNSIGNED_INT_8_8_8_8_REV, ThreeDimensionalCanvas.anIntArray1548);
+        paletteStale = false;
+    }
+
+    @Override
+    public void textureChanged(int id) {
+        textures.changed(id);
+    }
+
+    @Override
+    public void paletteChanged() {
+        paletteStale = true;
+        textures.allChanged();
+    }
+
+    /**
+     * Closing the context frees everything that was made in it. The framebuffer also has memory outside of it.
+     */
+    @Override
+    public void close() {
+        if (closed) return;
+        context.check();
+        closed = true;
+        try {
+            framebuffer.close();
+        } finally {
+            context.close();
+        }
+    }
+}
