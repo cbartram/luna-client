@@ -4,17 +4,19 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * A settings panel the client draws in the side panel in place of the options tab interface, in the style of the newer
  * game's settings: a home page with quick controls and category buttons, and one page per category with a back button.
  * <p>
- * A page is a list of rows: check boxes, choices with arrows, sliders with steps, and rows of buttons. Each row reads its
- * value from the game and changes it through a callback, so the panel itself holds only the open page and its scroll
- * position. Everything under the mouse is an element: a row index times {@link #PARTS} plus the part of the row, or
- * {@link #BACK}. The client offers the element under the mouse as a menu option and calls {@link #use} when it is
- * chosen. Drawing uses {@link Drawable} and plain shapes, so the panel looks the same in the browser build, which has no
- * newer cache art. All positions are relative to the top left corner of the 190 by 261 side panel.
+ * A page is a list of rows: check boxes, choices with arrows, sliders with steps, rows of buttons, and text that only
+ * informs. Each row reads its value from the game and changes it through a callback, so the panel itself holds only the
+ * open page, its scroll position and the lines its text was wrapped into. Everything under the mouse is an element: a row
+ * index times {@link #PARTS} plus the part of the row, or {@link #BACK}. The client offers the element under the mouse as
+ * a menu option and calls {@link #use} when it is chosen. Drawing uses {@link Drawable} and plain shapes, so the panel
+ * looks the same in the browser build, which has no newer cache art. All positions are relative to the top left corner of
+ * the 190 by 261 side panel.
  */
 final class OptionsPanel {
     static final int WIDTH = 190, HEIGHT = 261;
@@ -29,7 +31,7 @@ final class OptionsPanel {
     /** The parts of a choice row: its two arrows, and from {@link #SELECT} on, one per value for the right click menu. */
     static final int PREVIOUS = 0, NEXT = 1, SELECT = 2;
 
-    static final int TOGGLE = 0, CHOICE = 1, SLIDER = 2, BUTTONS = 3;
+    static final int TOGGLE = 0, CHOICE = 1, SLIDER = 2, BUTTONS = 3, TEXT = 4;
 
     private static final int MARGIN = 6;
     static final int HEADER_HEIGHT = 25;
@@ -45,6 +47,12 @@ final class OptionsPanel {
     private static final int SLIDER_HIT_TOP = 14, SLIDER_TRACK_Y = 21, SLIDER_INSET = 6;
     private static final int BUTTON_GAP = 4;
     private static final int TEXT_BASELINE = 14;
+    /** A line of a text row, the space above and below all of them, and the space beside them. */
+    private static final int LINE_HEIGHT = 13, TEXT_PADDING = 3, TEXT_INSET = 2;
+    /** What is left of a text that was cut ends with this. */
+    private static final String CUT = "..";
+    /** The client's fonts have a glyph for each character below this, and fail with any other. */
+    private static final int GLYPHS = 256;
 
     static final int LABEL_COLOUR = 0xff981f;
     static final int HOVER_COLOUR = 0xffffff;
@@ -66,7 +74,7 @@ final class OptionsPanel {
         /** Adds a check box. */
         Page toggle(String label, BooleanSupplier value, Consumer<Boolean> apply) {
             return add(new Row(TOGGLE, label, null, () -> value.getAsBoolean() ? 1 : 0,
-                    on -> apply.accept(on == 1), null));
+                    on -> apply.accept(on == 1), null, null));
         }
 
         /**
@@ -77,7 +85,7 @@ final class OptionsPanel {
          */
         Page choice(String label, String[] names, IntSupplier index, IntConsumer apply) {
             if (names.length > PARTS - SELECT) throw new IllegalArgumentException("too many values: " + label);
-            return add(new Row(CHOICE, label, names, index, apply, null));
+            return add(new Row(CHOICE, label, names, index, apply, null, null));
         }
 
         /**
@@ -87,13 +95,21 @@ final class OptionsPanel {
          */
         Page slider(String label, String[] steps, IntSupplier index, IntConsumer apply) {
             if (steps.length < 2 || steps.length > PARTS) throw new IllegalArgumentException("bad steps: " + label);
-            return add(new Row(SLIDER, label, steps, index, apply, null));
+            return add(new Row(SLIDER, label, steps, index, apply, null, null));
         }
 
         /** Adds a row of buttons that share the width. */
         Page buttons(Button... buttons) {
             if (buttons.length == 0 || buttons.length > PARTS) throw new IllegalArgumentException("bad buttons");
-            return add(new Row(BUTTONS, null, null, () -> 0, null, buttons));
+            return add(new Row(BUTTONS, null, null, () -> 0, null, buttons, null));
+        }
+
+        /**
+         * Adds text that is wrapped over as many lines as it needs and cannot be clicked. It is read again by every
+         * {@link #refresh}, so it may change while the page is open.
+         */
+        Page text(Supplier<String> text) {
+            return add(new Row(TEXT, null, null, null, null, null, text));
         }
 
         private Page add(Row row) {
@@ -123,14 +139,20 @@ final class OptionsPanel {
         final IntSupplier value;
         final IntConsumer apply;
         final Button[] buttons;
+        final Supplier<String> text;
+        /** What {@link #text} said at the last {@link #refresh}, and the lines it was wrapped into. */
+        private String shown;
+        private List<String> lines = List.of();
 
-        private Row(int kind, String label, String[] names, IntSupplier value, IntConsumer apply, Button[] buttons) {
+        private Row(int kind, String label, String[] names, IntSupplier value, IntConsumer apply, Button[] buttons,
+                Supplier<String> text) {
             this.kind = kind;
             this.label = label;
             this.names = names;
             this.value = value;
             this.apply = apply;
             this.buttons = buttons;
+            this.text = text;
         }
 
         int height() {
@@ -138,6 +160,7 @@ final class OptionsPanel {
                 case TOGGLE -> TOGGLE_HEIGHT;
                 case CHOICE -> CHOICE_HEIGHT;
                 case SLIDER -> SLIDER_HEIGHT;
+                case TEXT -> lines.size() * LINE_HEIGHT + TEXT_PADDING * 2;
                 default -> BUTTONS_HEIGHT;
             };
         }
@@ -155,6 +178,8 @@ final class OptionsPanel {
     private int scroll;
     /** The slider row a left click started dragging, or -1. */
     private int dragRow = -1;
+    /** The font the rows were last drawn with, which the text rows are measured with, or null before that. */
+    private JagFont font;
 
     OptionsPanel(Page home) {
         this.home = home;
@@ -174,6 +199,67 @@ final class OptionsPanel {
         page = next;
         scroll = 0;
         dragRow = -1;
+        refresh();
+    }
+
+    /**
+     * Reads the text rows of the open page and wraps them into the width the rows have. That can change the height of the
+     * page, so the scroll position is kept inside it.
+     *
+     * @return true when a text changed, so the panel has to be drawn again
+     */
+    boolean refresh() {
+        boolean changed = false;
+        for (Row row : page.rows) {
+            if (row.kind != TEXT) continue;
+            String text = row.text.get();
+            changed |= !text.equals(row.shown);
+            row.shown = text;
+        }
+        wrapTexts(WIDTH - MARGIN - left());
+        // less width never makes fewer lines, so the page still scrolls after this
+        if (scrollable()) wrapTexts(right() - left());
+        setScroll(scroll);
+        return changed;
+    }
+
+    private void wrapTexts(int width) {
+        for (Row row : page.rows)
+            if (row.kind == TEXT) row.lines = wrap(row.shown, font, width - TEXT_INSET * 2);
+    }
+
+    /**
+     * Breaks text between words into lines of at most the given width. A word that is too wide for a line of its own is
+     * cut, and a character the client's fonts do not have becomes a question mark.
+     *
+     * @param font the font to measure with, or null to keep the text on one line
+     */
+    static List<String> wrap(String text, JagFont font, int width) {
+        StringBuilder known = new StringBuilder(text);
+        for (int index = 0; index < known.length(); index++)
+            if (known.charAt(index) >= GLYPHS) known.setCharAt(index, '?');
+        if (font == null) return List.of(known.toString());
+        List<String> lines = new ArrayList<>();
+        String line = "";
+        for (String word : known.toString().trim().split("\\s+")) {
+            String longer = line.isEmpty() ? word : line + " " + word;
+            if (font.method472((byte) 35, longer) <= width) {
+                line = longer;
+                continue;
+            }
+            if (!line.isEmpty()) lines.add(line);
+            line = cut(word, font, width);
+        }
+        lines.add(line);
+        return lines;
+    }
+
+    /** The word, or as much of its start as fits together with {@link #CUT}. */
+    private static String cut(String word, JagFont font, int width) {
+        if (font.method472((byte) 35, word) <= width) return word;
+        int length = 0;
+        while (font.method472((byte) 35, word.substring(0, length + 1) + CUT) <= width) length++;
+        return word.substring(0, length) + CUT;
     }
 
     /** Goes back to the home page. */
@@ -273,6 +359,8 @@ final class OptionsPanel {
                 return x < boxLeft ? NONE : x < boxLeft + ARROW_WIDTH ? PREVIOUS : NEXT;
             case SLIDER:
                 return y < SLIDER_HIT_TOP ? NONE : stepAt(row, x);
+            case TEXT:
+                return NONE;
             default:
                 int width = buttonWidth(row);
                 for (int button = 0; button < row.buttons.length; button++) {
@@ -320,6 +408,8 @@ final class OptionsPanel {
                 return value == NONE ? null : "Set @gre@" + row.label + "@whi@: " + row.names[value];
             case SLIDER:
                 return part < row.names.length ? "Set @gre@" + row.label + "@whi@: " + row.names[part] : null;
+            case TEXT:
+                return null;
             default:
                 return part < row.buttons.length ? row.buttons[part].option : null;
         }
@@ -382,6 +472,8 @@ final class OptionsPanel {
                 if (part != row.index()) row.apply.accept(part);
                 if (drag) dragRow = element / PARTS;
                 return true;
+            case TEXT:
+                return false;
             default:
                 if (part >= row.buttons.length) return false;
                 row.buttons[part].action.run();
@@ -414,11 +506,13 @@ final class OptionsPanel {
 
     /**
      * Finds text of the open page that does not fit its place: the title beside the back button, a label beside its
-     * check box, choice or slider value, a choice value between its arrows, or a button's text.
+     * check box, choice or slider value, a choice value between its arrows, a button's text, or a line of a text row.
      *
      * @return the first text that does not fit, or null when all of it does
      */
     String overflow(JagFont font, JagFont titleFont) {
+        this.font = font;
+        refresh();
         int titleRoom = WIDTH - (BACK_X + BACK_WIDTH + 2) * 2;
         if (titleFont.method472((byte) 35, page.title) > titleRoom) return page.title;
         int width = right() - left();
@@ -437,6 +531,11 @@ final class OptionsPanel {
                 case SLIDER -> {
                     for (String name : row.names) {
                         if (label + font.method472((byte) 35, name) + 4 > width) return row.label + " " + name;
+                    }
+                }
+                case TEXT -> {
+                    for (String line : row.lines) {
+                        if (font.method472((byte) 35, line) > width - TEXT_INSET * 2) return line;
                     }
                 }
                 default -> {
@@ -458,6 +557,8 @@ final class OptionsPanel {
      * @param hovered   the element under the mouse, drawn highlighted
      */
     void draw(JagFont font, JagFont titleFont, int hovered) {
+        this.font = font;
+        refresh();
         if (page != home) drawButton(BACK_X, BACK_Y, BACK_WIDTH, BACK_HEIGHT, "Back", hovered == BACK, font);
         if (titleFont != null)
             titleFont.drawString(page.title, LABEL_COLOUR, (WIDTH - titleFont.method472((byte) 35, page.title)) / 2,
@@ -528,6 +629,13 @@ final class OptionsPanel {
                 int knob = stepX(row, index);
                 Drawable.drawFullRect(knob - 3, trackY - 5, 7, 11, hovered ? STONE_HOVER : STONE);
                 Drawable.drawRect(knob - 3, trackY - 5, 7, 11, hovered ? HOVER_COLOUR : HIGHLIGHT);
+            }
+            case TEXT -> {
+                int baseline = top + TEXT_PADDING;
+                for (String line : row.lines) {
+                    baseline += LINE_HEIGHT;
+                    if (font != null) font.drawString(line, VALUE_COLOUR, left + TEXT_INSET, baseline - 2, true);
+                }
             }
             default -> {
                 int width = buttonWidth(row);

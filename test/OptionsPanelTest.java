@@ -15,8 +15,9 @@ import java.util.Set;
 
 /**
  * Checks the settings panel that replaces the options tab: where each row and part is hit, scrolling, what using each
- * kind of row does, drawing and clipping, the real pages, that the server rows click the options tab's own buttons, that
- * the client rows apply and persist, and that the menu offers and runs the element under the mouse.
+ * kind of row does, text that wraps and changes, drawing and clipping, the real pages, that the server rows click the
+ * options tab's own buttons, that the client rows apply and persist, what the GPU page and the chat say in each state of
+ * the GPU renderer, and that the menu offers and runs the element under the mouse.
  */
 public final class OptionsPanelTest {
     private static final int SENTINEL = 0x00ff00ff;
@@ -45,10 +46,14 @@ public final class OptionsPanelTest {
                 using();
                 dragging();
                 scrolling();
+                wrapping();
+                texts();
                 drawing();
                 pages();
                 serverRows(configurationFixture);
                 clientRows(configurationFixture);
+                gpuStatus();
+                gpuNotice();
                 shown();
                 menuInput();
                 xpButtonSetup();
@@ -61,6 +66,7 @@ public final class OptionsPanelTest {
                 ParallelRasterizer.setThreadCount(previousThreads);
                 SceneSupersampler.setFactor(previousSupersample);
                 client.settings = previousSettings;
+                GpuRenderer.setBackend(null);
             }
             System.out.println("OptionsPanelTest passed");
         }
@@ -214,6 +220,121 @@ public final class OptionsPanelTest {
         check(panel.scroll() == 0, "opening a page shows its top");
     }
 
+    /** Every character of the made up font is this wide. */
+    private static final int CHARACTER = 5;
+
+    /** Text is broken between words, and nothing it is given makes a line too wide or the font fail. */
+    private static void wrapping() throws Exception {
+        JagFont font = font();
+        check(OptionsPanel.wrap("one two three", font, 13 * CHARACTER).equals(List.of("one two three")),
+                "text as wide as the line stays on it");
+        check(OptionsPanel.wrap("one two three", font, 13 * CHARACTER - 1).equals(List.of("one two", "three")),
+                "a word that does not fit starts the next line");
+        check(OptionsPanel.wrap("  one \n two\t", font, 100).equals(List.of("one two")), "spaces do not count");
+        check(OptionsPanel.wrap("", font, 100).equals(List.of("")) && OptionsPanel.wrap(" ", font, 100).equals(List.of("")),
+                "no text is an empty line");
+        check(OptionsPanel.wrap("a abcdefghijkl b", font, 8 * CHARACTER).equals(List.of("a", "abcdef..", "b")),
+                "a word that is too wide for a line is cut: " + OptionsPanel.wrap("a abcdefghijkl b", font, 8 * CHARACTER));
+        check(OptionsPanel.wrap("a abcdefgh b", font, 8 * CHARACTER).equals(List.of("a", "abcdefgh", "b")),
+                "a word that just fits is not");
+        check(OptionsPanel.wrap("C:/\u7528\u6237/x \u00fc", font, 100).equals(List.of("C:/??/x \u00fc")),
+                "a character the font does not have becomes a question mark");
+        check(OptionsPanel.wrap("a b", null, 1).equals(List.of("a b")), "without a font nothing is measured");
+        String log = "0(17) : error C1008: undefined variable ".repeat(120) + "x".repeat(5000);
+        for (int width = 10; width <= 200; width += 19)
+            for (String line : OptionsPanel.wrap(log, font, width))
+                check(font.method472((byte) 35, line) <= width, "'" + line + "' fits into " + width);
+    }
+
+    /** A text row follows its text: what is drawn, the height of the page, where the rows below it are, and scrolling. */
+    private static void texts() throws Exception {
+        String[] text = {"short"};
+        int[] toggled = {0};
+        OptionsPanel.Page page = new OptionsPanel.Page("Text");
+        page.text(() -> text[0]).toggle("Below", () -> toggled[0] == 1, on -> toggled[0] = on ? 1 : 0);
+        OptionsPanel panel = new OptionsPanel(new OptionsPanel.Page("Home"));
+        JagFont font = font();
+        panel.open(page);
+        drawPanel(panel, font);
+        int oneLine = page.rows.get(0).height(), below = panel.rowTop(1);
+        check(panel.elementAt(60, below + 5) == OptionsPanel.PARTS, "the row below one line of text");
+        for (int y = panel.rowTop(0); y < below; y++)
+            check(panel.elementAt(60, y) == OptionsPanel.NONE, "text has no element at " + y);
+        check(panel.option(0) == null && panel.menuElements(0).length == 0 && !panel.use(0, true),
+                "text offers nothing and cannot be used");
+        check(!panel.refresh(), "the same text is no reason to draw again");
+
+        int[] before = drawPanel(panel, font);
+        text[0] = "a text that needs more than one line of the panel, in fact three lines of it";
+        check(panel.refresh() && !panel.refresh(), "a new text is noticed once");
+        int line = page.rows.get(0).height() - oneLine;
+        check(line > 0 && line % 2 == 0 && panel.rowTop(1) == below + line
+                        && panel.elementAt(60, below + line + 5) == OptionsPanel.PARTS,
+                "two more lines move the row below down by " + line);
+        check(!Arrays.equals(before, drawPanel(panel, font)), "the new text is drawn");
+        line /= 2;
+
+        // so many lines that the page scrolls, which takes room from the text for the scrollbar
+        text[0] = "word ".repeat(140);
+        panel.refresh();
+        int perLine = (OptionsPanel.SCROLLBAR_X - 3 - 6 - 4 + CHARACTER) / (5 * CHARACTER);
+        check(panel.scrollable() && page.rows.get(0).height() == oneLine + ((140 + perLine - 1) / perLine - 1) * line,
+                "long text leaves room for the scrollbar: " + page.rows.get(0).height());
+        check(panel.scrollBy(10_000) && panel.scroll() == panel.maxScroll(), "and scrolls to its end");
+        int[] scrolled = drawPanel(panel, font);
+        for (int y = OptionsPanel.HEADER_HEIGHT; y < OptionsPanel.HEIGHT; y++) {
+            for (int x = 0; x < OptionsPanel.WIDTH; x++) {
+                if (y < OptionsPanel.VIEW_TOP || y >= OptionsPanel.VIEW_TOP + OptionsPanel.VIEW_HEIGHT
+                        || x >= OptionsPanel.SCROLLBAR_X)
+                    check(scrolled[x + y * OptionsPanel.WIDTH] == SENTINEL, "text stays in its place, not at " + x + "," + y);
+            }
+        }
+        check(panel.elementAt(60, OptionsPanel.VIEW_TOP + OptionsPanel.VIEW_HEIGHT - 8) == OptionsPanel.PARTS,
+                "the row below ends at the bottom of the view");
+        text[0] = "short";
+        check(panel.refresh() && panel.scroll() == 0 && !panel.scrollable() && panel.rowTop(1) == below,
+                "text that gets shorter scrolls the page back");
+
+        // a text just short enough without a scrollbar does not flicker between the two widths
+        for (int words = 1; words < 140; words++) {
+            text[0] = "word ".repeat(words);
+            panel.refresh();
+            int height = panel.contentHeight();
+            boolean scrollable = panel.scrollable();
+            panel.refresh();
+            check(panel.contentHeight() == height && panel.scrollable() == scrollable && (height > 230) == scrollable,
+                    "the layout of " + words + " words settles");
+        }
+    }
+
+    /** A font whose characters are all the same small box, for what does not depend on the real ones. */
+    private static JagFont font() throws Exception {
+        JagFont font = (JagFont) unsafe().allocateInstance(JagFont.class);
+        font.anIntArray1505 = filled(CHARACTER);
+        font.glyphWidth = filled(CHARACTER - 1);
+        font.glyphHeight = filled(8);
+        font.glyphAttribute1_1503 = new int[256];
+        font.glyphAttribute2_1504 = new int[256];
+        font.glyphData = new byte[256][(CHARACTER - 1) * 8];
+        for (byte[] glyph : font.glyphData) Arrays.fill(glyph, (byte) 1);
+        font.anInt1506 = 8;
+        return font;
+    }
+
+    private static int[] filled(int value) {
+        int[] values = new int[256];
+        Arrays.fill(values, value);
+        return values;
+    }
+
+    private static int[] drawPanel(OptionsPanel panel, JagFont font) {
+        int[] pixels = new int[OptionsPanel.WIDTH * OptionsPanel.HEIGHT];
+        Arrays.fill(pixels, SENTINEL);
+        Drawable.putPixels(OptionsPanel.WIDTH, OptionsPanel.HEIGHT, pixels);
+        panel.draw(font, font, OptionsPanel.NONE);
+        return pixels;
+    }
+
     private static void drawing() {
         int[] pixels = new int[OptionsPanel.WIDTH * OptionsPanel.HEIGHT];
         Sample sample = new Sample();
@@ -271,13 +392,14 @@ public final class OptionsPanelTest {
         Set<String> labels = new HashSet<>();
         List<String> pages = new ArrayList<>(titles);
         pages.add(OptionsPages.XP_DROPS);
+        pages.add(OptionsPages.GPU);
         for (String title : pages) {
             openPage(panel, title);
             for (int index = 0; index < panel.page().rows.size(); index++) {
                 OptionsPanel.Row row = panel.page().rows.get(index);
                 if (row.label != null) labels.add(row.label);
                 int parts = row.kind == OptionsPanel.TOGGLE ? 1 : row.kind == OptionsPanel.BUTTONS ? row.buttons.length
-                        : row.kind == OptionsPanel.SLIDER ? row.names.length : 2;
+                        : row.kind == OptionsPanel.SLIDER ? row.names.length : row.kind == OptionsPanel.TEXT ? 0 : 2;
                 for (int part = 0; part < parts; part++) {
                     check(panel.option(index * OptionsPanel.PARTS + part) != null,
                             title + " row " + index + " part " + part + " offers an option");
@@ -290,7 +412,7 @@ public final class OptionsPanelTest {
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
                 "F12", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
-                "Skill icons", "Transparent side panel", "Keys close side panel")) {
+                "Skill icons", "Transparent side panel", "Keys close side panel", "GPU renderer", "Anti aliasing")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");
@@ -302,15 +424,19 @@ public final class OptionsPanelTest {
         check(panel.page("No such page") == null, "a title no link opens finds nothing");
     }
 
-    /** Opens a category from the home page, or the XP drops page with its button on the Interfaces page. */
+    /** Opens a category from the home page, or one of the two pages that a button on another page opens. */
     private static void openPage(OptionsPanel panel, String title) {
-        if (!title.equals(OptionsPages.XP_DROPS)) {
-            OptionsRows.open(panel, title);
-            return;
+        switch (title) {
+            case OptionsPages.XP_DROPS -> openNested(panel, "Interfaces", "XP drop setup", title);
+            case OptionsPages.GPU -> openNested(panel, "Display", "GPU renderer", title);
+            default -> OptionsRows.open(panel, title);
         }
-        OptionsRows.open(panel, "Interfaces");
-        panel.use(OptionsRows.button(panel, "XP drop setup"), false);
-        check(panel.page().title.equals(OptionsPages.XP_DROPS), "the XP drop setup button opens the XP drops page");
+    }
+
+    private static void openNested(OptionsPanel panel, String category, String button, String title) {
+        OptionsRows.open(panel, category);
+        panel.use(OptionsRows.button(panel, button), false);
+        check(panel.page().title.equals(title), "the " + button + " button opens the " + title + " page");
     }
 
     /**
@@ -437,6 +563,21 @@ public final class OptionsPanelTest {
                 "the window mode row picks borderless");
         game.clientSize = 0;
 
+        openPage(panel, OptionsPages.GPU);
+        check(!client.settings.gpuRenderer && panel.page().rows.get(OptionsRows.row(panel, "Anti aliasing")).index() == 2,
+                "the GPU renderer starts off, with 4 samples");
+        panel.use(OptionsRows.element(panel, "GPU renderer", 0), false);
+        check(client.settings.gpuRenderer, "the GPU renderer row turns it on");
+        int antiAliasing = OptionsRows.row(panel, "Anti aliasing");
+        int[] samples = {0, 2, 4, 8, 16};
+        check(Arrays.equals(panel.page().rows.get(antiAliasing).names, new String[] {"Off", "2x", "4x", "8x", "16x"}),
+                "all five sample counts are offered, whatever the driver has");
+        for (int index = 0; index < samples.length; index++) {
+            panel.use(antiAliasing * OptionsPanel.PARTS + OptionsPanel.SELECT + index, false);
+            check(client.settings.antiAliasing == samples[index] && panel.page().rows.get(antiAliasing).index() == index
+                    && ClientSettings.load().antiAliasing == samples[index], samples[index] + " samples are picked and saved");
+        }
+
         OptionsRows.open(panel, "Interfaces");
         boolean transparent = client.settings.transparentChatbox;
         panel.use(OptionsRows.element(panel, "Transparent chatbox", 0), false);
@@ -491,12 +632,184 @@ public final class OptionsPanelTest {
                         && "2".equals(saved.getProperty("playerAttackOptions"))
                         && "3".equals(saved.getProperty("npcAttackOptions"))
                         && String.valueOf(!colored).equals(saved.getProperty("coloredGameMessages"))
-                        && "false".equals(saved.getProperty("loginMusicEnabled")),
+                        && "false".equals(saved.getProperty("loginMusicEnabled"))
+                        && "true".equals(saved.getProperty("gpuRenderer"))
+                        && "16".equals(saved.getProperty("antiAliasing")),
                 "every client row is saved in client.properties");
         ClientSettings reloaded = ClientSettings.load();
         check(reloaded.transparentChatbox == !transparent && !reloaded.xpDrops && reloaded.xpDropsColour == 3
-                && reloaded.npcAttackOptions == AttackOptions.HIDDEN && reloaded.windowMode == WindowMode.BORDERLESS,
-                "the saved settings reload");
+                && reloaded.npcAttackOptions == AttackOptions.HIDDEN && reloaded.windowMode == WindowMode.BORDERLESS
+                && reloaded.gpuRenderer && reloaded.antiAliasing == 16, "the saved settings reload");
+        openPage(panel, OptionsPages.GPU);
+        panel.use(OptionsRows.element(panel, "GPU renderer", 0), false);
+        check(!client.settings.gpuRenderer && !ClientSettings.load().gpuRenderer, "the GPU renderer turns off again");
+    }
+
+    /** The GPU page says which GPU draws with how many samples, or why none does, without being told of a change. */
+    private static void gpuStatus() throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        Driver driver = new Driver("NVIDIA Corporation", "NVIDIA GeForce RTX 4090/PCIe/SSE2", "3.3.0 NVIDIA 621.47");
+        GpuRenderer.setOpener(() -> driver);
+        openPage(panel, OptionsPages.GPU);
+        check(gpuTexts(panel).contains("has not been started yet"), "before the first use: " + gpuTexts(panel));
+        check(gpuTexts(panel).contains("Supersampling and Render threads do not change the world"),
+                "the page says which settings do not count");
+
+        frame(4);
+        check(panel.refresh(), "starting the renderer changes the page");
+        check(gpuTexts(panel).startsWith("NVIDIA GeForce RTX 4090/PCIe/SSE2, OpenGL 3.3.0 NVIDIA 621.47, 4x\n"),
+                "the page names the GPU, the version and the samples: " + gpuTexts(panel));
+        driver.most = 8;
+        frame(16);
+        check(panel.refresh() && gpuTexts(panel).contains("621.47, 8x\n"), "the samples are the ones in use, not the chosen");
+        frame(0);
+        check(panel.refresh() && gpuTexts(panel).contains("621.47, no anti aliasing\n"), "no samples are said too");
+        GpuRenderer.prepareFrame(false);
+        check(panel.refresh() && gpuTexts(panel).startsWith("The GPU renderer is not running."), "turned off");
+
+        client.settings.gpuRenderer = true;
+        frame(4);
+        GpuRenderer.disable("The driver is gone.");
+        check(panel.refresh() && gpuTexts(panel).startsWith("Off until the client is started again: The driver is gone.\n"),
+                "a failure says why: " + gpuTexts(panel));
+        check(panel.page().rows.get(OptionsRows.row(panel, "GPU renderer")).value.getAsInt() == 1
+                && client.settings.gpuRenderer, "the choice is kept after a failure");
+
+        // every driver the renderer refuses
+        for (String[] strings : REFUSED) {
+            Driver refused = new Driver(strings[0], strings[1], strings[2]);
+            GpuRenderer.setOpener(() -> refused);
+            frame(4);
+            GpuSupport.Verdict verdict = GpuSupport.classify(strings[0], strings[1], strings[2], System.getProperty("os.name"));
+            check(verdict.level() == GpuSupport.Level.UNSUPPORTED && panel.refresh()
+                    && gpuTexts(panel).startsWith("Off until the client is started again: " + verdict.reason() + "\n"),
+                    "the page gives the reason: " + gpuTexts(panel));
+        }
+        client.settings.gpuRenderer = false;
+    }
+
+    /** The vendor, renderer and version of drivers without support, one for each reason {@link GpuSupport} has. */
+    private static final String[][] REFUSED = {
+            {"", "", "3.3.0"},
+            {"Intel", "Intel(R) HD Graphics 3000", "OpenGL ES 3.2"},
+            {"Intel", "Intel(R) HD Graphics 3000", "unknown"},
+            {"Intel", "Intel(R) HD Graphics 3000", "3.1.0 - Build 9.17.10.4459"},
+            {"Mesa", "llvmpipe (LLVM 15.0.7, 256 bits)", "4.5 (Core Profile) Mesa 23.2.1"},
+    };
+
+    /** The texts of the open page, each on a line of its own. */
+    private static String gpuTexts(OptionsPanel panel) {
+        StringBuilder texts = new StringBuilder();
+        for (OptionsPanel.Row row : panel.page().rows)
+            if (row.kind == OptionsPanel.TEXT) texts.append(row.text.get()).append('\n');
+        return texts.toString();
+    }
+
+    /** A world pass without a world. */
+    private static void frame(int samples) {
+        GpuRenderer.render(new int[12], 4, 3, samples, () -> { });
+    }
+
+    /** The player reads once in the chat that the GPU is untested, and why the renderer was switched off. */
+    private static void gpuNotice() throws Exception {
+        client game = newClient();
+        game.fontChatboxButtons = font();
+        GpuRenderer.setOpener(() -> new Driver("AMD", "AMD Radeon RX 7900 XTX", "3.3.0 Core Profile Context 24.1"));
+        game.showGpuNotice();
+        check(game.aStringArray1298[0] == null, "there is nothing to say before the first use");
+        frame(4);
+        game.showGpuNotice();
+        check(chat(game).equals("The GPU renderer is on. Not tested with this GPU and driver, so the picture may have errors."),
+                "an untested GPU is mentioned: " + chat(game));
+        int lines = chatLines(game);
+        GpuRenderer.prepareFrame(false);
+        frame(4);
+        game.showGpuNotice();
+        check(chatLines(game) == lines, "but only once");
+        GpuRenderer.disable("The driver is gone.");
+        game.showGpuNotice();
+        game.showGpuNotice();
+        check(chatLines(game) == lines + 1 && game.aStringArray1298[0].equals("The GPU renderer is off: The driver is gone."),
+                "a failure is mentioned once");
+        check(game.anIntArray1296[0] == 0 && game.aBoolean1240, "as a game message that is drawn at once");
+
+        GpuRenderer.setOpener(() -> new Driver("NVIDIA Corporation", "NVIDIA", "3.3.0"));
+        frame(4);
+        game.showGpuNotice();
+        check(chatLines(game) == lines + 1, "a supported GPU is nothing to talk about");
+        GpuRenderer.disable("The driver does not compile the vertex shader: " + "undefined variable ".repeat(300));
+        game.showGpuNotice();
+        check(chatLines(game) == lines + 2 && game.aStringArray1298[0].contains("settings"),
+                "the log of a driver does not flood the chat: " + game.aStringArray1298[0]);
+    }
+
+    private static int chatLines(client game) {
+        int lines = 0;
+        while (game.aStringArray1298[lines] != null) lines++;
+        return lines;
+    }
+
+    /** The whole chat as one text, the oldest line first, as the chatbox shows it. */
+    private static String chat(client game) {
+        List<String> lines = new ArrayList<>();
+        for (int line = chatLines(game) - 1; line >= 0; line--) lines.add(game.aStringArray1298[line]);
+        return String.join(" ", lines);
+    }
+
+    /** A backend that draws nothing and reports whatever driver a check needs. */
+    private static final class Driver implements GpuBackend {
+        private final String vendor, renderer, version;
+        private int most = 16, samples;
+
+        Driver(String vendor, String renderer, String version) {
+            this.vendor = vendor;
+            this.renderer = renderer;
+            this.version = version;
+        }
+
+        @Override
+        public String vendor() {
+            return vendor;
+        }
+
+        @Override
+        public String renderer() {
+            return renderer;
+        }
+
+        @Override
+        public String version() {
+            return version;
+        }
+
+        @Override
+        public int maxSamples() {
+            return most;
+        }
+
+        @Override
+        public int samplesInUse() {
+            return samples;
+        }
+
+        @Override
+        public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
+                int projectionScale, int[] target) {
+            this.samples = Math.min(samples, most);
+        }
+
+        @Override
+        public void textureChanged(int id) {
+        }
+
+        @Override
+        public void paletteChanged() {
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     /**
@@ -624,14 +937,15 @@ public final class OptionsPanelTest {
             System.out.println("OptionsPanelTest: no data/bootstrap cache, skipped the cache checks");
             return;
         }
-        JagFont small, bold;
+        JagFont small, regular, bold;
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
             FileStore store = new FileStore(1, 0x927c0, data, index);
             Archive title = new Archive(store.get(1));
             small = new JagFont(title, "p11_full", false);
+            regular = new JagFont(title, "p12_full", false);
             bold = new JagFont(title, "b12_full", false);
-            JagFont[] fonts = {small, new JagFont(title, "p12_full", false), bold, new JagFont(title, "q8_full", true)};
+            JagFont[] fonts = {small, regular, bold, new JagFont(title, "q8_full", true)};
             JagInterface.unpack(-845, fonts, new Archive(store.get(3)), new Archive(store.get(4)));
         }
         Set<Integer> covered = new HashSet<>();
@@ -660,6 +974,53 @@ public final class OptionsPanelTest {
         }
         openPage(panel, OptionsPages.XP_DROPS);
         check(panel.overflow(small, bold) == null, "the XP drops page's text fits: " + panel.overflow(small, bold));
+        gpuPageFits(game, small, regular, bold);
+    }
+
+    /**
+     * With the real fonts all text of the GPU page is inside the panel, and the notices are inside the chatbox, for long
+     * names of GPUs, for every reason there is, and for what a library or a driver may say.
+     */
+    private static void gpuPageFits(client game, JagFont small, JagFont regular, JagFont bold) {
+        OptionsPanel panel = game.optionsPanel();
+        openPage(panel, OptionsPages.GPU);
+        game.fontChatboxButtons = regular;
+        List<String> names = List.of("NVIDIA GeForce RTX 4090/PCIe/SSE2",
+                "Mesa Intel(R) UHD Graphics 620 (Whiskey Lake-U GT2, WHL-GT2, 0x3ea0) on Wayland",
+                "AMD Radeon RX 7900 XTX (radeonsi, navi31, LLVM 15.0.7, DRM 3.54, 6.5.0-14-generic-with-a-very-long-suffix)",
+                "ANGLE(NVIDIA,NVIDIA-GeForce-RTX-4090-Direct3D11-vs_5_0-ps_5_0,D3D11-31.0.15.3623)");
+        List<String> reasons = new ArrayList<>(List.of("The driver is gone.", "java.lang.IndexOutOfBoundsException",
+                "The OpenGL library does not load: java.lang.UnsatisfiedLinkError: C:\\Users\\\u7528\u6237\\AppData\\Local\\Temp"
+                        + "\\lwjgl_\u7528\u6237\\3.4.3\\x64\\lwjgl.dll: \u627e\u4e0d\u5230\u6307\u5b9a\u7684\u6a21\u5757",
+                "The driver does not compile the fragment shader: " + "0(17) : error C1008: undefined variable ".repeat(40)));
+        for (String[] strings : REFUSED)
+            reasons.add(GpuSupport.classify(strings[0], strings[1], strings[2], System.getProperty("os.name")).reason());
+        reasons.add(GpuSupport.classify("Apple", "Apple M3", "4.1 Metal - 88", "Mac OS X").reason());
+        reasons.add(GpuSupport.classify("Apple", "Apple M3", "4.1 Metal - 88", null).reason());
+        check(fits(panel, game, small, bold), "before the first use");
+        for (String name : names) {
+            GpuRenderer.setOpener(() -> new Driver("AMD", name, "3.3 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.2"));
+            frame(16);
+            check(fits(panel, game, small, bold), "the page with " + name + " fits: " + panel.overflow(small, bold));
+        }
+        for (String reason : reasons) {
+            GpuRenderer.setOpener(() -> new Driver("NVIDIA Corporation", "NVIDIA", "3.3.0"));
+            frame(4);
+            GpuRenderer.disable(reason);
+            check(fits(panel, game, small, bold), "the page with the reason '" + reason + "' fits: "
+                    + panel.overflow(small, bold));
+        }
+    }
+
+    /** Also draws the page, which fails for a character the font does not have. */
+    private static boolean fits(OptionsPanel panel, client game, JagFont small, JagFont bold) {
+        boolean fits = panel.overflow(small, bold) == null;
+        Drawable.putPixels(OptionsPanel.WIDTH, OptionsPanel.HEIGHT, new int[OptionsPanel.WIDTH * OptionsPanel.HEIGHT]);
+        panel.draw(small, bold, OptionsPanel.NONE);
+        game.showGpuNotice();
+        for (int line = 0; line < chatLines(game); line++)
+            fits &= game.fontChatboxButtons.method472((byte) 35, game.aStringArray1298[line]) <= client.CHAT_TEXT_WIDTH;
+        return fits;
     }
 
     /** Collects the select buttons of an interface tree that set a varp and that the panel does not click. */
@@ -720,6 +1081,9 @@ public final class OptionsPanelTest {
         };
         game.buffer = new JagBuffer(new byte[5000]);
         game.localVarps = new int[2000];
+        game.aByte901 = -123;
+        game.anIntArray1296 = new int[100];
+        game.aStringArray1297 = new String[100];
         game.aStringArray1298 = new String[100];
         game.anInt921 = 8;
         game.anInt1178 = 300;

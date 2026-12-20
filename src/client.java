@@ -88,6 +88,11 @@ public class client extends JagApplet {
     static final int OPTIONS_ACTION = 11000;
     /** The options side tab and the cache interface the server shows in it, which the settings panel replaces. */
     static final int OPTIONS_TAB = 11, OPTIONS_INTERFACE = 904;
+    /** Whether this build has the GPU renderer. The browser's, the only one without window modes, has none. */
+    static final boolean GPU_RENDERER = WINDOW_MODES;
+    /** The room for a message in the chatbox, left of its scrollbar, in pixels. */
+    static final int CHAT_TEXT_WIDTH = 458;
+    private static final int MAX_GPU_NOTICE_LINES = 4;
     /** Menu action of an item's Drop option. */
     private static final int DROP_ITEM_ACTION = 891;
     /** The item container of the inventory tab, the only container whose items Shift click drops. */
@@ -1098,6 +1103,35 @@ public class client extends JagApplet {
         saveClientPreference("supersample", factor);
     }
 
+    /**
+     * Draws the world with the {@link GpuRenderer} from the next frame on, or in software again, and saves the choice. It
+     * is also kept when the renderer has failed, for the next start. The browser build always stays in software.
+     */
+    void setGpuRenderer(boolean enabled) {
+        enabled &= GPU_RENDERER;
+        if (settings.gpuRenderer == enabled) return;
+        settings.gpuRenderer = enabled;
+        settings.save();
+    }
+
+    /** Picks the samples per pixel the GPU renderer uses from the next frame on, 0 for none, and saves them. */
+    void setAntiAliasing(int samples) {
+        if (settings.antiAliasing == samples) return;
+        settings.antiAliasing = samples;
+        settings.save();
+    }
+
+    /** Tells the player once that this GPU is untested, or why the GPU renderer was switched off. */
+    void showGpuNotice() {
+        String notice = GpuRenderer.takeNotice();
+        if (notice == null) return;
+        java.util.List<String> lines = OptionsPanel.wrap(notice, fontChatboxButtons, CHAT_TEXT_WIDTH);
+        // the log of a driver can be longer than the whole chat, and the GPU page of the settings shows all of it
+        if (lines.size() > MAX_GPU_NOTICE_LINES)
+            lines = java.util.List.of("The GPU renderer is off. The GPU page of the settings says why.");
+        for (String line : lines) pushMessage("", (byte) -123, line, 0);
+    }
+
     /** Caps the frame rate at 1 to 1000 frames a second and saves it. The game still updates every 20 ms. */
     void setFrameLimit(int target) {
         setFramerate(target);
@@ -1198,6 +1232,7 @@ public class client extends JagApplet {
      */
     private void updateOptionsPanelInput() {
         OptionsPanel panel = optionsPanel();
+        if (panel.refresh()) aBoolean1181 = true;
         int x = super.mouseX - layout.inventory.x, y = super.mouseY - layout.inventory.y;
         boolean over = layout.isInInventory(super.mouseX, super.mouseY);
         int element = over ? panel.elementAt(x, y) : OptionsPanel.NONE;
@@ -14698,6 +14733,7 @@ public class client extends JagApplet {
         }
         sceneGraph.method255(anInt897);
         ClientPerformance.end(ClientPerformance.SCENE, sceneStarted);
+        showGpuNotice();
         long overlayStarted = ClientPerformance.begin(ClientPerformance.OVERLAYS);
         method121(false);
         method127(true);

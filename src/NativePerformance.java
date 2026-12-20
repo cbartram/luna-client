@@ -45,7 +45,7 @@ public final class NativePerformance {
                     + System.getProperty("os.arch");
             String settings = "native; framebuffer=" + applet.getContentWidth() + "x" + applet.getContentHeight()
                     + "; renderThreads=" + ParallelRasterizer.getThreadCount()
-                    + "; supersample=" + SceneSupersampler.factor();
+                    + "; supersample=" + SceneSupersampler.factor() + gpuSettings();
             if (applet instanceof client game) {
                 settings += "; clientSize=" + game.clientSize + "; viewport=" + game.layout.viewport.width
                         + "x" + game.layout.viewport.height;
@@ -79,6 +79,15 @@ public final class NativePerformance {
                 System.err.println("Performance capture could not be saved: " + failure);
             }
         }
+    }
+
+    /**
+     * Says who draws the world when the capture starts: the GPU with the samples and triangles of the last frame, or
+     * {@code gpu=off} for the software, where the settings before this one count instead.
+     */
+    static String gpuSettings() {
+        return "; gpu=" + GpuRenderer.rendererInUse() + "; msaa=" + GpuRenderer.samplesInUse() + "; triangles="
+                + GpuRenderer.trianglesDrawn();
     }
 
     /**

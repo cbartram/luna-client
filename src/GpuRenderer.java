@@ -59,6 +59,20 @@ final class GpuRenderer {
     }
 
     /**
+     * The name of the GPU while it draws the world, or {@code off} while the software does, also because of a failure.
+     */
+    static String rendererInUse() {
+        return backend == null ? "off" : backend.renderer();
+    }
+
+    /**
+     * The triangles of the last picture, 0 without a backend.
+     */
+    static int trianglesDrawn() {
+        return recorder == null ? 0 : recorder.triangles();
+    }
+
+    /**
      * Has to be called once for each frame, before it is drawn and whatever it shows. Closes the backend to free its
      * memory while the renderer is not wanted. Otherwise an open backend answers the system's messages, which nothing
      * else does while the frames show no world.

@@ -32,6 +32,8 @@ final class OptionsPages {
     static final int[] KEYBIND_TABS = {TabKeybinds.NONE, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13};
     /** The title of the XP drops page, which the XP drops button's Setup option opens. */
     static final String XP_DROPS = "XP drops";
+    /** The title of the page of the GPU renderer, which a button on the Display page opens. */
+    static final String GPU = "GPU";
     /** The values of the XP drops page's choices, in the order of the settings they set. */
     static final String[] XP_DROP_POSITIONS = {"Right", "Centre", "Left"};
     static final String[] XP_DROP_SIZES = {"Small", "Medium", "Large"};
@@ -52,6 +54,7 @@ final class OptionsPages {
         OptionsPanel.Page controls = new OptionsPanel.Page("Controls");
         OptionsPanel.Page keybinds = new OptionsPanel.Page("Keybinds");
         OptionsPanel.Page xpDrops = new OptionsPanel.Page(XP_DROPS);
+        OptionsPanel.Page gpu = new OptionsPanel.Page(GPU);
 
         brightness(home, game);
         musicVolume(home, game);
@@ -79,7 +82,15 @@ final class OptionsPages {
                         index -> game.setSupersampling(index + 1))
                 .choice("Render threads", renderThreads(),
                         () -> client.autoRenderThreads() ? 0 : Math.max(1, ParallelRasterizer.getThreadCount()),
-                        index -> game.setRenderThreads(index == 0 ? -1 : index));
+                        index -> game.setRenderThreads(index == 0 ? -1 : index))
+                .buttons(panel.link("GPU renderer", gpu));
+
+        gpu.toggle("GPU renderer", () -> client.settings.gpuRenderer, game::setGpuRenderer)
+                .choice("Anti aliasing", antiAliasing(),
+                        () -> ClientConfiguration.ANTI_ALIASING_SAMPLES.indexOf(client.settings.antiAliasing),
+                        index -> game.setAntiAliasing(ClientConfiguration.ANTI_ALIASING_SAMPLES.get(index)))
+                .text(OptionsPages::gpuStatus)
+                .text(() -> "Supersampling and Render threads do not change the world while the GPU renderer is on.");
 
         interfaces.toggle("Status orbs", () -> client.settings.statusOrbs, game::setStatusOrbs)
                 .toggle("Transparent chatbox", () -> client.settings.transparentChatbox, game::setTransparentChatbox)
@@ -191,6 +202,25 @@ final class OptionsPages {
         String[] names = new String[SceneSupersampler.MAX_FACTOR];
         for (int factor = 1; factor <= names.length; factor++) names[factor - 1] = factor == 1 ? "Off" : factor + "x";
         return names;
+    }
+
+    private static String[] antiAliasing() {
+        return ClientConfiguration.ANTI_ALIASING_SAMPLES.stream()
+                .map(samples -> samples == 0 ? "Off" : samples + "x").toArray(String[]::new);
+    }
+
+    /**
+     * The GPU, its OpenGL version and the samples per pixel of the last picture, which can be fewer than the chosen ones,
+     * or why the world is not drawn on the GPU.
+     */
+    static String gpuStatus() {
+        String status = GpuRenderer.status();
+        if (!GpuRenderer.available())
+            return client.GPU_RENDERER ? "Off until the client is started again: " + status : status;
+        // any other state than a GPU in use is a plain sentence
+        if (!status.contains(", OpenGL ")) return status;
+        int samples = GpuRenderer.samplesInUse();
+        return status + (samples == 0 ? ", no anti aliasing" : ", " + samples + "x");
     }
 
     private static String[] renderThreads() {

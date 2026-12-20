@@ -187,6 +187,8 @@ final class GlBackend implements GpuBackend {
     private final int projectionLocation;
     private final int multisampledLocation;
     private final int maxBasisFloats;
+    /** Asks the GPU for the time it spends on the drawing, only while a performance capture runs. */
+    private final int drawingTimer;
     private boolean paletteStale = true;
     private boolean closed;
 
@@ -209,6 +211,7 @@ final class GlBackend implements GpuBackend {
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "textures"), TEXTURE_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "bases"), BASIS_UNIT);
             maxBasisFloats = GL33C.glGetInteger(GL33C.GL_MAX_TEXTURE_BUFFER_SIZE);
+            drawingTimer = GL33C.glGenQueries();
             makeVertices();
             makePalette();
             makeBases();
@@ -321,6 +324,8 @@ final class GlBackend implements GpuBackend {
     public void draw(GpuTriangleStream stream, int width, int height, int samples, int centreX, int centreY,
             int projectionScale, int[] target) {
         context.check();
+        long uploadStarted = ClientPerformance.begin(ClientPerformance.GPU_UPLOAD);
+        boolean timed = uploadStarted != 0;
         FloatBuffer bases = stream.bases();
         if (bases.remaining() > maxBasisFloats)
             throw new IllegalStateException("The driver takes no more than " + maxBasisFloats / GpuTriangleStream.BASIS_FLOATS
@@ -329,6 +334,7 @@ final class GlBackend implements GpuBackend {
         framebuffer.bind(width, height, samples);
         if (paletteStale) uploadPalette();
         textures.upload();
+        if (timed) GL33C.glBeginQuery(GL33C.GL_TIME_ELAPSED, drawingTimer);
         GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT);
         GL33C.glUniform2f(sizeLocation, width, height);
         GL33C.glUniform3f(projectionLocation, centreX, centreY, projectionScale);
@@ -339,7 +345,15 @@ final class GlBackend implements GpuBackend {
         GL33C.glBufferSubData(GL33C.GL_ARRAY_BUFFER, 0, vertices);
         GL33C.glBufferData(GL33C.GL_TEXTURE_BUFFER, bases, GL33C.GL_STREAM_DRAW);
         GL33C.glDrawArrays(GL33C.GL_TRIANGLES, 0, 3 * stream.triangles());
+        if (timed) GL33C.glEndQuery(GL33C.GL_TIME_ELAPSED);
+        ClientPerformance.end(ClientPerformance.GPU_UPLOAD, uploadStarted);
+        // The drawing above has only been asked for, so this waits for the GPU before it can read anything.
+        long readbackStarted = ClientPerformance.begin(ClientPerformance.GPU_WAIT_AND_READBACK);
         framebuffer.read(target);
+        ClientPerformance.end(ClientPerformance.GPU_WAIT_AND_READBACK, readbackStarted);
+        // Without waiting a second time, because the picture could only be read after the drawing was finished.
+        if (timed) ClientPerformance.addStageNanos(ClientPerformance.GPU_DRAWING,
+                GL33C.glGetQueryObjectui64(drawingTimer, GL33C.GL_QUERY_RESULT));
     }
 
     private void uploadPalette() {

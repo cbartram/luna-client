@@ -18,6 +18,14 @@ final class GpuRenderer {
         return 0;
     }
 
+    static String rendererInUse() {
+        return "off";
+    }
+
+    static int trianglesDrawn() {
+        return 0;
+    }
+
     static void prepareFrame(boolean wanted) {
     }
 

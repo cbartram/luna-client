@@ -9,9 +9,26 @@ public final class ClientPerformance {
     public static final int UPDATE = 0, SCENE_PREP = 1, SCENE = 2, TEXTURES = 3, OVERLAYS = 4, UI = 5;
     public static final int FRAMEBUFFER_COPY = 6, PRESENT = 7, CONVERSION = 8, UPLOAD = 9;
     public static final int RASTER = 10, MODEL = 11, VISIBILITY = 12, SUPERSAMPLE_RESOLVE = 13;
+    /**
+     * The world pass on the GPU, all of it inside {@link #SCENE}, so it must not be added to that stage. They have no
+     * samples while the software draws.
+     *
+     * <p>{@code GPU_UPLOAD} is the time the game thread takes to hand over the triangles, changed textures and the palette,
+     * and to ask for the drawing. The GPU starts in the background meanwhile and is usually not finished at its end.</p>
+     *
+     * <p>{@code GPU_WAIT_AND_READBACK} therefore waits for the GPU to finish the drawing, and then averages the samples of
+     * anti aliasing, fetches the picture and copies it. It is not the cost of the readback alone: more triangles, more
+     * samples and a slow GPU make it longer too.</p>
+     *
+     * <p>{@code GPU_DRAWING} is the time the GPU itself took for the drawing, by its own clock. It overlaps the other two
+     * and is not part of the frame's time on the game thread. What the second stage has beyond it is certainly not waiting
+     * for the drawing, but the averaging, the transfer and the copy.</p>
+     */
+    public static final int GPU_UPLOAD = 14, GPU_WAIT_AND_READBACK = 15, GPU_DRAWING = 16;
     private static final String[] STAGES = {"updates", "scenePreparation", "sceneAndModels", "textures", "overlays",
             "interfaces", "framebufferCopy", "presentationSubmission", "pixelConversion", "canvasUpload",
-            "rasterization", "modelProcessing", "visibility", "supersampleResolve"};
+            "rasterization", "modelProcessing", "visibility", "supersampleResolve", "gpuUpload", "gpuWaitAndReadback",
+            "gpuDrawing"};
     private static final long SECOND = 1_000_000_000L;
     private static final int MAX_SECONDS = 120;
     private static final Object LOCK = new Object();
