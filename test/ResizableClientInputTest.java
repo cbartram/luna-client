@@ -1287,6 +1287,13 @@ public final class ResizableClientInputTest {
         privateChatY.setAccessible(true);
         check((int) privateChatY.invoke(game) == hidden.chatStrip.y - 28,
                 "split private chat moves down to sit above the strip");
+        game.aStringArray1298[1] = "Remove 1 from your offer.";
+        game.anIntArray1296[1] = 9;
+        check(aboveChat(game).equals(java.util.List.of("Remove 1 from your offer. at 4," + (hidden.chatStrip.y - 29))),
+                "a trade notice shows above the strip while the chat is hidden: " + aboveChat(game));
+        game.tradeMode = 2;
+        check(aboveChat(game).isEmpty(), "a hidden chat keeps trade notices out while trade is off: " + aboveChat(game));
+        game.tradeMode = 0;
         hover(fixture, line);
         check(rows(game).equals(java.util.List.of("Cancel", "Walk here")),
                 "the game view takes the hidden chat's place: " + rows(game));
@@ -1296,6 +1303,9 @@ public final class ResizableClientInputTest {
         clickTopRow(fixture);
         check(!game.chatCollapsed && !game.layout.chatCollapsed && game.layout.chatboxBlock.equals(open.chatboxBlock),
                 "choosing the row shows the chat again");
+        check(aboveChat(game).isEmpty(), "the shown chat holds the trade notice itself: " + aboveChat(game));
+        game.aStringArray1298[1] = null;
+        game.anIntArray1296[1] = 0;
 
         game.setChatCollapsed(true);
         game.publicChatMode = 0;
@@ -1546,6 +1556,26 @@ public final class ResizableClientInputTest {
      *
      * @author lare96
      */
+    /**
+     * The trade notices that {@code drawPrivateChat} draws above the chat, with their places.
+     */
+    private static java.util.List<String> aboveChat(InputClient game) throws Exception {
+        java.util.List<String> drawn = new java.util.ArrayList<>();
+        JagFont font = game.fontChatboxButtons;
+        game.fontChatboxButtons = new JagFont(new InputFontArchive(), "fixture", false) {
+            @Override
+            public void drawString(String text, int colour, int x, int y, boolean shadow, boolean formatting) {
+                drawn.add(text + " at " + x + "," + y);
+            }
+        };
+        try {
+            game.drawPrivateChat();
+        } finally {
+            game.fontChatboxButtons = font;
+        }
+        return drawn;
+    }
+
     private static final class InputFontArchive extends Archive {
         private final byte[] font;
         private final byte[] index;

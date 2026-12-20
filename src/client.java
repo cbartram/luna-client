@@ -8335,8 +8335,11 @@ public class client extends JagApplet {
         }
     }
 
+    /**
+     * Draws split private chat above the chatbox, and the trade notices too while the chat that shows them is hidden.
+     */
     public void drawPrivateChat() {
-        if (splitPrivateChat == 0) {
+        if (splitPrivateChat == 0 && !layout.chatCollapsed) {
             return;
         }
         JagFont class50_sub1_sub1_sub2 = fontChatboxButtons;
@@ -8387,6 +8390,12 @@ public class client extends JagApplet {
                     int k1 = privateChatY() - j * 13;
                     class50_sub1_sub1_sub2.drawString_474("To " + s + ": " + aStringArray1298[k], 2245, 4, 0, k1);
                     class50_sub1_sub1_sub2.drawString_474("To " + s + ": " + aStringArray1298[k], 2245, 4, 65535, k1 - 1);
+                    if (++j >= 5)
+                        return;
+                }
+                if (l == 9 && layout.chatCollapsed && isTradeMessageVisible(s)) {
+                    class50_sub1_sub1_sub2.drawString(aStringArray1298[k], SPECIAL_TRADE_MESSAGE_COLOR, 4,
+                            privateChatY() - j * 13 - 1, true, false);
                     if (++j >= 5)
                         return;
                 }
@@ -10913,7 +10922,7 @@ public class client extends JagApplet {
 
     public void method111(int i) {
         i = 21 / i;
-        if (splitPrivateChat == 0)
+        if (splitPrivateChat == 0 && !layout.chatCollapsed)
             return;
         int j = 0;
         if (anInt1057 != 0)
@@ -10953,6 +10962,8 @@ public class client extends JagApplet {
                         return;
                 }
                 if (splitPrivateChat != 0 && (l == 5 || l == 6) && privateChatMode < 2 && ++j >= 5)
+                    return;
+                if (l == 9 && layout.chatCollapsed && isTradeMessageVisible(s) && ++j >= 5)
                     return;
             }
 
