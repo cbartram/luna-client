@@ -204,21 +204,29 @@ final class GpuRenderer {
     }
 
     /**
-     * Takes a triangle with the arguments of {@link ThreeDimensionalCanvas#textureTriangle}. It also marks the texture
-     * as used, as {@link ThreeDimensionalCanvas#getTexels} does, because only used textures are animated.
+     * Takes a triangle with the arguments of {@link ThreeDimensionalCanvas#textureTriangle}, whose texture is
+     * {@linkplain #textureUsed used} then.
      */
     static boolean texture(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC,
             int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ, int texture) {
         if (recording == null) return false;
         if (failure == null) {
             try {
-                ThreeDimensionalCanvas.anIntArray1546[texture] = ThreeDimensionalCanvas.anInt1547++;
+                textureUsed(texture);
                 recording.texture(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ, texture);
             } catch (RuntimeException | Error thrown) {
                 failure = thrown;
             }
         }
         return true;
+    }
+
+    /**
+     * Marks a texture as one that this frame shows, as {@link ThreeDimensionalCanvas#getTexels} does. The client animates
+     * only those that were marked since the frame began.
+     */
+    static void textureUsed(int texture) {
+        ThreeDimensionalCanvas.anIntArray1546[texture] = ThreeDimensionalCanvas.anInt1547++;
     }
 
     /**

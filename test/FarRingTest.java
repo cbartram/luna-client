@@ -64,6 +64,27 @@ public final class FarRingTest {
         vertex(vertices, 14, 36, 37, 38, 39, 0, scenery | 1 << 2 | 15 << 16, 0, 0, 3200, 3208, 3202, 3209);
         vertices.position(80);
         check(ring.vertices().position() == 0, "every reader has a position of its own");
+        decorations();
+    }
+
+    /** The way a decoration looks, which ends with the next object. */
+    private static void decorations() {
+        FarRing.Builder builder = new FarRing.Builder().chunk(1, 1);
+        int[][] ways = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+        int[] bits = {1, 3, 1 << 2, 3 << 2, 1 | 1 << 2, 3 | 1 << 2, 1 | 3 << 2, 3 | 3 << 2};
+        for (int[] way : ways) triangle(triangle(builder.scenery(3, 1, 1, 1, 1, 1)).decoration(1, 1, 127)
+                .decoration(way[0], way[1], 13 * (way[0] + 5 + 3 * way[1])));
+        triangle(builder.scenery(3, 1, 1, 1, 1, 1));
+        ByteBuffer vertices = builder.build().vertices();
+        int plain = 1 << 11 | 3 << 12 | 1 << 14 | 1;
+        for (int way = 0; way < ways.length; way++) {
+            check(vertices.getInt(2 * way * 120 + 20) == plain, "an object is no decoration before it is made one");
+            for (int corner = 0; corner < 3; corner++)
+                check(vertices.getInt((2 * way + 1) * 120 + corner * 40 + 20) == (plain | bits[way] << 20
+                                | 13 * (ways[way][0] + 5 + 3 * ways[way][1]) << 24),
+                        "a decoration that looks to " + Arrays.toString(ways[way]));
+        }
+        check(vertices.getInt(2 * ways.length * 120 + 20) == plain, "the next object is no decoration");
     }
 
     private static void vertex(ByteBuffer vertices, int number, int x, int height, int y, float value, int data, int face,
@@ -95,9 +116,9 @@ public final class FarRingTest {
         faces(builder, 7, 9, -1, -1);
         FarRing ring = builder.build();
         check(ring.chunks().equals(List.of(
-                new FarRing.Chunk(10, 20, 0, 4, 15, 2, -502, 40, 1 << 5),
-                new FarRing.Chunk(11, 21, 4, 0, 17, 4, 5, 7, 0),
-                new FarRing.Chunk(10, 21, 4, 11, 21, 7, -5, -1, 1L << 49 | 1))), "the table: " + ring.chunks());
+                new FarRing.Chunk(10, 20, 0, 4, 15, 2, 0, 1, 0, 1, -502, 40, 1 << 5),
+                new FarRing.Chunk(11, 21, 4, 0, 17, 4, 0, 1, 0, 1, 5, 7, 0),
+                new FarRing.Chunk(10, 21, 4, 11, 21, 7, 0, 1, 0, 1, -5, -1, 1L << 49 | 1))), "the table: " + ring.chunks());
         check(ring.triangles() == 28, "28 triangles: " + ring.triangles());
 
         // every triangle belongs to exactly one chunk, and lies in the part it is listed in
@@ -120,6 +141,14 @@ public final class FarRingTest {
             refused = true;
         }
         check(refused, "the table cannot be changed");
+        // the extent is that of the vertices, wherever the chunk is, and starts over with the next chunk
+        FarRing far = new FarRing.Builder().chunk(1, 1).scenery(0, 0, 8, 8, 8, 8)
+                .flat(1, 0, 0).vertex(900, 10, 1300).vertex(2500, -20, 1200).vertex(1000, 5, -70)
+                .flat(1, 9, 0).vertex(-800, 0, 1000).vertex(1100, 700, 1000).vertex(1000, 0, 4000)
+                .chunk(2, 1).terrain(0, 0).flat(1, 0, 0).vertex(2049, 3, 1026).vertex(2048, 1, 1025).vertex(2050, 2, 1024)
+                .build();
+        check(far.chunks().equals(List.of(new FarRing.Chunk(1, 1, 0, 1, 2, 1, -800, 2500, -70, 4000, -20, 700, 0),
+                new FarRing.Chunk(2, 1, 1, 1, 3, 0, 2048, 2050, 1024, 1026, 1, 3, 0))), "the extents: " + far.chunks());
         check(new FarRing.Builder().build().triangles() == 0 && new FarRing.Builder().chunk(1, 1).build().chunks().isEmpty(),
                 "a ring can be empty");
     }
@@ -177,6 +206,19 @@ public final class FarRingTest {
         refused("a face without a tile", builder -> builder.chunk(1, 1).flat(1, 0, 0));
         refused("a face without a tile in the next chunk",
                 builder -> triangle(builder.chunk(1, 1).terrain(0, 0)).chunk(1, 2).flat(1, 0, 0));
+        refused("a decoration without an object", builder -> builder.chunk(1, 1).decoration(1, 0, 0));
+        refused("a decoration that comes too far",
+                builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).decoration(1, 0, 128));
+        refused("a decoration that looks too far",
+                builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).decoration(2, 0, 5));
+        refused("a decoration that looks too far to the south",
+                builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).decoration(0, -2, 5));
+        refused("a decoration that goes back",
+                builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).decoration(1, 0, -1));
+        refused("ground that hangs on a wall", builder -> builder.chunk(1, 1).terrain(0, 0).decoration(1, 0, 0));
+        refused("two vertices and a decoration",
+                builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).flat(1, 0, 0).vertex(0, 0, 0).vertex(1, 0, 0)
+                        .decoration(1, 0, 0));
         refused("a vertex without a face", builder -> builder.chunk(1, 1).terrain(0, 0).vertex(1, 2, 3));
         refused("a fourth vertex", builder -> triangle(builder.chunk(1, 1).terrain(0, 0)).vertex(1, 2, 3));
         refused("two vertices and the next face", builder -> unfinished(builder).flat(1, 0, 0));

@@ -67,6 +67,8 @@ public final class FarSceneExtractorTest {
                 terrain(place, scene, extraction, ring);
                 sameAsDrawn(place, scene, ring);
                 owners(place, scene, ring);
+                decorations(place, scene, ring);
+                forward(place, scene, ring);
                 if (place == LUMBRIDGE) knownObjects(scene, extraction, ring);
             }
             planes();
@@ -104,6 +106,32 @@ public final class FarSceneExtractorTest {
 
         int arrayPlane() {
             return face >> FarRing.ARRAY_PLANE_SHIFT & FarRing.PLANE_MASK;
+        }
+
+        /** The way a decoration looks along the world x, -1, 0 or 1. */
+        int looksX() {
+            return face << 30 - FarRing.LOOKS_X_SHIFT >> 30;
+        }
+
+        int looksY() {
+            return face << 30 - FarRing.LOOKS_Y_SHIFT >> 30;
+        }
+
+        boolean looks() {
+            return looksX() != 0 || looksY() != 0;
+        }
+
+        /** How many units a decoration comes forward. */
+        int forward() {
+            return face >> FarRing.FORWARD_SHIFT & FarRing.FORWARD_MASK;
+        }
+
+        /** The corners as x, height and y. */
+        double[][] points() {
+            double[][] points = new double[3][];
+            for (int corner = 0; corner < 3; corner++)
+                points[corner] = new double[] {x[corner], height[corner], y[corner]};
+            return points;
         }
 
         /** The first world tile of the object, or the one of the ground that the middle of the triangle lies in. */
@@ -161,12 +189,15 @@ public final class FarSceneExtractorTest {
     private static void chunks(Place place, FarScene scene, FarSceneExtractor.Extraction extraction, Ring ring) {
         int[] times = new int[ring.ring.triangles()];
         Set<Long> seen = new HashSet<>();
+        int decorations = 0;
         for (FarRing.Chunk chunk : ring.ring.chunks()) {
             check(seen.add((long) chunk.x() << 32 | chunk.y()), "a chunk is listed once");
             check(chunk.x() * 8 >= scene.baseX() && chunk.x() * 8 < scene.baseX() + scene.size()
                     && chunk.y() * 8 >= scene.baseY() && chunk.y() * 8 < scene.baseY() + scene.size(),
                     "the chunk " + chunk + " is in the scene");
             long textures = 0;
+            int[] lowest = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
+            int[] highest = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
             for (int part = 0; part < 2; part++) {
                 int first = part == 0 ? chunk.firstOpaque() : chunk.firstTransparent();
                 int count = part == 0 ? chunk.opaqueCount() : chunk.transparentCount();
@@ -178,14 +209,25 @@ public final class FarSceneExtractorTest {
                             "a triangle of the tile " + triangle.tileX() + "," + triangle.tileY() + " is in the chunk "
                                     + chunk.x() + "," + chunk.y());
                     if (triangle.kind() == GpuTriangleStream.TEXTURE) textures |= 1L << triangle.data;
-                    for (int height : triangle.height)
-                        check(height >= chunk.minHeight() && height <= chunk.maxHeight(), "the heights of a chunk");
+                    int[][] places = {triangle.x, triangle.y, triangle.height};
+                    for (int axis = 0; axis < 3; axis++) {
+                        for (int at : places[axis]) {
+                            lowest[axis] = Math.min(lowest[axis], at);
+                            highest[axis] = Math.max(highest[axis], at);
+                        }
+                    }
+                    if (triangle.looks()) decorations++;
                 }
             }
             check(textures == chunk.textures(), "the textures of a chunk");
+            check(Arrays.equals(lowest, new int[] {chunk.minX(), chunk.minY(), chunk.minHeight()})
+                    && Arrays.equals(highest, new int[] {chunk.maxX(), chunk.maxY(), chunk.maxHeight()}),
+                    "the extent of a chunk: " + chunk);
         }
         check(Arrays.stream(times).allMatch(count -> count == 1), "the chunks of " + place.name
                 + " cover every triangle once");
+        check(decorations == extraction.triangles().get(FarSceneExtractor.Part.WALL_DECORATIONS),
+                "every face of a decoration looks somewhere, and nothing else does: " + decorations);
         int counted = extraction.triangles().values().stream().mapToInt(Integer::intValue).sum();
         check(counted == ring.ring.triangles() && extraction.bytes() == ring.ring.vertices().remaining(),
                 "the parts add up to the ring: " + extraction.triangles());
@@ -264,6 +306,189 @@ public final class FarSceneExtractorTest {
             if (tile.aClass50_Sub3_1419 != null) onBridges++;
         }
         check(place != LUMBRIDGE || onBridges > 10, "Lumbridge has " + onBridges + " things on bridges");
+    }
+
+    /**
+     * A decoration that hangs on the edge of its tile looks away from that edge, so on the way it looks its back is about
+     * half a tile behind the middle. One on a wall across the tile looks into a corner, and there can be one on each side
+     * of the wall.
+     */
+    private static void decorations(Place place, FarScene scene, Ring ring) {
+        Map<List<Integer>, Integer> backs = new HashMap<>();
+        for (int index = 0; index < ring.ring.triangles(); index++) {
+            Triangle triangle = ring.triangle(index);
+            if (!triangle.looks()) continue;
+            for (int corner = 0; corner < 3; corner++)
+                backs.merge(List.of(triangle.arrayPlane(), triangle.tileX(), triangle.tileY(), triangle.looksX(),
+                        triangle.looksY()), triangle.looksX() * (triangle.x[corner] - triangle.tileX() * 128 - 64)
+                        + triangle.looksY() * (triangle.y[corner] - triangle.tileY() * 128 - 64), Math::min);
+        }
+        int onEdges = 0;
+        int across = 0;
+        for (Map.Entry<List<Integer>, Integer> decoration : backs.entrySet()) {
+            List<Integer> key = decoration.getKey();
+            int sides = scene.sceneGraph().tiles[key.get(0)][key.get(1) - scene.baseX()][key.get(2) - scene.baseY()]
+                    .aClass35_1404.anInt606;
+            int x = key.get(3);
+            int y = key.get(4);
+            if ((sides & 0x300) != 0) {
+                across++;
+                check(x != 0 && y != 0 && ((sides & 0x300) != 0x300 || backs.containsKey(List.of(key.get(0), key.get(1),
+                        key.get(2), -x, -y))), "a decoration across the tile looks into a corner: " + key);
+            } else {
+                onEdges++;
+                check((x == 0) != (y == 0) && decoration.getValue() > -80 && decoration.getValue() < -8,
+                        "a decoration looks away from its edge: " + key + ", its back is at " + decoration.getValue());
+            }
+        }
+        System.out.println(place.name + ": " + onEdges + " decorations look away from the edge they hang on, and " + across
+                + " into a corner");
+        check(place == VARROCK_SEWERS || onEdges > 500 && across > 50, "there are decorations of both kinds");
+    }
+
+    /**
+     * Follows the way that every decoration looks, from several points of each of its faces, to the last face of its wall in
+     * front of it that looks the same way. A decoration has to come forward that far. It may come as far as a part of the
+     * wall that is in front of it at 45 degrees to the side or up and down, which hides its edge from there, and hardly
+     * further, because then it would hide what stands in front of the wall.
+     */
+    private static void forward(Place place, FarScene scene, Ring ring) {
+        Map<List<Integer>, List<Triangle>> decorations = new HashMap<>();
+        for (int index = 0; index < ring.ring.triangles(); index++) {
+            Triangle triangle = ring.triangle(index);
+            if (triangle.looks()) decorations.computeIfAbsent(List.of(triangle.arrayPlane(), triangle.tileX(),
+                    triangle.tileY(), triangle.looksX(), triangle.looksY()), key -> new ArrayList<>()).add(triangle);
+        }
+        int inside = 0;
+        int spare = 0;
+        int most = 0;
+        List<Integer> tooFar = new ArrayList<>();
+        for (Map.Entry<List<Integer>, List<Triangle>> decoration : decorations.entrySet()) {
+            List<Integer> key = decoration.getKey();
+            double unit = Math.hypot(key.get(3), key.get(4));
+            double[] way = {key.get(3) / unit, 0, key.get(4) / unit};
+            List<double[][]> wall = wall(scene, key.get(0), key.get(1) - scene.baseX(), key.get(2) - scene.baseY(),
+                    key.get(3), key.get(4));
+            int forward = decoration.getValue().get(0).forward();
+            double needed = -1;
+            double aslant = -1;
+            double[] across = {-way[2], 0, way[0]};
+            double[][] ways = {way, sum(way, across), sum(way, minus(across)), sum(way, new double[] {0, 1, 0}),
+                    sum(way, new double[] {0, -1, 0})};
+            for (Triangle face : decoration.getValue()) {
+                check(face.forward() == forward, "a decoration comes forward as a whole");
+                double[][] corners = face.points();
+                if (dot(normal(corners), way) <= 0.2 * Math.sqrt(dot(normal(corners), normal(corners)))) continue;
+                for (double[] weights : new double[][] {{1 / 3.0, 1 / 3.0, 1 / 3.0}, {0.8, 0.1, 0.1}, {0.1, 0.8, 0.1},
+                        {0.1, 0.1, 0.8}}) {
+                    double[] from = new double[3];
+                    for (int corner = 0; corner < 3; corner++)
+                        for (int axis = 0; axis < 3; axis++) from[axis] += weights[corner] * corners[corner][axis];
+                    for (double[][] other : wall) {
+                        for (double[] direction : ways) {
+                            // how far the wall is in front of this point, as the decoration looks
+                            double distance = distance(from, direction, other) * dot(direction, way);
+                            if (distance > 64) continue;
+                            aslant = Math.max(aslant, distance);
+                            if (direction == way) needed = Math.max(needed, distance);
+                        }
+                    }
+                }
+            }
+            check(needed < 0 || forward >= needed + 3, place.name + ": the decoration at " + key + " has to come forward by " + needed
+                    + " units, not " + forward);
+            if (needed > 0) inside++;
+            spare += forward - (int) Math.max(0, needed);
+            most = Math.max(most, forward);
+            if (forward - Math.max(0, aslant) > 12) tooFar.add(forward);
+        }
+        System.out.printf(Locale.ROOT, "%s: %d of %d decorations lie inside of their wall; they come forward by %d units at"
+                        + " most, %.1f more than they have to on average, and %d by more than 12 beyond what is in front of"
+                        + " them at an angle%n", place.name, inside,
+                decorations.size(), most, (double) spare / decorations.size(), tooFar.size());
+        check(tooFar.size() <= decorations.size() / 100, "they hardly come further than they have to: " + tooFar);
+        check(place == VARROCK_SEWERS || inside > 50, "some lie inside of their wall");
+    }
+
+    /** The opaque faces of what a decoration hangs on: the walls of its tile and the next, or those across the tile. */
+    private static List<double[][]> wall(FarScene scene, int plane, int x, int y, int lookX, int lookY) {
+        List<double[][]> faces = new ArrayList<>();
+        Tile tile = scene.sceneGraph().tiles[plane][x][y];
+        if (lookX != 0 && lookY != 0) {
+            for (int index = 0; index < tile.anInt1407; index++) {
+                ScenegraphRelated5 object = tile.class5[index];
+                if ((object.aByte126 & 0x1f) == 9)
+                    faces(faces, scene, object.entity, object.anInt118, object.anInt115, object.anInt114, object.anInt116);
+            }
+            return faces;
+        }
+        for (Tile at : new Tile[] {tile, scene.sceneGraph().tiles[plane][x - lookX][y - lookY]}) {
+            if (at == null || at.aClass44_1403 == null) continue;
+            ScenegraphMember44 wall = at.aClass44_1403;
+            for (Entity part : new Entity[] {wall.aClass50_Sub1_Sub4_724, wall.aClass50_Sub1_Sub4_725})
+                faces(faces, scene, part, 0, wall.anInt720, wall.anInt719, wall.anInt721);
+        }
+        return faces;
+    }
+
+    private static void faces(List<double[][]> faces, FarScene scene, Entity entity, int yaw, int x, int height, int y) {
+        if (!(entity instanceof Model model)) return;
+        double sine = Math.sin(yaw * Math.PI / 1024);
+        double cosine = Math.cos(yaw * Math.PI / 1024);
+        for (int face = 0; face < model.faceCount; face++) {
+            if (model.faceRenderTypes != null && model.faceRenderTypes[face] == -1
+                    || model.faceTransparency != null && model.faceTransparency[face] != 0) continue;
+            int[] corners = {model.faceIndicesX[face], model.faceIndicesY[face], model.faceIndicesZ[face]};
+            double[][] points = new double[3][];
+            for (int corner = 0; corner < 3; corner++) {
+                double east = model.verticesX[corners[corner]];
+                double north = model.verticesZ[corners[corner]];
+                points[corner] = new double[] {scene.baseX() * 128 + x + north * sine + east * cosine,
+                        height + model.verticesY[corners[corner]], scene.baseY() * 128 + y + north * cosine - east * sine};
+            }
+            faces.add(points);
+        }
+    }
+
+    /** The same direction with a length of 1. */
+    private static double[] sum(double[] first, double[] second) {
+        double[] sum = {first[0] + second[0], first[1] + second[1], first[2] + second[2]};
+        double length = Math.sqrt(dot(sum, sum));
+        return new double[] {sum[0] / length, sum[1] / length, sum[2] / length};
+    }
+
+    private static double[] minus(double[] vector) {
+        return new double[] {-vector[0], -vector[1], -vector[2]};
+    }
+
+    /** How far a face that looks the given way lies in that direction, or infinity if it is not there. */
+    private static double distance(double[] from, double[] way, double[][] face) {
+        double[] normal = normal(face);
+        double steep = dot(normal, way);
+        if (steep <= 0.2 * Math.sqrt(dot(normal, normal))) return Double.POSITIVE_INFINITY;
+        double distance = dot(normal, new double[] {face[0][0] - from[0], face[0][1] - from[1], face[0][2] - from[2]}) / steep;
+        if (distance < 0) return Double.POSITIVE_INFINITY;
+        double[] at = {from[0] + distance * way[0], from[1] + distance * way[1], from[2] + distance * way[2]};
+        for (int corner = 0; corner < 3; corner++)
+            if (dot(normal, normal(new double[][] {face[corner], face[(corner + 1) % 3], at})) < 0)
+                return Double.POSITIVE_INFINITY;
+        return distance;
+    }
+
+    /** Points to where a face can be seen from, for corners as x, height and y. */
+    private static double[] normal(double[][] corners) {
+        double[] first = new double[3];
+        double[] second = new double[3];
+        for (int axis = 0; axis < 3; axis++) {
+            first[axis] = corners[1][axis] - corners[0][axis];
+            second[axis] = corners[2][axis] - corners[0][axis];
+        }
+        return new double[] {first[1] * second[2] - first[2] * second[1], first[2] * second[0] - first[0] * second[2],
+                first[0] * second[1] - first[1] * second[0]};
+    }
+
+    private static double dot(double[] first, double[] second) {
+        return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
     }
 
     private static boolean owns(Tile tile, int x, int y, int wide, int deep) {

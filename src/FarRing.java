@@ -28,7 +28,9 @@ import java.util.Set;
  * (invisible). Bit 11: set for scenery, not set for terrain. Bits 12 and 13: the logical plane of the tile,
  * {@link Tile#anInt1411}, which decides whether a roof hides it. Bits 14 and 15: the plane the tile has in the arrays of
  * the scene, which a bridge makes a different one. Bits 16 to 19: the priority of the face in its model, 0 for
- * terrain.</td></tr>
+ * terrain. Bits 20 and 21, and 22 and 23: the way a decoration on a wall looks along the world x and the world y, each as
+ * a number of two bits from -1 to 1. Bits 24 to 30: how many units it has to come forward to be in front of that wall. All
+ * of these are 0 for everything else.</td></tr>
  * <tr><td>{@value #TEXEL_OFFSET}</td><td>two floats</td><td>Texture: u and v in texels, 0 to 128 over the texture. Others:
  * 0.</td></tr>
  * <tr><td>{@value #FOOTPRINT_OFFSET}</td><td>four shorts</td><td>Scenery: the world tiles its object stands on, as the
@@ -61,6 +63,11 @@ final class FarRing {
     static final int PLANE_MASK = 0x3;
     static final int PRIORITY_SHIFT = 16;
     static final int PRIORITY_MASK = 0xf;
+    static final int LOOKS_X_SHIFT = 20;
+    static final int LOOKS_Y_SHIFT = 22;
+    static final int LOOKS_MASK = 0x3;
+    static final int FORWARD_SHIFT = 24;
+    static final int FORWARD_MASK = 0x7f;
 
     /** The tiles along one side of a chunk. */
     static final int CHUNK_TILES = 8;
@@ -87,17 +94,19 @@ final class FarRing {
      * One entry of the chunk table. The numbers of triangles count from the start of the ring, so the first vertex of a
      * triangle is three times its number.
      *
-     * @param x the world tile x of the chunk divided by 8. Its triangles belong to its tiles, but an object can reach past
-     *         the edge of its tile.
+     * @param x the world tile x of the chunk divided by 8. Its triangles belong to its tiles, but objects can reach several
+     *         tiles past its edge.
      * @param y the world tile y of the chunk divided by 8.
      * @param firstOpaque the first opaque triangle, which means nothing if there are none. The same goes for the
      *         transparent ones.
+     * @param minX the lowest x among its vertices, in their units. The same goes for {@code maxX}, {@code minY} and
+     *         {@code maxY}.
      * @param minHeight the lowest number among the heights of its vertices, which is the highest point.
      * @param maxHeight the highest number, which is the lowest point.
      * @param textures bit {@code n} is set if a triangle has the texture {@code n}.
      */
     record Chunk(int x, int y, int firstOpaque, int opaqueCount, int firstTransparent, int transparentCount,
-            int minHeight, int maxHeight, long textures) { }
+            int minX, int maxX, int minY, int maxY, int minHeight, int maxHeight, long textures) { }
 
     /**
      * The vertices from position to limit, ready to upload. Every call returns a view of its own that cannot be written.
@@ -144,6 +153,10 @@ final class FarRing {
         private int chunkY;
         private int firstOpaque;
         private int firstTransparent;
+        private int minX;
+        private int maxX;
+        private int minY;
+        private int maxY;
         private int minHeight;
         private int maxHeight;
         private long textures;
@@ -177,8 +190,8 @@ final class FarRing {
             this.chunkY = chunkY;
             firstOpaque = opaque.count;
             firstTransparent = transparent.count;
-            minHeight = Integer.MAX_VALUE;
-            maxHeight = Integer.MIN_VALUE;
+            minX = minY = minHeight = Integer.MAX_VALUE;
+            maxX = maxY = maxHeight = Integer.MIN_VALUE;
             textures = 0;
             return this;
         }
@@ -199,6 +212,25 @@ final class FarRing {
          */
         Builder scenery(int logicalPlane, int arrayPlane, int minTileX, int minTileY, int maxTileX, int maxTileY) {
             return owner(SCENERY_BIT, logicalPlane, arrayPlane, minTileX, minTileY, maxTileX, maxTileY);
+        }
+
+        /**
+         * Makes the next faces a decoration on a wall, which is drawn over that wall even if it lies inside of it. Has to
+         * come after {@link #scenery}, and the next call of that or of {@link #terrain} ends it.
+         *
+         * @param lookX -1, 0 or 1, the way it looks away from the wall along the world x, and the same for {@code lookY}.
+         * @param forward how many units it has to come that way to be in front of the wall, 0 to {@value #FORWARD_MASK}.
+         */
+        Builder decoration(int lookX, int lookY, int forward) {
+            requireCompleteFace();
+            if (owner == -1 || (owner & SCENERY_BIT) == 0) throw new IllegalStateException("There is no object that hangs.");
+            if (Math.abs(lookX) > 1 || Math.abs(lookY) > 1)
+                throw new IllegalArgumentException("A decoration cannot look " + lookX + "," + lookY);
+            if (forward < 0 || forward > FORWARD_MASK)
+                throw new IllegalArgumentException("A decoration cannot come forward by " + forward);
+            owner = owner & (1 << LOOKS_X_SHIFT) - 1 | (lookX & LOOKS_MASK) << LOOKS_X_SHIFT
+                    | (lookY & LOOKS_MASK) << LOOKS_Y_SHIFT | forward << FORWARD_SHIFT;
+            return this;
         }
 
         private Builder owner(int kind, int logicalPlane, int arrayPlane, int minTileX, int minTileY, int maxTileX,
@@ -279,6 +311,10 @@ final class FarRing {
             page[at + 8] = firstTiles;
             page[at + 9] = lastTiles;
             this.at = at + VERTEX_INTS;
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
             minHeight = Math.min(minHeight, height);
             maxHeight = Math.max(maxHeight, height);
             verticesLeft--;
@@ -299,8 +335,8 @@ final class FarRing {
             List<Chunk> placed = new ArrayList<>(chunks.size());
             for (Chunk chunk : chunks)
                 placed.add(new Chunk(chunk.x, chunk.y, chunk.firstOpaque, chunk.opaqueCount,
-                        opaque.count + chunk.firstTransparent, chunk.transparentCount, chunk.minHeight, chunk.maxHeight,
-                        chunk.textures));
+                        opaque.count + chunk.firstTransparent, chunk.transparentCount, chunk.minX, chunk.maxX,
+                        chunk.minY, chunk.maxY, chunk.minHeight, chunk.maxHeight, chunk.textures));
             return new FarRing(vertices, triangles, List.copyOf(placed));
         }
 
@@ -316,7 +352,7 @@ final class FarRing {
             int transparentCount = transparent.count - firstTransparent;
             if (inChunk && opaqueCount + transparentCount > 0)
                 chunks.add(new Chunk(chunkX, chunkY, firstOpaque, opaqueCount, firstTransparent, transparentCount,
-                        minHeight, maxHeight, textures));
+                        minX, maxX, minY, maxY, minHeight, maxHeight, textures));
             inChunk = false;
             owner = -1;
         }

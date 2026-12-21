@@ -62,9 +62,27 @@ final class FarSceneExtractor {
     private static final int TEXTURE_IN_ONE_SHADE = 3;
     private static final int HIDDEN = -1;
 
+    /** The edge of its tile that a decoration hangs on. */
+    private static final int WEST = 1;
+    private static final int NORTH = 2;
+    private static final int EAST = 4;
+    private static final int SOUTH = 8;
     /** The sides of a tile that a decoration stands a little off, facing into a corner. */
     private static final int OFF_THE_WALL = 0x100;
     private static final int OFF_THE_WALL_BACKWARDS = 0x200;
+
+    /** The type of an object that is a wall across its tile, in the lowest bits of {@link ScenegraphRelated5#aByte126}. */
+    private static final int DIAGONAL_WALL = 9;
+    private static final int TYPE_MASK = 0x1f;
+    /** What is further in front of the back of a decoration than this is not the wall it hangs on. */
+    private static final int THICKEST_WALL = 64;
+    /** The units a decoration comes forward more than it has to, because whoever draws it rounds the depths. */
+    private static final int SPARE = 4;
+    /**
+     * How far beside a decoration a face of its wall counts. A frame that stands out of the wall right beside it would hide
+     * its edge from the side.
+     */
+    private static final int BESIDE = 16;
 
     private static final int TEXELS = 128;
 
@@ -86,6 +104,11 @@ final class FarSceneExtractor {
     private int minTileY;
     private int maxTileX;
     private int maxTileY;
+    /** The way a decoration looks, or 0 and 0. */
+    private int lookX;
+    private int lookY;
+    /** What that decoration hangs on. */
+    private final List<Wall> walls = new ArrayList<>();
 
     /** The vertices of the model or tile whose faces are being added, in the units of the ring. */
     private int[] pointX = new int[1024];
@@ -102,6 +125,9 @@ final class FarSceneExtractor {
     private double upX;
     private double upHeight;
     private double upY;
+
+    /** A model that is a wall, with its place as for {@link #place}. */
+    private record Wall(Model model, int yaw, int x, int height, int y) { }
 
     private FarSceneExtractor(FarScene scene) {
         this.scene = scene;
@@ -230,7 +256,7 @@ final class FarSceneExtractor {
             entity(Part.WALLS, wall.aClass50_Sub1_Sub4_724, 0, wall.anInt720, wall.anInt719, wall.anInt721);
             entity(Part.WALLS, wall.aClass50_Sub1_Sub4_725, 0, wall.anInt720, wall.anInt719, wall.anInt721);
         }
-        if (tile.aClass35_1404 != null) decoration(tile.aClass35_1404);
+        if (tile.aClass35_1404 != null) decoration(tile, plane, x, y);
         ScenegraphMember28 ground = tile.aClass28_1405;
         if (ground != null && (tile.class3 != null || tile.class20 != null))
             entity(Part.GROUND_DECORATIONS, ground.aClass50_Sub1_Sub4_570, 0, ground.anInt568, ground.anInt567,
@@ -238,22 +264,141 @@ final class FarSceneExtractor {
         objects(tile, x, y);
     }
 
-    /** A decoration can hang on a wall that runs across the tile, on either side of it or on both. */
-    private void decoration(ScenegraphMember35 decoration) {
+    /**
+     * A decoration hangs on the edge of its tile and looks into the tile. It can also hang on a wall that runs across the
+     * tile, on either side of it or on both, and looks away from that wall.
+     */
+    private void decoration(Tile tile, int plane, int tileX, int tileY) {
+        ScenegraphMember35 decoration = tile.aClass35_1404;
         int sides = decoration.anInt606;
         int turn = decoration.anInt607;
         int x = decoration.anInt604;
         int height = decoration.anInt603;
         int y = decoration.anInt605;
         Entity entity = decoration.aClass50_Sub1_Sub4_608;
-        if ((sides & (OFF_THE_WALL | OFF_THE_WALL_BACKWARDS)) == 0)
+        walls.clear();
+        if ((sides & (OFF_THE_WALL | OFF_THE_WALL_BACKWARDS)) == 0) {
+            lookX = sides == WEST ? 1 : sides == EAST ? -1 : 0;
+            lookY = sides == SOUTH ? 1 : sides == NORTH ? -1 : 0;
+            // The wall on that edge can belong to either of the two tiles.
+            wallsOf(tile);
+            int beyondX = tileX - lookX;
+            int beyondY = tileY - lookY;
+            if (beyondX >= 0 && beyondX < scene.size() && beyondY >= 0 && beyondY < scene.size())
+                wallsOf(tiles[plane][beyondX][beyondY]);
             entity(Part.WALL_DECORATIONS, entity, turn, x, height, y);
+        }
+        for (int index = 0; index < tile.anInt1407; index++) {
+            ScenegraphRelated5 object = tile.class5[index];
+            if ((object.aByte126 & TYPE_MASK) == DIAGONAL_WALL && object.entity instanceof Model model)
+                walls.add(new Wall(model, object.anInt118, object.anInt115, object.anInt114, object.anInt116));
+        }
         if ((sides & OFF_THE_WALL) != 0)
-            entity(Part.WALL_DECORATIONS, entity, turn * 512 + 256, x + SceneGraph.anIntArray478[turn], height,
-                    y + SceneGraph.anIntArray479[turn]);
+            offTheWall(entity, turn * 512 + 256, x, height, y, SceneGraph.anIntArray478[turn],
+                    SceneGraph.anIntArray479[turn]);
         if ((sides & OFF_THE_WALL_BACKWARDS) != 0)
-            entity(Part.WALL_DECORATIONS, entity, turn * 512 + 1280 & 0x7ff, x + SceneGraph.anIntArray480[turn], height,
-                    y + SceneGraph.anIntArray481[turn]);
+            offTheWall(entity, turn * 512 + 1280 & 0x7ff, x, height, y, SceneGraph.anIntArray480[turn],
+                    SceneGraph.anIntArray481[turn]);
+        lookX = 0;
+        lookY = 0;
+    }
+
+    private void wallsOf(Tile tile) {
+        if (tile == null || tile.aClass44_1403 == null) return;
+        ScenegraphMember44 wall = tile.aClass44_1403;
+        for (Entity part : new Entity[] {wall.aClass50_Sub1_Sub4_724, wall.aClass50_Sub1_Sub4_725})
+            if (part instanceof Model model) walls.add(new Wall(model, 0, wall.anInt720, wall.anInt719, wall.anInt721));
+    }
+
+    /**
+     * How many units the decoration at the {@link #point points} has to come forward, so that no face of its walls that
+     * looks the same way is in front of any of its own. Most lie in front already and get next to nothing. Puts the points
+     * of its walls in place of its own.
+     */
+    private int forward(Model decoration) {
+        int back = Integer.MAX_VALUE;
+        int left = Integer.MAX_VALUE;
+        int right = Integer.MIN_VALUE;
+        int top = Integer.MAX_VALUE;
+        int bottom = Integer.MIN_VALUE;
+        for (int face = 0; face < decoration.faceCount; face++) {
+            if (!looksAlong(decoration, face)) continue;
+            for (int corner = 0; corner < 3; corner++) {
+                int vertex = corner == 0 ? decoration.faceIndicesX[face] : corner == 1 ? decoration.faceIndicesY[face]
+                        : decoration.faceIndicesZ[face];
+                back = Math.min(back, along(vertex));
+                left = Math.min(left, across(vertex));
+                right = Math.max(right, across(vertex));
+                top = Math.min(top, pointHeight[vertex]);
+                bottom = Math.max(bottom, pointHeight[vertex]);
+            }
+        }
+        double unit = Math.hypot(lookX, lookY);
+        int beside = (int) Math.ceil(BESIDE * unit);
+        left -= beside;
+        right += beside;
+        top -= BESIDE;
+        bottom += BESIDE;
+        int front = Integer.MIN_VALUE;
+        for (Wall wall : walls) {
+            place(wall.model, wall.yaw, wall.x, wall.height, wall.y);
+            for (int face = 0; face < wall.model.faceCount; face++) {
+                if (wall.model.faceTransparency != null && wall.model.faceTransparency[face] != 0
+                        || !looksAlong(wall.model, face)) continue;
+                int a = wall.model.faceIndicesX[face];
+                int b = wall.model.faceIndicesY[face];
+                int c = wall.model.faceIndicesZ[face];
+                if (highest(across(a), across(b), across(c)) <= left || lowest(across(a), across(b), across(c)) >= right
+                        || highest(pointHeight[a], pointHeight[b], pointHeight[c]) <= top
+                        || lowest(pointHeight[a], pointHeight[b], pointHeight[c]) >= bottom) continue;
+                int reaches = highest(along(a), along(b), along(c));
+                if (reaches - (long) back <= THICKEST_WALL * unit) front = Math.max(front, reaches);
+            }
+        }
+        return front == Integer.MIN_VALUE ? 0 : (int) Math.max(0, Math.ceil((front - back) / unit) + SPARE);
+    }
+
+    /** Whether a face shows and looks more or less the way that the decoration does. */
+    private boolean looksAlong(Model model, int face) {
+        if (model.faceRenderTypes != null && model.faceRenderTypes[face] == HIDDEN) return false;
+        int a = model.faceIndicesX[face];
+        int b = model.faceIndicesY[face];
+        int c = model.faceIndicesZ[face];
+        double uX = pointX[b] - pointX[a];
+        double uHeight = pointHeight[b] - pointHeight[a];
+        double uY = pointY[b] - pointY[a];
+        double vX = pointX[c] - pointX[a];
+        double vHeight = pointHeight[c] - pointHeight[a];
+        double vY = pointY[c] - pointY[a];
+        double normalX = uHeight * vY - uY * vHeight;
+        double normalHeight = uY * vX - uX * vY;
+        double normalY = uX * vHeight - uHeight * vX;
+        double length = Math.sqrt(normalX * normalX + normalHeight * normalHeight + normalY * normalY);
+        return normalX * lookX + normalY * lookY > 0.2 * length * Math.hypot(lookX, lookY);
+    }
+
+    /** How far a point lies along the way that the decoration looks. */
+    private int along(int point) {
+        return lookX * pointX[point] + lookY * pointY[point];
+    }
+
+    private int across(int point) {
+        return lookX * pointY[point] - lookY * pointX[point];
+    }
+
+    private static int highest(int first, int second, int third) {
+        return Math.max(first, Math.max(second, third));
+    }
+
+    private static int lowest(int first, int second, int third) {
+        return Math.min(first, Math.min(second, third));
+    }
+
+    /** @param awayX how far the decoration stands from the middle of the tile, and the same for {@code awayY}. */
+    private void offTheWall(Entity entity, int yaw, int x, int height, int y, int awayX, int awayY) {
+        lookX = Integer.signum(awayX);
+        lookY = Integer.signum(awayY);
+        entity(Part.WALL_DECORATIONS, entity, yaw, x + awayX, height, y + awayY);
     }
 
     /** An object of several tiles is on the list of each. It is added with its south western one. */
@@ -314,8 +459,12 @@ final class FarSceneExtractor {
         } else {
             model = (Model) entity;
         }
-        place(model, yaw, x, height, y);
         builder.scenery(logicalPlane, arrayPlane, minTileX, minTileY, maxTileX, maxTileY);
+        place(model, yaw, x, height, y);
+        if (lookX != 0 || lookY != 0) {
+            builder.decoration(lookX, lookY, forward(model));
+            place(model, yaw, x, height, y);
+        }
         for (int face = 0; face < model.faceCount; face++) face(part, model, face);
     }
 

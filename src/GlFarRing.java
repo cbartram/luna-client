@@ -12,6 +12,10 @@ import org.lwjgl.opengl.GL33C;
  * leaves out for looking away are left out too, and a depth buffer takes the place of its painter's order. Only faces that
  * reach closer to the camera than {@value #NEAR} units differ: the software leaves out the whole tile there, and OpenGL
  * cuts it off.</p>
+ *
+ * <p>Only the chunks that a {@link FarRingView} picks are drawn. Transparent triangles come after all opaque ones, so that
+ * they mix with whatever is behind them. They do not hide anything, not even each other, and are not sorted: where several
+ * lie behind each other they mix in the order of the ring.</p>
  */
 final class GlFarRing {
 
@@ -21,7 +25,7 @@ final class GlFarRing {
     private static final int PADDING = 2 * FarRing.VERTEX_BYTES;
 
     /** The client draws nothing that is closer than this. */
-    private static final int NEAR = 50;
+    static final int NEAR = 50;
 
     private static final long NO_RING = 0;
 
@@ -37,14 +41,25 @@ final class GlFarRing {
      * only needs it to find where the triangle crosses the near plane. The depth becomes {@code w}, which OpenGL divides by.
      * {@code covered} is the place in the view times the depth, and the depth, so that their quotient is right everywhere
      * on the triangle. {@code cutOff} is what the pixel of a corner lost to the rounding.</p>
+     *
+     * <p>The client paints a decoration after its wall if the camera is on the side it looks to, so it shows even if it lies
+     * a little inside of the wall. {@code inFront} gives it the depth of a plane right in front of the wall, on the same line
+     * of sight, so its pixels stay where they are, and whatever stands in front of that plane still hides it. Where the wall
+     * is seen from the side the plane comes close to the camera, so the depth changes by {@code FURTHEST_FORWARD} or eight
+     * times the distance at most, which hides the decoration only at less than about 7 degrees. From behind, the wall hides
+     * it.</p>
      */
     private static final String VERTEX_SHADER = GlBackend.PASS_FACE
             + "const int NEAR = " + NEAR + ";\n"
             + "const int LOGICAL_PLANE_SHIFT = " + FarRing.LOGICAL_PLANE_SHIFT + ";\n"
             + "const int PLANE_MASK = " + FarRing.PLANE_MASK + ";\n"
+            + "const ivec2 LOOKS_SHIFT = ivec2(" + FarRing.LOOKS_X_SHIFT + ", " + FarRing.LOOKS_Y_SHIFT + ");\n"
+            + "const int FORWARD_SHIFT = " + FarRing.FORWARD_SHIFT + ";\n"
+            + "const int FORWARD_MASK = " + FarRing.FORWARD_MASK + ";\n"
             + "layout(location = " + GlBackend.POSITION + ") in ivec3 position;\n"
             + "layout(location = " + PLACE + ") in vec2 placeInTexture;\n"
             + """
+            const float FURTHEST_FORWARD = 96.0;
 
             // Like the position: the world x, the height and the world y.
             uniform ivec3 camera;
@@ -63,6 +78,17 @@ final class GlFarRing {
             // first * p + second * q >> 16
             int turn(int first, int p, int second, int q) {
                 return (first >> 8) * p + (second >> 8) * q + ((first & 255) * p + (second & 255) * q >> 8) >> 8;
+            }
+
+            // How many times further away a decoration is than the depth it gets, and 1 for everything else.
+            float inFront(float w, ivec3 away) {
+                float forward = float(int(face) >> FORWARD_SHIFT & FORWARD_MASK);
+                // The two bits of each as a number from -1 to 1.
+                vec2 looks = vec2(ivec2(int(face)) << 30 - LOOKS_SHIFT >> 30);
+                float before = -dot(looks, vec2(away.xz));
+                if (forward == 0.0 || before <= 0.0 || w <= float(NEAR)) return 1.0;
+                float most = max(FURTHEST_FORWARD, 8.0 * forward);
+                return w / max(w - min(w * forward * length(looks) / before, most), float(NEAR));
             }
 
             void main() {
@@ -84,7 +110,7 @@ final class GlFarRing {
                 covered = vec3(pixel + OFFSET * w, w);
                 float near = float(NEAR);
                 gl_Position = vec4(2.0 * covered.xy / size - w,
-                        ((farPlane + near) * w - 2.0 * farPlane * near) / (farPlane - near), w);
+                        ((farPlane + near) * w - 2.0 * farPlane * near * inFront(w, away)) / (farPlane - near), w);
                 // Behind the far plane, as all three corners of the triangle are then.
                 if ((int(face) >> LOGICAL_PLANE_SHIFT & PLANE_MASK) > renderPlane) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             }
@@ -133,7 +159,8 @@ final class GlFarRing {
 
     /** The {@link FarRing#generation()} of the ring in the buffer, or {@link #NO_RING}. */
     private long generation = NO_RING;
-    private int triangles;
+    /** What is seen of that ring, or null without one. */
+    private FarRingView view;
 
     /**
      * Makes everything but the copy of a ring in the current context. Leaves its own program, vertex array and buffer in
@@ -197,7 +224,7 @@ final class GlFarRing {
         long wanted = ring == null ? NO_RING : ring.generation();
         if (wanted == generation) return;
         generation = NO_RING;
-        triangles = 0;
+        view = null;
         int count = ring == null ? 0 : ring.triangles();
         GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, buffer);
         GL33C.glBufferData(GL33C.GL_ARRAY_BUFFER, count == 0 ? 0 : 3L * count * FarRing.VERTEX_BYTES + PADDING,
@@ -205,7 +232,7 @@ final class GlFarRing {
         if (count > 0 && !copy(ring.vertices())) GL33C.glBufferSubData(GL33C.GL_ARRAY_BUFFER, 0, ring.vertices());
         GlTarget.checkError("Uploading " + count + " triangles around the scene");
         generation = wanted;
-        triangles = count;
+        view = ring == null ? null : new FarRingView(ring.chunks());
     }
 
     /**
@@ -223,14 +250,18 @@ final class GlFarRing {
     }
 
     /**
-     * Draws the ring of the last {@link #upload} into the framebuffer that is bound, whose depth buffer has to be clear.
-     * Leaves its own program and vertex array in use, and the depth test and the culling off.
+     * Draws what the camera sees of the ring of the last {@link #upload} into the framebuffer that is bound, whose depth
+     * buffer has to be clear. The textures of the chunks it draws count as used. Leaves its own program and vertex array in
+     * use, and the depth test and the culling off.
      *
      * @param multisampled whether that framebuffer has several samples for each pixel.
      * @param centreX the x of the projection's centre, and the same for {@code centreY}.
      */
     void draw(GpuCamera camera, int width, int height, boolean multisampled, boolean removeBanding, int centreX,
             int centreY, int projectionScale) {
+        view.look(camera, width, height, centreX, centreY, projectionScale);
+        for (long left = view.textures(); left != 0; left &= left - 1)
+            GpuRenderer.textureUsed(Long.numberOfTrailingZeros(left));
         GL33C.glUseProgram(program);
         GL33C.glBindVertexArray(vertexArray);
         GL33C.glUniform2f(size, width, height);
@@ -246,9 +277,16 @@ final class GlFarRing {
         GL33C.glUniform1i(renderPlane, camera.renderPlane);
         GL33C.glEnable(GL33C.GL_DEPTH_TEST);
         GL33C.glEnable(GL33C.GL_CULL_FACE);
-        GL33C.glDrawArrays(GL33C.GL_TRIANGLES, 0, 3 * triangles);
+        draw(view.opaque());
+        GL33C.glDepthMask(false);
+        draw(view.transparent());
+        GL33C.glDepthMask(true);
         GL33C.glDisable(GL33C.GL_CULL_FACE);
         GL33C.glDisable(GL33C.GL_DEPTH_TEST);
+    }
+
+    private static void draw(FarRingView.Ranges ranges) {
+        GL33C.glMultiDrawArrays(GL33C.GL_TRIANGLES, ranges.first(), ranges.count());
     }
 
     /**

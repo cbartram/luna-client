@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.IntBinaryOperator;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,8 +21,9 @@ import org.lwjgl.opengl.GL33C;
 /**
  * Draws a {@link FarRing} with {@link GlBackend} and compares it with what the client's own {@link SceneGraph} and
  * {@link Model} make of the same faces: where the corners land, which faces they leave out for looking away, and the
- * colours. Also checks what the ring adds to a picture: the order by depth, hidden planes, the recorded triangles on top
- * of it, and that nothing is left of it once it is gone. Needs a GPU, see {@link GpuTests}.
+ * colours. Also checks what the ring adds to a picture: the order by depth, transparent faces, hidden planes, the recorded
+ * triangles on top of it, that nothing is missing because its chunk was left out, and that nothing is left of the ring once
+ * it is gone. Needs a GPU, see {@link GpuTests}.
  *
  * <p>There are three pictures of most scenes. One is the software's and one is the ring. For the third, the recorded one,
  * the client projects the faces and {@link GlBackend} draws the result as it draws the classic scene. It has the same
@@ -34,11 +37,16 @@ public final class GlFarRingTest {
 
     private static final Path PICTURES = Path.of("gl-far-ring");
     private static final int TOLERANCE = 3;
+    /** How far the channels of a pixel are apart in two pictures of the same ring with samples. */
+    private static final int NOISE = 2;
     private static final int SIDE = 104;
     /** The world tile in the south west corner of the scene. */
     private static final int BASE_X = 3168;
     private static final int BASE_Y = 3176;
     private static final int RING_DISTANCE = 150;
+    /** The chunk in the middle of the scene, which the cameras are close to. */
+    private static final int MIDDLE_CHUNK_X = (BASE_X + SIDE / 2) / 8;
+    private static final int MIDDLE_CHUNK_Y = (BASE_Y + SIDE / 2) / 8;
     /** What is closer to the camera is not drawn. */
     private static final int NEAR = 50;
     /** The client's integers can turn points that are less than 32,768 units away. Others end up somewhere else. */
@@ -66,6 +74,10 @@ public final class GlFarRingTest {
     private static final int[] YAWS = {0, 1, 200, 512, 777, 1024, 1500, 1536, 2047};
     private static final int[] PITCHES = {128, 171, 256, 383};
     private static final int[] SAMPLES = {0, 2, 4, 16};
+
+    /** The kinds of cameras of {@link #anywhere}. */
+    private static final String[] CAMERAS = {"as in play", "looking down", "almost level", "zoomed in",
+            "on corners of chunks", "between things"};
 
     /** Two triangles for each side of a box. Bit 0 of a corner is its x, bit 1 its height and bit 2 its y. */
     private static final int[][] BOX = {{0, 1, 2}, {3, 2, 1}, {4, 6, 5}, {7, 5, 6}, {0, 2, 4}, {6, 4, 2}, {1, 5, 3},
@@ -104,6 +116,12 @@ public final class GlFarRingTest {
             ThreeDimensionalCanvas.projectionScale = scale;
             // Its tables for what is in view start at 128, which does not matter without anything in the scene.
             empty.method280(x, renderPlane, 0, height, y, yaw, Math.max(128, pitch));
+            look();
+        }
+
+        /** Sets only what the ring reads, which has no limit to the pitch and the scale. */
+        void look() {
+            ThreeDimensionalCanvas.projectionScale = scale;
             CAMERA.set(x, height, y, yaw, pitch, renderPlane, BASE_X, BASE_Y);
         }
 
@@ -206,8 +224,13 @@ public final class GlFarRingTest {
         }
 
         void add(FarRing.Builder builder) {
+            add(builder, 0);
+        }
+
+        /** @param transparency 0 (opaque) to 256 (invisible), which a texture does not have. */
+        void add(FarRing.Builder builder, int transparency) {
             for (int[] triangle : TRIANGLES) {
-                face(builder, kind, value[0]);
+                face(builder, kind, value[0], transparency);
                 for (int corner : triangle)
                     vertex(builder, x[corner], height[corner], y[corner], value[corner], TEXELS[corner]);
             }
@@ -246,6 +269,11 @@ public final class GlFarRingTest {
                     sides();
                     models();
                     depthOrder();
+                    transparent();
+                    decorations();
+                    chunksDrawn();
+                    texturesUsed();
+                    culling();
                     recordedOnTop();
                     planes();
                     farPlane();
@@ -681,7 +709,7 @@ public final class GlFarRingTest {
                     random.nextInt(500) << 7);
             Scene scene = () -> box.render(0, view.sinPitch(), view.cosPitch(), view.sinYaw(), view.cosYaw(),
                     at[0] - view.x, at[1] - view.height, at[2] - view.y, 0);
-            FarRing.Builder builder = new FarRing.Builder().chunk(0, 0).scenery(0, 0, 0, 0, 0, 0);
+            FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).scenery(0, 0, 0, 0, 0, 0);
             add(builder, box, at[0], at[1], at[2]);
             int[] recorded = recorded(scene, 0);
             if (drawn(recorded) == 0) continue;
@@ -732,7 +760,7 @@ public final class GlFarRingTest {
 
     private static void add(FarRing.Builder builder, Model model, int x, int height, int y) {
         for (int face = 0; face < model.faceCount; face++) {
-            face(builder, model.faceRenderTypes[face] == 1 ? FLAT : GOURAUD, model.faceColorsA[face]);
+            face(builder, model.faceRenderTypes[face] == 1 ? FLAT : GOURAUD, model.faceColorsA[face], 0);
             int[] corners = {model.faceIndicesX[face], model.faceIndicesY[face], model.faceIndicesZ[face]};
             int[] values = {model.faceColorsA[face], model.faceColorsB[face], model.faceColorsC[face]};
             for (int corner = 0; corner < 3; corner++)
@@ -791,6 +819,393 @@ public final class GlFarRingTest {
                 + inTheBack);
         System.out.println("Depth: the nearest of three quads is in front in all six orders, with and without samples; what"
                 + " is behind the holes of a texture shows; two quads that cross each hide a part of the other");
+    }
+
+    /**
+     * Transparent walls between opaque ones, in chunks of their own and in every order in the buffer. They mix with the
+     * opaque wall behind them, an opaque one in front hides them, and they hide nothing, also not when they are invisible.
+     */
+    private static void transparent() throws IOException {
+        size(512, 334);
+        new View(6650, -500, 5800, 0, 128, 512).use();
+        Quad back = Quad.wall(6300, 6950, 7100, -300, 100, FLAT, RED);
+        Quad window = Quad.wall(6400, 6800, 6800, -240, 0, FLAT, WHITE);
+        Quad front = Quad.wall(6600, 6750, 6600, -300, 100, FLAT, GREEN);
+        int red = ThreeDimensionalCanvas.anIntArray1548[RED];
+        int green = ThreeDimensionalCanvas.anIntArray1548[GREEN];
+        int[] windowAlone = ring(ringOf(window), 0);
+        int[] both = ring(ringOf(back, front), 0);
+        int[][] orders = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+        for (int transparency : new int[] {1, 64, 128, 219, 255, 256}) {
+            for (int[] order : orders) {
+                for (boolean oneChunk : new boolean[] {true, false}) {
+                    FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).terrain(0, 0);
+                    for (int number : order) {
+                        if (!oneChunk) builder.chunk(MIDDLE_CHUNK_X + 1 + number, MIDDLE_CHUNK_Y).terrain(0, 0);
+                        if (number == 0) back.add(builder);
+                        else if (number == 1) window.add(builder, transparency);
+                        else front.add(builder);
+                    }
+                    FarRing ring = builder.build();
+                    for (int samples : new int[] {0, 4}) {
+                        int[] picture = ring(ring, samples);
+                        int mixed = 0;
+                        int hidden = 0;
+                        for (int index = 0; index < picture.length; index++) {
+                            if (samples > 0 && (border(windowAlone, index) || border(both, index))) continue;
+                            boolean through = windowAlone[index] != 0 && both[index] != green;
+                            int behind = both[index];
+                            int expected = through ? mixed(0xffffff, behind, transparency) : behind;
+                            check(GpuTests.distance(picture[index], expected) <= 1, "with a transparency of " + transparency
+                                    + " the pixel " + index % width + "," + index / width + " is "
+                                    + Integer.toHexString(picture[index]) + ", not " + Integer.toHexString(expected));
+                            if (through && behind == red) mixed++;
+                            if (windowAlone[index] != 0 && behind == green) hidden++;
+                        }
+                        check(mixed > 5000 && hidden > 1000, "a part is seen through the window and a part of it is hidden: "
+                                + mixed + ", " + hidden);
+                        if (transparency == 128 && samples == 4 && order == orders[0] && oneChunk)
+                            GpuTests.save(PICTURES, "transparent", picture, width);
+                    }
+                }
+            }
+        }
+        // Two windows behind each other mix in the order of the ring, whichever is closer.
+        Quad second = Quad.wall(6400, 6800, 6900, -240, 0, FLAT, GREEN);
+        for (boolean nearestLast : new boolean[] {true, false}) {
+            FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).terrain(0, 0);
+            (nearestLast ? second : window).add(builder, 128);
+            (nearestLast ? window : second).add(builder, 128);
+            back.add(builder);
+            int[] picture = ring(builder.build(), 0);
+            int[] secondAlone = ring(ringOf(second), 0);
+            int inBoth = 0;
+            for (int index = 0; index < picture.length; index++) {
+                if (windowAlone[index] == 0 || secondAlone[index] == 0) continue;
+                inBoth++;
+                int expected = nearestLast ? mixed(0xffffff, mixed(green, red, 128), 128)
+                        : mixed(green, mixed(0xffffff, red, 128), 128);
+                check(GpuTests.distance(picture[index], expected) <= 2, "both windows are seen: "
+                        + Integer.toHexString(picture[index]) + ", not " + Integer.toHexString(expected));
+            }
+            check(inBoth > 5000, "the windows are behind each other");
+        }
+        System.out.println("Transparent: walls with a transparency of 1 to 256 mix with the opaque one behind them and are"
+                + " hidden by the one in front, in every order and in one chunk or three; two of them mix in the order of the"
+                + " ring");
+    }
+
+    /** The colour of a transparent pixel in front of another one. */
+    private static int mixed(int colour, int behind, int transparency) {
+        int mixed = 0;
+        for (int shift = 0; shift < 24; shift += 8)
+            mixed |= Math.round(((colour >> shift & 0xff) * (256 - transparency) + (behind >> shift & 0xff) * transparency)
+                    / 256f) << shift;
+        return mixed;
+    }
+
+    /**
+     * A decoration that lies inside of its wall, with a face to each side. It shows from the side it looks to, at the same
+     * pixels as without the wall. From the other side the wall hides it, which is only a little thicker, and so does what
+     * stands in front of the wall, also right in front of it.
+     */
+    private static void decorations() throws IOException {
+        size(300, 200);
+        int middle = 52 * 128;
+        for (int turn = 0; turn < 8; turn++) {
+            int lookX = new int[] {0, 1, 1, 1, 0, -1, -1, -1}[turn];
+            int lookY = new int[] {1, 1, 0, -1, -1, -1, 0, 1}[turn];
+            double unit = Math.hypot(lookX, lookY);
+            for (int inside : new int[] {1, 16, 22, 40}) {
+                // From the way it looks: how far to the side, how high and how far in front.
+                int[][] places = {{0, -300, 1500}, {900, -300, 1200}, {-2200, -900, 1300}, {300, -1500, 900},
+                        {-1500, -200, 3000}, {2600, -250, 560}, {0, -300, -1500}, {1200, -500, -1200}};
+                for (int[] place : places) {
+                    boolean before = place[2] > 0;
+                    int x = middle + (int) ((place[0] * lookY + place[2] * lookX) / unit);
+                    int y = middle + (int) ((-place[0] * lookX + place[2] * lookY) / unit);
+                    double level = Math.hypot(x - middle, y - middle);
+                    int yaw = (int) Math.round(Math.atan2(x - middle, middle - y) / Math.PI * 1024) & 2047;
+                    int pitch = (int) Math.round(Math.atan2(-place[1] - 60, level) / Math.PI * 1024);
+                    new View(x, place[1], y, yaw, pitch, 700).look();
+                    Quad wall = upright(lookX, lookY, 0, 400, 0, 300, RED);
+                    Quad wallBack = upright(lookX, lookY, -inside - 10, 400, 0, 300, RED);
+                    Quad slit = upright(lookX, lookY, -inside, 40, 30, 90, GREEN);
+                    int[] alone = ring(hanging(lookX, lookY, slit, inside + 4), 0);
+                    int[] wallAlone = ring(hanging(0, 0, wall, 0, wallBack), 0);
+                    int[] picture = ring(hanging(lookX, lookY, slit, inside + 4, wall, wallBack), 0);
+                    int slitPixels = drawn(alone);
+                    // From the side at 12 degrees the decoration has only a few dozen pixels.
+                    check(slitPixels > 30 && drawn(wallAlone) > 4 * slitPixels, "both are in view: " + slitPixels);
+                    for (int index = 0; index < picture.length; index++)
+                        check(picture[index] == (before && alone[index] != 0 ? alone[index] : wallAlone[index]),
+                                "a decoration " + inside + " units inside of its wall that looks to " + lookX + "," + lookY
+                                        + ", seen from " + Arrays.toString(place));
+                    if (turn == 1 && inside == 16 && place == places[1])
+                        GpuTests.save(PICTURES, "decoration", ring(hanging(lookX, lookY, slit, inside + 4, wall, wallBack,
+                                upright(lookX, lookY, 100, 60, 0, 60, WHITE)), 4), width);
+                    if (!before || inside == 1 || inside == 22) continue;
+                    for (int apart : new int[] {10, 25, 100}) {
+                        Quad crate = upright(lookX, lookY, apart, 60, 0, 60, WHITE);
+                        int[] crateAlone = ring(hanging(0, 0, crate, 0), 0);
+                        int[] all = ring(hanging(lookX, lookY, slit, inside + 4, wall, wallBack, crate), 0);
+                        for (int index = 0; index < all.length; index++)
+                            check(crateAlone[index] == 0 || all[index] == crateAlone[index], "what stands " + apart
+                                    + " units in front of the wall hides a decoration, seen from " + Arrays.toString(place));
+                    }
+                }
+            }
+        }
+        System.out.println("Decorations: 1 to 40 units inside of their wall, they show in all eight directions from the side"
+                + " they look to, at the same pixels as without the wall, never from behind, and never through what stands 10"
+                + " units or more in front of the wall");
+    }
+
+    /** A quad with a side to look at from the front and one from behind, that faces a way from the middle of the scene. */
+    private static Quad upright(int lookX, int lookY, int before, int halfWidth, int bottom, int top, int colour) {
+        double unit = Math.hypot(lookX, lookY);
+        int[][] corners = new int[4][];
+        for (int corner = 0; corner < 4; corner++) {
+            int side = corner == 0 || corner == 3 ? -halfWidth : halfWidth;
+            corners[corner] = new int[] {52 * 128 + (int) Math.round((before * lookX - side * lookY) / unit),
+                    corner < 2 ? -bottom : -top, 52 * 128 + (int) Math.round((before * lookY + side * lookX) / unit)};
+        }
+        return Quad.of(corners, FLAT, colour);
+    }
+
+    /** A decoration that comes forward, and other things, with both sides of each. The decoration comes first. */
+    private static FarRing hanging(int lookX, int lookY, Quad decoration, int forward, Quad... others) {
+        FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).scenery(0, 0, 0, 0, 0, 0);
+        builder.decoration(lookX, lookY, forward);
+        decoration.add(builder);
+        decoration.turned().add(builder);
+        builder.scenery(0, 0, 0, 0, 0, 0);
+        for (Quad other : others) {
+            other.add(builder);
+            other.turned().add(builder);
+        }
+        return builder.build();
+    }
+
+    /** The GPU gets the triangles of the chunks inside of the square and the view, and no others. */
+    private static void chunksDrawn() {
+        size(512, 334);
+        // One quad in each direction from the camera, 40 tiles away. A chunk to the north has one more triangle than the rest.
+        FarRing.Builder builder = new FarRing.Builder();
+        int[][] ways = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
+        for (int way = 0; way < 4; way++) {
+            builder.chunk(MIDDLE_CHUNK_X + 5 * ways[way][0], MIDDLE_CHUNK_Y + 5 * ways[way][1]).terrain(0, 0);
+            int x = 6656 + ways[way][0] * 40 * 128;
+            int y = 6656 + ways[way][1] * 40 * 128;
+            for (int count = 0; count < 1 << way; count++)
+                Quad.of(new int[][] {{x - 60, 0, y - 60}, {x + 60, 0, y - 60}, {x + 60, 0, y + 60}, {x - 60, 0, y + 60}}, FLAT,
+                        WHITE).add(builder, count % 2 * 128);
+        }
+        FarRing ring = builder.build();
+        for (int way = 0; way < 4; way++) {
+            // A turn of 512 looks to the west.
+            int seen = (4 - way) % 4;
+            new View(6656, -1500, 6656, way * 512, 128, 512).look();
+            check(trianglesFor(ring, RING_DISTANCE) == 2 << seen, "only the chunk in view is drawn: "
+                    + trianglesFor(ring, RING_DISTANCE) + " triangles after a turn of " + way);
+            check(trianglesFor(ring, 30) == 0, "nothing of a chunk beyond the distance is drawn");
+        }
+        new View(6656, -30_000, 6656, 0, 512, 512).look();
+        check(trianglesFor(ring, RING_DISTANCE) == 30, "from high above, all of them are");
+        System.out.println("Chunks: the GPU gets the triangles of the chunk in front, and none of those behind, beside or"
+                + " beyond the distance");
+    }
+
+    /** How many triangles OpenGL is given for a picture without recorded ones. */
+    private static int trianglesFor(FarRing ring, int distance) {
+        int query = GL33C.glGenQueries();
+        GL33C.glBeginQuery(GL33C.GL_PRIMITIVES_GENERATED, query);
+        ringWith(ring, distance, () -> { }, 0);
+        GL33C.glEndQuery(GL33C.GL_PRIMITIVES_GENERATED);
+        int triangles = GL33C.glGetQueryObjecti(query, GL33C.GL_QUERY_RESULT);
+        GL33C.glDeleteQueries(query);
+        return triangles;
+    }
+
+    /** The client animates the textures of the chunks that are drawn, as it does those of its own scene, and no others. */
+    private static void texturesUsed() {
+        size(512, 334);
+        FarRing.Builder builder = new FarRing.Builder();
+        int[] textures = {WATER, RAILINGS, COBBLES};
+        int[] norths = {0, 5, -5};
+        for (int number = 0; number < 3; number++) {
+            builder.chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y + norths[number]).terrain(0, 0);
+            Quad.wall(6500, 6800, 6656 + norths[number] * 1024 + (number == 0 ? 2000 : 0), -200, 0, textures[number], 0)
+                    .add(builder);
+        }
+        FarRing ring = builder.build();
+        // All textures were used last at the same time, which was long ago.
+        Arrays.fill(ThreeDimensionalCanvas.anIntArray1546, 0);
+        ThreeDimensionalCanvas.anInt1547 = 1000;
+        View north = new View(6656, -600, 6656, 0, 128, 512);
+        View south = new View(6656, -600, 6656, 1024, 128, 512);
+        for (int round = 0; round < 3; round++) {
+            for (int kind = 0; kind < 4; kind++) {
+                (kind == 1 ? south : north).look();
+                int[] expected = kind == 0 ? new int[] {WATER, RAILINGS} : kind == 1 ? new int[] {COBBLES}
+                        : kind == 2 ? new int[] {WATER} : new int[0];
+                int before = ThreeDimensionalCanvas.anInt1547;
+                ringWith(ring, kind == 2 ? 30 : kind == 3 ? 0 : RING_DISTANCE, () -> { }, 0);
+                int[] used = IntStream.range(0, 50).filter(id -> ThreeDimensionalCanvas.anIntArray1546[id] >= before)
+                        .toArray();
+                check(Arrays.equals(used, Arrays.stream(expected).sorted().toArray()), "the textures "
+                        + Arrays.toString(expected) + " are used, not " + Arrays.toString(used));
+                // The client compares with the count before the frame, so each frame has to raise it.
+                check(ThreeDimensionalCanvas.anInt1547 == before + expected.length, "each is counted once");
+            }
+        }
+        System.out.println("Textures: those of the chunks that are drawn count as used, and stop once their chunk is out of"
+                + " view, beyond the distance or not shown");
+    }
+
+    /**
+     * The same triangles as a ring in chunks and as a ring in a single one, which is always drawn as a whole, have to give
+     * the same picture from everywhere. One ring is made of hills with boxes that reach past their chunk, the other is
+     * Lumbridge.
+     *
+     * <p>Without samples every pixel has to be the same. With samples the GPU does not repeat itself: two pictures of the
+     * very same ring have a few pixels that are {@value #NOISE} of 255 apart at most, so that much is allowed there. The
+     * fixture prints how many there are of both.</p>
+     */
+    private static void culling() throws Exception {
+        ThreeDimensionalCanvas.initColorTable(0.8, (byte) 6);
+        GpuRenderer.paletteChanged();
+        same("hills", hills(200, 300_000), GlFarRingTest::hill, 600);
+        if (FarSceneCache.exists()) {
+            try (FarSceneCache cache = FarSceneCache.open()) {
+                GpuRenderer.paletteChanged();
+                FarScene scene = FarScene.build(cache.files(), MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y, 48);
+                int[][] ground = scene.heights()[0];
+                int west = BASE_X - scene.baseX();
+                int south = BASE_Y - scene.baseY();
+                FarRing ring = FarSceneExtractor.extract(scene).ring();
+                same("Lumbridge", ring, (x, y) -> ground[(x >> 7) + west][(y >> 7) + south], 1200);
+            }
+        }
+        palette();
+    }
+
+    private static void same(String name, FarRing ring, IntBinaryOperator ground, int cameras) throws IOException {
+        size(640, 420);
+        Random random = new Random(62);
+        FarRing whole = inOneChunk(ring);
+        check(whole.chunks().size() == 1 && whole.triangles() == ring.triangles()
+                && whole.vertices().equals(ring.vertices()), "both rings have the same triangles in the same order");
+        // The share of the triangles that are drawn, for each kind of camera.
+        double[] shares = new double[CAMERAS.length];
+        int[] seen = new int[CAMERAS.length];
+        int empty = 0;
+        int withSamples = 0;
+        long rounded = 0;
+        long roundedAnyway = 0;
+        // Changing the ring uploads it again, so it changes only once for this many cameras.
+        int batch = 150;
+        for (int first = 0; first < cameras; first += batch) {
+            List<View> views = new ArrayList<>();
+            List<int[]> pictures = new ArrayList<>();
+            for (int number = 0; number < batch; number++) {
+                int kind = number % CAMERAS.length;
+                View view = anywhere(random, kind, ground);
+                views.add(view);
+                view.look();
+                pictures.add(ring(ring, 0));
+                if (number % 5 > 0) continue;
+                shares[kind] += (double) trianglesFor(ring, RING_DISTANCE) / ring.triangles();
+                seen[kind]++;
+            }
+            for (int number = 0; number < batch; number++) {
+                views.get(number).look();
+                int[] expected = ring(whole, 0);
+                same(name, views.get(number), expected, pictures.get(number), 0);
+                if (drawn(expected) < width * height / 10) empty++;
+                if (first == 0 && number < CAMERAS.length)
+                    GpuTests.save(PICTURES, "culling-" + name + "-" + number, expected, width);
+                pictures.set(number, number % 10 == 9 ? ring(whole, 4) : null);
+                if (number % 10 == 9) roundedAnyway += different(pictures.get(number), ring(whole, 4));
+            }
+            for (int number = 9; number < batch; number += 10) {
+                views.get(number).look();
+                int[] picture = ring(ring, 4);
+                same(name + " with samples", views.get(number), pictures.get(number), picture, NOISE);
+                rounded += different(pictures.get(number), picture);
+                withSamples++;
+            }
+        }
+        StringBuilder drawn = new StringBuilder();
+        for (int kind = 0; kind < CAMERAS.length; kind++)
+            drawn.append(String.format(Locale.ROOT, "%s %.0f%% %s", kind == 0 ? "" : ",", 100 * shares[kind] / seen[kind],
+                    CAMERAS[kind]));
+        System.out.println("Culling: " + name + " looks the same from " + cameras + " cameras with and without leaving out"
+                + " chunks. Of its " + ring.triangles() + " triangles the GPU gets" + drawn);
+        System.out.println("  In " + withSamples + " of those with 4 samples, " + rounded + " pixels are up to " + NOISE
+                + " of 255 apart, and " + roundedAnyway + " between two pictures of the same ring");
+        check(empty < cameras / 4 && Arrays.stream(shares).sum() < Arrays.stream(seen).sum() / 2.0,
+                "most pictures show something, and most chunks are left out: " + empty);
+    }
+
+    private static void same(String name, View view, int[] expected, int[] picture, int tolerance) throws IOException {
+        for (int index = 0; index < expected.length; index++) {
+            if (GpuTests.distance(expected[index], picture[index]) <= tolerance) continue;
+            GpuTests.save(PICTURES, "culling-failed", expected, picture, width, tolerance);
+            throw new AssertionError(different(expected, picture) + " pixels of the " + name + " change when chunks are left"
+                    + " out, the first at " + index % width + "," + index / width + ", seen from " + view);
+        }
+    }
+
+    /** A camera over the scene, of one of the kinds in {@link #CAMERAS}. */
+    private static View anywhere(Random random, int kind, IntBinaryOperator ground) {
+        int x = (20 + random.nextInt(64)) * 128 + random.nextInt(128);
+        int y = (20 + random.nextInt(64)) * 128 + random.nextInt(128);
+        if (kind == 4) {
+            x = (x + 512) / 1024 * 1024 + random.nextInt(3) - 1;
+            y = (y + 512) / 1024 * 1024 + random.nextInt(3) - 1;
+        }
+        int above = kind == 5 ? random.nextInt(200) : 400 + random.nextInt(1400);
+        int pitch = kind == 1 ? 512 - random.nextInt(2) * random.nextInt(130) : kind == 2 ? random.nextInt(140)
+                : 128 + random.nextInt(256);
+        int yaw = kind == 4 && random.nextBoolean() ? random.nextInt(8) * 256 : random.nextInt(2048);
+        // The zoom ends at 1,536, for a picture as high as the classic one. It grows with the height of the window.
+        int scale = kind == 3 ? 1536 + random.nextInt(4000) : SCALES[random.nextInt(3)];
+        return new View(x, ground.applyAsInt(x, y) - above, y, yaw, pitch, scale, random.nextInt(4));
+    }
+
+    /** The triangles of a ring in the same order, but all in one chunk. */
+    private static FarRing inOneChunk(FarRing ring) {
+        FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y);
+        ByteBuffer vertices = ring.vertices();
+        for (int at = 0; at < vertices.limit(); ) {
+            int face = vertices.getInt(at + FarRing.FACE_OFFSET);
+            int logicalPlane = face >> FarRing.LOGICAL_PLANE_SHIFT & FarRing.PLANE_MASK;
+            int arrayPlane = face >> FarRing.ARRAY_PLANE_SHIFT & FarRing.PLANE_MASK;
+            if ((face & FarRing.SCENERY_BIT) == 0) {
+                builder.terrain(logicalPlane, arrayPlane);
+            } else {
+                int tiles = at + FarRing.FOOTPRINT_OFFSET;
+                builder.scenery(logicalPlane, arrayPlane, vertices.getShort(tiles), vertices.getShort(tiles + 2),
+                        vertices.getShort(tiles + 4), vertices.getShort(tiles + 6));
+                // The two bits of each as a number from -1 to 1.
+                builder.decoration(face << 30 - FarRing.LOOKS_X_SHIFT >> 30, face << 30 - FarRing.LOOKS_Y_SHIFT >> 30,
+                        face >> FarRing.FORWARD_SHIFT & FarRing.FORWARD_MASK);
+            }
+            int data = vertices.getInt(at + FarRing.DATA_OFFSET);
+            int transparency = face >> FarRing.TRANSPARENCY_SHIFT & FarRing.TRANSPARENCY_MASK;
+            int priority = face >> FarRing.PRIORITY_SHIFT & FarRing.PRIORITY_MASK;
+            switch (face & FarRing.KIND_MASK) {
+                case GpuTriangleStream.GOURAUD -> builder.gouraud(transparency, priority);
+                case GpuTriangleStream.FLAT -> builder.flat(data, transparency, priority);
+                default -> builder.texture(data, priority);
+            }
+            for (int corner = 0; corner < 3; corner++, at += FarRing.VERTEX_BYTES)
+                builder.vertex(vertices.getInt(at), vertices.getInt(at + 4), vertices.getInt(at + 8),
+                        (int) vertices.getFloat(at + FarRing.VALUE_OFFSET), vertices.getFloat(at + FarRing.TEXEL_OFFSET),
+                        vertices.getFloat(at + FarRing.TEXEL_OFFSET + 4));
+        }
+        return builder.build();
     }
 
     /** The recorded triangles cover the ring, also where the ring is closer, and transparent ones mix with it. */
@@ -983,25 +1398,29 @@ public final class GlFarRingTest {
         System.out.println("Failure: the renderer turns itself off. " + GpuRenderer.status());
     }
 
-    /** The time the GPU needs for a million triangles: hills of 376 by 376 tiles with boxes on them. */
+    /**
+     * The time the GPU needs for a million triangles, hills of 376 by 376 tiles with boxes on them: for the chunks in view,
+     * and for all of them.
+     */
     private static void speed() throws IOException {
         open();
         ThreeDimensionalCanvas.initColorTable(0.8, (byte) 6);
         FarRing ring = hills(376, 1_000_000);
+        FarRing whole = inOneChunk(ring);
         View view = new View(6656, -1300, 6656, 200, 170, 512);
         // An idle card has low clocks and takes twice as long. It needs about a second of work to raise them.
         size(1920, 1080);
         view.use();
         long started = System.nanoTime();
-        while (System.nanoTime() - started < 1_500_000_000L) ring(ring, 16);
+        while (System.nanoTime() - started < 1_500_000_000L) ring(whole, 16);
         for (int[] size : new int[][] {{1210, 833}, {1920, 1080}}) {
             size(size[0], size[1]);
             view.use();
             int[] pixels = new int[width * height];
             for (int samples : new int[] {0, 4, 16}) {
-                double[] times = new double[2];
-                for (int with = 0; with < 2; with++) {
-                    GpuRenderer.setFarRing(with == 0 ? null : ring);
+                double[] times = new double[3];
+                for (int with = 0; with < 3; with++) {
+                    GpuRenderer.setFarRing(with == 0 ? null : with == 1 ? whole : ring);
                     CAMERA.ringDistance = RING_DISTANCE;
                     for (int frame = -20; frame < 100; frame++) {
                         if (frame == 0) ClientPerformance.start(60, "GlFarRingTest", 60, "", "");
@@ -1014,9 +1433,9 @@ public final class GlFarRingTest {
                 }
                 if (samples == 4) GpuTests.save(PICTURES, "million-triangles-" + width, pixels, width);
                 check(drawn(pixels) > pixels.length / 2, "the hills fill the view");
-                System.out.printf(Locale.ROOT, "%d triangles at %dx%d with %d samples: the GPU draws for %.2f ms, and for"
-                        + " %.2f ms without the ring (medians)%n", ring.triangles(), width, height, samples, times[1],
-                        times[0]);
+                System.out.printf(Locale.ROOT, "%d triangles at %dx%d with %d samples: the GPU draws for %.2f ms, for %.2f"
+                        + " ms if no chunk is left out, and for %.2f ms without the ring (medians)%n", ring.triangles(),
+                        width, height, samples, times[2], times[1], times[0]);
             }
         }
         close();
@@ -1039,7 +1458,7 @@ public final class GlFarRingTest {
         for (int chunk = 0; chunk < side * side; chunk++) {
             int west = (first + chunk % side * 8) * 128;
             int south = (first + chunk / side * 8) * 128;
-            builder.chunk(chunk % side, chunk / side).terrain(0, 0);
+            builder.chunk((BASE_X + first) / 8 + chunk % side, (BASE_Y + first) / 8 + chunk / side).terrain(0, 0);
             for (int tile = 0; tile < 64; tile++) {
                 int x = west + tile % 8 * 128;
                 int y = south + tile / 8 * 128;
@@ -1103,9 +1522,9 @@ public final class GlFarRingTest {
         return Arrays.stream(direction).map(part -> part * length / now).toArray();
     }
 
-    private static void face(FarRing.Builder builder, int kind, int value) {
-        if (kind == FLAT) builder.flat(ThreeDimensionalCanvas.anIntArray1548[value], 0, 0);
-        else if (kind == GOURAUD) builder.gouraud(0, 0);
+    private static void face(FarRing.Builder builder, int kind, int value, int transparency) {
+        if (kind == FLAT) builder.flat(ThreeDimensionalCanvas.anIntArray1548[value], transparency, 0);
+        else if (kind == GOURAUD) builder.gouraud(transparency, 0);
         else builder.texture(kind, 0);
     }
 
@@ -1114,7 +1533,7 @@ public final class GlFarRingTest {
     }
 
     private static FarRing ringOf(Quad... quads) {
-        FarRing.Builder builder = new FarRing.Builder().chunk(BASE_X / 8, BASE_Y / 8).terrain(0, 0);
+        FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).terrain(0, 0);
         for (Quad quad : quads) quad.add(builder);
         return builder.build();
     }
@@ -1171,6 +1590,16 @@ public final class GlFarRingTest {
         if (x == 0 || y == 0 || x == width - 1 || y == height - 1) return true;
         for (int row = index - width; row <= index + width; row += width)
             for (int at = row - 1; at <= row + 1; at++) if (picture[at] == 0) return true;
+        return false;
+    }
+
+    /** Whether a pixel beside this one has another colour, or the picture ends. */
+    private static boolean border(int[] picture, int index) {
+        int x = index % width;
+        int y = index / width;
+        if (x == 0 || y == 0 || x == width - 1 || y == height - 1) return true;
+        for (int row = index - width; row <= index + width; row += width)
+            for (int at = row - 1; at <= row + 1; at++) if (picture[at] != picture[index]) return true;
         return false;
     }
 
