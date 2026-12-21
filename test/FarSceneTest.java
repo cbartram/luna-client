@@ -77,43 +77,8 @@ public final class FarSceneTest {
 
     /** The scene of the game with this chunk in its middle, built by the client itself. */
     private static SceneGraph classic(int chunkX, int chunkY) {
-        client game = cache.game;
-        FarSceneFiles files = cache.files();
-        game.chunkX = chunkX;
-        game.chunkY = chunkY;
-        game.nextTopLeftTileX = (chunkX - 6) * 8;
-        game.nextTopLeftTileY = (chunkY - 6) * 8;
-        List<byte[]> terrain = new ArrayList<>();
-        List<byte[]> objects = new ArrayList<>();
-        List<Integer> squares = new ArrayList<>();
-        for (int x = (chunkX - 6) / 8; x <= (chunkX + 6) / 8; x++) {
-            for (int y = (chunkY - 6) / 8; y <= (chunkY + 6) / 8; y++) {
-                squares.add((x << 8) + y);
-                terrain.add(files.terrain(x, y));
-                objects.add(files.objects(x, y));
-                files.loadModelHeaders(objects.get(objects.size() - 1));
-            }
-        }
-        game.coordinates = squares.stream().mapToInt(square -> square).toArray();
-        game.aByteArrayArray838 = terrain.toArray(new byte[0][]);
-        game.aByteArrayArray1232 = objects.toArray(new byte[0][]);
-        game.aClass6_1210 = new LinkedList();
-        game.projectileQueue = new LinkedList();
-        game.gameObjectSpawnsRequestList = new LinkedList();
-        game.groundItems = new LinkedList[4][CLASSIC_SIZE][CLASSIC_SIZE];
-        game.outBuffer = new JagBuffer(new byte[5000]);
-        game.outBuffer.random = new IsaacRandom(new int[4]);
-        game.anInt1318 = 416;
-        game.intGroundArray = new int[4][CLASSIC_SIZE + 1][CLASSIC_SIZE + 1];
-        game.aByteArrayArrayArray1125 = new byte[4][CLASSIC_SIZE][CLASSIC_SIZE];
-        game.clippingPlanes = new ClippingPlane[4];
-        for (int plane = 0; plane < 4; plane++)
-            game.clippingPlanes[plane] = new ClippingPlane(CLASSIC_SIZE, 0, CLASSIC_SIZE);
-        game.sceneGraph = new SceneGraph(game.intGroundArray, CLASSIC_SIZE, 4, CLASSIC_SIZE, (byte) 5);
-        game.loadRegion();
-        // loadRegion ends quietly when something throws. Once the scene is built, it fills the lowest plane with tiles.
-        check(game.sceneGraph.tiles[0][CLASSIC_SIZE - 1][CLASSIC_SIZE - 1] != null, "the client built its scene");
-        return game.sceneGraph;
+        cache.loadRegion(chunkX, chunkY);
+        return cache.game.sceneGraph;
     }
 
     private static void withoutPadding() {

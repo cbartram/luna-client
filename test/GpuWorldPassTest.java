@@ -282,7 +282,7 @@ public final class GpuWorldPassTest {
         check(opened.size() == 3, "and logging in opens it again");
     }
 
-    /** Every frame hands over where the client's camera is, and the ring and the sky stay as they are. */
+    /** Every frame hands over where the client's camera is. */
     private static void camera(FakeBackend backend) {
         check(backend.camera.equals(List.of(CAMERA_X, CAMERA_HEIGHT, CAMERA_Y, 0, PITCH, 0, 3168, 3176)),
                 "the camera of the frame: " + backend.camera);
@@ -532,6 +532,7 @@ public final class GpuWorldPassTest {
         scene.addSomethingToScenegraph2(0, 51, 46, 0, GpuRendererTest.layers(), null, uid(51, 46, 7), null, 2);
 
         game = game();
+        game.farRing = new FarRingLifecycle(game::buildFarRing, System::nanoTime);
         set("anInt1216", CAMERA_X);
         set("anInt1217", CAMERA_HEIGHT);
         set("anInt1218", CAMERA_Y);

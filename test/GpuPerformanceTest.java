@@ -17,7 +17,7 @@ public final class GpuPerformanceTest {
     private static final List<String> STAGES = List.of("updates", "scenePreparation", "sceneAndModels", "textures",
             "overlays", "interfaces", "framebufferCopy", "presentationSubmission", "pixelConversion", "canvasUpload",
             "rasterization", "modelProcessing", "visibility", "supersampleResolve", "gpuUpload", "gpuWaitAndReadback",
-            "gpuDrawing");
+            "gpuDrawing", "farSceneBuild");
     private static final int[] GPU_STAGES = {ClientPerformance.GPU_UPLOAD, ClientPerformance.GPU_WAIT_AND_READBACK,
             ClientPerformance.GPU_DRAWING};
     private static final String OFF = "; gpu=off; msaa=0; triangles=0";

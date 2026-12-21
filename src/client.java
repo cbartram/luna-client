@@ -92,6 +92,8 @@ public class client extends JagApplet {
     static final boolean GPU_RENDERER = WINDOW_MODES;
     /** The one object that carries the camera of every frame to the GPU renderer. */
     private static final GpuCamera GPU_CAMERA = new GpuCamera();
+    /** The world around the scene for the far draw distance. */
+    FarRingLifecycle farRing = new FarRingLifecycle(this::buildFarRing, System::nanoTime);
     /** The room for a message in the chatbox, which starts four pixels from the edge and has a shadow of one, in pixels. */
     static final int CHAT_TEXT_WIDTH = ClientLayout.CHAT_MESSAGES_WIDTH - 5;
     private static final int MAX_GPU_NOTICE_LINES = 4;
@@ -1131,7 +1133,8 @@ public class client extends JagApplet {
     }
 
     /**
-     * Picks how many tiles the GPU renderer draws around the camera in the resizable layout and saves the choice.
+     * Picks how many tiles the GPU renderer draws around the camera in the resizable layout and saves the choice. The
+     * world out there is built once the choice has stayed the same for a moment, see {@link FarRingLifecycle#update}.
      *
      * @param tiles 0 for off, or a multiple of 10 from 60 to 150
      */
@@ -6290,6 +6293,7 @@ public class client extends JagApplet {
         isLoggedIn = false;
         // no frame is drawn while the login waits for the server
         GpuRenderer.release();
+        farRing.drop();
         anInt850 = 0;
         login(thisPlayerName, thisPlayerPassword, true);
         if (!isLoggedIn)
@@ -9918,6 +9922,7 @@ public class client extends JagApplet {
             ThreeDimensionalCanvas.clearTexels();
             method49(383);
             sceneGraph.method241((byte) 7);
+            farRing.drop();
             System.gc();
             for (int plane = 0; plane < 4; plane++)
                 clippingPlanes[plane].clear();
@@ -10069,6 +10074,7 @@ public class client extends JagApplet {
             }
 
         }
+        farRing.sceneLoaded(farDistance(), chunkX, chunkY);
         System.gc();
         ThreeDimensionalCanvas.initTextureBufferPool(20);
         fileFetcher.method336((byte) -125);
@@ -10094,7 +10100,18 @@ public class client extends JagApplet {
                 }
 
         }
+    }
 
+    /** How far to draw the world in tiles, or 0 while nothing must be drawn around the scene. */
+    private int farDistance() {
+        return FarRingLifecycle.wantedDistance(isLoggedIn, layout.resizable, settings.gpuRenderer, GpuRenderer.available(),
+                settings.farDrawDistance, Region.lowMemory, aBoolean1163, aBoolean1067);
+    }
+
+    /** Builds the world this many tiles around the scene from the files of the cache. */
+    FarRing buildFarRing(int chunkX, int chunkY, int padding) {
+        FarSceneFiles files = new FarSceneFiles(stores[4], stores[1], fileFetcher);
+        return FarSceneExtractor.extract(FarScene.build(files, chunkX, chunkY, padding)).ring();
     }
 
     public void updateCamera94(int i, int j, int k, int l, int i1, int j1, byte byte0) {
@@ -12730,6 +12747,7 @@ public class client extends JagApplet {
         for (int plane = 0; plane < 4; plane++) {
             clippingPlanes[plane].clear();
         }
+        farRing.drop();
         System.gc();
         method50(false);
     }
@@ -12811,6 +12829,7 @@ public class client extends JagApplet {
     @Override
     public void repaintGame() {
         GpuRenderer.prepareFrame(isLoggedIn && settings.gpuRenderer);
+        farRing.update(farDistance(), loadingStage == 2, chunkX, chunkY);
         if (aBoolean1016 || aBoolean1283 || aBoolean1097) {
             drawErrorScreen();
             return;
@@ -14817,9 +14836,12 @@ public class client extends JagApplet {
             SceneSupersampler.render(gameViewportImage, supersample, () -> renderWorldScene(renderPlane));
     }
 
-    /** The camera of this frame. Its ring, fog and sky stay as they were set. */
+    /** The camera of this frame, with the ring, the fog and the sky. */
     private GpuCamera gpuCamera(int renderPlane) {
         GPU_CAMERA.set(anInt1216, anInt1217, anInt1218, anInt1220, anInt1219, renderPlane, topLeftTileX, topLeftTileY);
+        GPU_CAMERA.ringDistance = farRing.ringDistance(farDistance());
+        GPU_CAMERA.fogDepth = settings.fogDepth;
+        GPU_CAMERA.skyColour = settings.skyColour;
         return GPU_CAMERA;
     }
 

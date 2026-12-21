@@ -25,10 +25,15 @@ public final class ClientPerformance {
      * cost of the readback, because the GPU can also be late, for example while another program uses it.</p>
      */
     public static final int GPU_UPLOAD = 14, GPU_WAIT_AND_READBACK = 15, GPU_DRAWING = 16;
+    /**
+     * One build of the world around the scene for the far draw distance, also one that fails. The game stands still that
+     * long. When a region loads it is a part of {@link #UPDATE}, and otherwise of the frame.
+     */
+    public static final int FAR_SCENE_BUILD = 17;
     private static final String[] STAGES = {"updates", "scenePreparation", "sceneAndModels", "textures", "overlays",
             "interfaces", "framebufferCopy", "presentationSubmission", "pixelConversion", "canvasUpload",
             "rasterization", "modelProcessing", "visibility", "supersampleResolve", "gpuUpload", "gpuWaitAndReadback",
-            "gpuDrawing"};
+            "gpuDrawing", "farSceneBuild"};
     private static final long SECOND = 1_000_000_000L;
     private static final int MAX_SECONDS = 120;
     private static final Object LOCK = new Object();
