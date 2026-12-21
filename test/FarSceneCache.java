@@ -32,9 +32,15 @@ final class FarSceneCache implements AutoCloseable {
         Animation.unpack(config);
         ObjectDefinition.unpack(config);
         TileDefinition.unpack(config);
+        // Some objects take their shape from a value of the player.
+        Varp.unpack(config);
+        Varbit.unpack(config);
+        GameObject.aClient1723 = game;
+        game.localVarps = new int[Varp.varpTable.length];
         ThreeDimensionalCanvas.unpackTextures(new Archive(stores[0].get(6)));
         ThreeDimensionalCanvas.initColorTable(0.8, (byte) 6);
         Region.lowMemory = false;
+        SceneGraph.lowMemory = false;
     }
 
     private RandomAccessFile open(Path path) throws IOException {

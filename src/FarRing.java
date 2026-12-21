@@ -1,5 +1,6 @@
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -65,6 +66,8 @@ final class FarRing {
     static final int CHUNK_TILES = 8;
 
     private static final int TRIANGLE_BYTES = 3 * VERTEX_BYTES;
+    private static final int VERTEX_INTS = VERTEX_BYTES / Integer.BYTES;
+    private static final int TRIANGLE_INTS = 3 * VERTEX_INTS;
 
     private static long lastGeneration;
 
@@ -147,12 +150,13 @@ final class FarRing {
 
         /** The bits of the face that the tile or object decides, or -1 without one. */
         private int owner = -1;
-        private int minTileX;
-        private int minTileY;
-        private int maxTileX;
-        private int maxTileY;
+        /** The footprint of the owner, its two lowest and its two highest tiles as the bytes of two shorts each. */
+        private int firstTiles;
+        private int lastTiles;
 
-        private ByteBuffer target;
+        /** Where the next vertex goes. */
+        private int[] page;
+        private int at;
         private int data;
         private int face;
         private int verticesLeft;
@@ -203,10 +207,8 @@ final class FarRing {
             if (!inChunk) throw new IllegalStateException("There is no chunk for this tile.");
             owner = kind | (logicalPlane & PLANE_MASK) << LOGICAL_PLANE_SHIFT
                     | (arrayPlane & PLANE_MASK) << ARRAY_PLANE_SHIFT;
-            this.minTileX = minTileX;
-            this.minTileY = minTileY;
-            this.maxTileX = maxTileX;
-            this.maxTileY = maxTileY;
+            firstTiles = shorts(minTileX, minTileY);
+            lastTiles = shorts(maxTileX, maxTileY);
             return this;
         }
 
@@ -236,7 +238,9 @@ final class FarRing {
             if (owner == -1) throw new IllegalStateException("There is no tile or object for this face.");
             if (transparency < 0 || transparency > 256)
                 throw new IllegalArgumentException("The transparency is not 0 to 256: " + transparency);
-            target = (transparency == 0 ? opaque : transparent).next();
+            Triangles kept = transparency == 0 ? opaque : transparent;
+            page = kept.next();
+            at = (kept.count - 1) % Triangles.PAGE_TRIANGLES * TRIANGLE_INTS;
             this.data = data;
             face = owner | kind | transparency << TRANSPARENCY_SHIFT | (priority & PRIORITY_MASK) << PRIORITY_SHIFT;
             verticesLeft = 3;
@@ -262,9 +266,19 @@ final class FarRing {
          */
         Builder vertex(int x, int height, int y, int value, float u, float v) {
             if (verticesLeft == 0) throw new IllegalStateException("There is no face for this vertex.");
-            target.putInt(x).putInt(height).putInt(y).putFloat(value).putInt(data).putInt(face).putFloat(u).putFloat(v)
-                    .putShort((short) minTileX).putShort((short) minTileY).putShort((short) maxTileX)
-                    .putShort((short) maxTileY);
+            int[] page = this.page;
+            int at = this.at;
+            page[at] = x;
+            page[at + 1] = height;
+            page[at + 2] = y;
+            page[at + 3] = Float.floatToRawIntBits(value);
+            page[at + 4] = data;
+            page[at + 5] = face;
+            page[at + 6] = Float.floatToRawIntBits(u);
+            page[at + 7] = Float.floatToRawIntBits(v);
+            page[at + 8] = firstTiles;
+            page[at + 9] = lastTiles;
+            this.at = at + VERTEX_INTS;
             minHeight = Math.min(minHeight, height);
             maxHeight = Math.max(maxHeight, height);
             verticesLeft--;
@@ -279,14 +293,21 @@ final class FarRing {
             int triangles = Math.addExact(opaque.count, transparent.count);
             ByteBuffer vertices = ByteBuffer.allocateDirect(Math.multiplyExact(triangles, TRIANGLE_BYTES))
                     .order(ByteOrder.nativeOrder());
-            opaque.moveTo(vertices);
-            transparent.moveTo(vertices);
+            IntBuffer ints = vertices.asIntBuffer();
+            opaque.moveTo(ints);
+            transparent.moveTo(ints);
             List<Chunk> placed = new ArrayList<>(chunks.size());
             for (Chunk chunk : chunks)
                 placed.add(new Chunk(chunk.x, chunk.y, chunk.firstOpaque, chunk.opaqueCount,
                         opaque.count + chunk.firstTransparent, chunk.transparentCount, chunk.minHeight, chunk.maxHeight,
                         chunk.textures));
-            return new FarRing(vertices.flip(), triangles, List.copyOf(placed));
+            return new FarRing(vertices, triangles, List.copyOf(placed));
+        }
+
+        /** The int that lies in memory like these two shorts. */
+        private static int shorts(int first, int second) {
+            return ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN ? first & 0xffff | second << 16
+                    : first << 16 | second & 0xffff;
         }
 
         private void endChunk() {
@@ -315,19 +336,22 @@ final class FarRing {
 
         private static final int PAGE_TRIANGLES = 1 << 13;
 
-        private final List<ByteBuffer> pages = new ArrayList<>();
+        private final List<int[]> pages = new ArrayList<>();
         private int count;
 
-        /** Room for one more triangle, which the caller fills before it asks for the next. */
-        ByteBuffer next() {
-            if (count % PAGE_TRIANGLES == 0)
-                pages.add(ByteBuffer.allocate(PAGE_TRIANGLES * TRIANGLE_BYTES).order(ByteOrder.nativeOrder()));
+        /** The page that has room for one more triangle, which the caller fills before it asks for the next. */
+        int[] next() {
+            if (count % PAGE_TRIANGLES == 0) pages.add(new int[PAGE_TRIANGLES * TRIANGLE_INTS]);
             count++;
             return pages.get(pages.size() - 1);
         }
 
-        void moveTo(ByteBuffer target) {
-            for (ByteBuffer page : pages) target.put(page.flip());
+        void moveTo(IntBuffer target) {
+            int left = count * TRIANGLE_INTS;
+            for (int[] page : pages) {
+                target.put(page, 0, Math.min(left, page.length));
+                left -= page.length;
+            }
             pages.clear();
         }
     }
