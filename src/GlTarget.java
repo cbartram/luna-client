@@ -4,18 +4,21 @@ import org.lwjgl.opengl.GL33C;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * An offscreen framebuffer with one colour buffer and no depth buffer, and the way back from it into the client's
- * pixels.
+ * An offscreen framebuffer with one colour buffer and, if it is asked for, a depth buffer of 24 bits, and the way back
+ * from its colours into the client's pixels.
  *
  * <p>Nothing is flipped. OpenGL counts rows from the bottom and reads the bottom row first, so what is drawn at the
  * bottom of the viewport is the client's top row: {@code ndc = 2 * position / size - 1} for x and for y.</p>
  *
  * <p>With anti aliasing the drawing goes into a second framebuffer that keeps several samples for each pixel, and
- * {@link #read} takes their average into the first one.</p>
+ * {@link #read} takes the average of their colours into the first one.</p>
  *
  * <p>The storage only grows, so a window that changes its size costs an allocation only when it gets larger than ever
  * before. The second framebuffer is also made anew for another number of samples, and freed when there are none. All
  * methods are called on the thread that owns the context, and {@link #close()} before the context is closed.</p>
+ *
+ * <p>The depth buffers come and go with the wish for them, because they take as much memory as the colours. NVIDIA's
+ * driver also rounds the average of 16 samples a little differently as soon as there is one, even if nothing uses it.</p>
  */
 final class GlTarget {
 
@@ -25,14 +28,19 @@ final class GlTarget {
     private final GlContext context;
     private final int framebuffer;
     private final int colour;
+    /** The depth buffer of the first framebuffer, 0 while there is none. */
+    private int depth;
+    /** Whether the framebuffers have depth buffers. */
+    private boolean withDepth;
     private int storageWidth;
     private int storageHeight;
     private int width;
     private int height;
     private IntBuffer pixels;
-    /** The framebuffer with samples and its colour buffer, 0 while there is none. */
+    /** The framebuffer with samples, its colour buffer and its depth buffer, 0 while there is none. */
     private int sampledFramebuffer;
     private int sampledColour;
+    private int sampledDepth;
     private int sampledWidth;
     private int sampledHeight;
     /** The number of samples the second framebuffer was made for, and the one the driver gave it. */
@@ -49,10 +57,17 @@ final class GlTarget {
     }
 
     /**
-     * Binds it without anti aliasing, see {@link #bind(int, int, int)}.
+     * Binds it without anti aliasing, see {@link #bind(int, int, int, boolean)}.
      */
     void bind(int width, int height) {
         bind(width, height, 0);
+    }
+
+    /**
+     * Binds it without a depth buffer, see {@link #bind(int, int, int, boolean)}.
+     */
+    void bind(int width, int height, int wantedSamples) {
+        bind(width, height, wantedSamples, false);
     }
 
     /**
@@ -62,20 +77,23 @@ final class GlTarget {
      *
      * @param wantedSamples the wanted samples per pixel, which {@link #samples()} tells the outcome of. If the driver has
      *         no memory for them, it is tried with fewer, down to none.
+     * @param wantedDepth whether the picture needs a depth buffer.
      * @throws IllegalStateException when the driver has no framebuffer of this size.
      */
-    void bind(int width, int height, int wantedSamples) {
+    void bind(int width, int height, int wantedSamples, boolean wantedDepth) {
         check();
         if (width < 1 || height < 1) throw new IllegalArgumentException("No picture is " + width + "x" + height + ".");
         GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, framebuffer);
-        if (width > storageWidth || height > storageHeight)
+        boolean otherDepth = wantedDepth != withDepth;
+        withDepth = wantedDepth;
+        if (otherDepth || width > storageWidth || height > storageHeight)
             allocate(Math.max(width, storageWidth), Math.max(height, storageHeight));
         int count = Math.multiplyExact(width, height);
         if (pixels == null || pixels.capacity() < count) {
             freePixels();
             pixels = MemoryUtil.memAllocInt(count);
         }
-        prepareSamples(width, height, usableSamples(wantedSamples, context.maxSamples()));
+        prepareSamples(width, height, usableSamples(wantedSamples, context.maxSamples()), otherDepth);
         GL33C.glBindFramebuffer(GL33C.GL_FRAMEBUFFER, samples == 0 ? framebuffer : sampledFramebuffer);
         GL33C.glViewport(0, 0, width, height);
         this.width = width;
@@ -88,6 +106,16 @@ final class GlTarget {
         GL33C.glBindRenderbuffer(GL33C.GL_RENDERBUFFER, colour);
         GL33C.glRenderbufferStorage(GL33C.GL_RENDERBUFFER, GL33C.GL_RGBA8, newWidth, newHeight);
         GL33C.glFramebufferRenderbuffer(GL33C.GL_FRAMEBUFFER, GL33C.GL_COLOR_ATTACHMENT0, GL33C.GL_RENDERBUFFER, colour);
+        // Deleting a buffer also takes it out of the framebuffer that is bound.
+        GL33C.glDeleteRenderbuffers(depth);
+        depth = 0;
+        if (withDepth) {
+            depth = GL33C.glGenRenderbuffers();
+            GL33C.glBindRenderbuffer(GL33C.GL_RENDERBUFFER, depth);
+            GL33C.glRenderbufferStorage(GL33C.GL_RENDERBUFFER, GL33C.GL_DEPTH_COMPONENT24, newWidth, newHeight);
+            GL33C.glFramebufferRenderbuffer(GL33C.GL_FRAMEBUFFER, GL33C.GL_DEPTH_ATTACHMENT, GL33C.GL_RENDERBUFFER,
+                    depth);
+        }
         checkError("A framebuffer of " + newWidth + "x" + newHeight);
         int status = GL33C.glCheckFramebufferStatus(GL33C.GL_FRAMEBUFFER);
         if (status != GL33C.GL_FRAMEBUFFER_COMPLETE)
@@ -110,14 +138,16 @@ final class GlTarget {
     /**
      * Makes sure that the second framebuffer is large enough and has this number of samples, or is gone if it is 0. What
      * did not fit into the memory is not tried again before the picture gets larger or the number changes.
+     *
+     * @param otherDepth whether it has a depth buffer and should not, or the other way round.
      */
-    private void prepareSamples(int width, int height, int count) {
+    private void prepareSamples(int width, int height, int count, boolean otherDepth) {
         if (count == 0) {
             freeSamples();
             return;
         }
         boolean sameCount = count == wantedSamples;
-        if (sameCount && width <= sampledWidth && height <= sampledHeight) return;
+        if (sameCount && !otherDepth && width <= sampledWidth && height <= sampledHeight) return;
         int newWidth = sameCount ? Math.max(width, sampledWidth) : width;
         int newHeight = sameCount ? Math.max(height, sampledHeight) : height;
         freeSamples();
@@ -140,6 +170,14 @@ final class GlTarget {
         GL33C.glRenderbufferStorageMultisample(GL33C.GL_RENDERBUFFER, count, GL33C.GL_RGBA8, sampledWidth, sampledHeight);
         GL33C.glFramebufferRenderbuffer(GL33C.GL_FRAMEBUFFER, GL33C.GL_COLOR_ATTACHMENT0, GL33C.GL_RENDERBUFFER,
                 sampledColour);
+        if (withDepth) {
+            sampledDepth = GL33C.glGenRenderbuffers();
+            GL33C.glBindRenderbuffer(GL33C.GL_RENDERBUFFER, sampledDepth);
+            GL33C.glRenderbufferStorageMultisample(GL33C.GL_RENDERBUFFER, count, GL33C.GL_DEPTH_COMPONENT24, sampledWidth,
+                    sampledHeight);
+            GL33C.glFramebufferRenderbuffer(GL33C.GL_FRAMEBUFFER, GL33C.GL_DEPTH_ATTACHMENT, GL33C.GL_RENDERBUFFER,
+                    sampledDepth);
+        }
         if (GL33C.glGetError() == GL33C.GL_NO_ERROR
                 && GL33C.glCheckFramebufferStatus(GL33C.GL_FRAMEBUFFER) == GL33C.GL_FRAMEBUFFER_COMPLETE) {
             samples = GL33C.glGetRenderbufferParameteri(GL33C.GL_RENDERBUFFER, GL33C.GL_RENDERBUFFER_SAMPLES);
@@ -153,8 +191,10 @@ final class GlTarget {
     private void deleteSamples() {
         GL33C.glDeleteFramebuffers(sampledFramebuffer);
         GL33C.glDeleteRenderbuffers(sampledColour);
+        GL33C.glDeleteRenderbuffers(sampledDepth);
         sampledFramebuffer = 0;
         sampledColour = 0;
+        sampledDepth = 0;
         samples = 0;
     }
 
@@ -232,5 +272,6 @@ final class GlTarget {
         freeSamples();
         GL33C.glDeleteFramebuffers(framebuffer);
         GL33C.glDeleteRenderbuffers(colour);
+        GL33C.glDeleteRenderbuffers(depth);
     }
 }

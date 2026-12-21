@@ -1,0 +1,261 @@
+import java.nio.ByteBuffer;
+
+import org.lwjgl.opengl.GL33C;
+
+/**
+ * Draws a {@link FarRing} with OpenGL: the program, its vertices and the copy of the ring in the memory of the GPU. It
+ * belongs to a {@link GlBackend}, whose context has to be current for every call, whose palette and textures the program
+ * reads, and which turns on blending and makes the first vertex of a triangle the one that flat varyings come from.
+ *
+ * <p>The corners of the triangles land on exactly the pixels that {@code SceneGraph.method282} and {@code Model.render}
+ * would give them, because the vertex shader does the same calculation with the same integers. Faces that the software
+ * leaves out for looking away are left out too, and a depth buffer takes the place of its painter's order. Only faces that
+ * reach closer to the camera than {@value #NEAR} units differ: the software leaves out the whole tile there, and OpenGL
+ * cuts it off.</p>
+ */
+final class GlFarRing {
+
+    /** The attribute that the recorded triangles do not have. */
+    private static final int PLACE = 6;
+    /** The room behind the last vertex that the attributes for the values of the next two vertices reach into. */
+    private static final int PADDING = 2 * FarRing.VERTEX_BYTES;
+
+    /** The client draws nothing that is closer than this. */
+    private static final int NEAR = 50;
+
+    private static final long NO_RING = 0;
+
+    /**
+     * The turns and the projection are those of {@code SceneGraph.method282}, in integers, so they round as it does. The
+     * camera is taken off before anything else, which leaves small numbers.
+     *
+     * <p>The client's integers have no room for points more than 32,767 units away, 256 tiles, and turn those that are
+     * ahead of the camera into points behind it. A ring reaches further, so {@code turn} adds up the high and the low
+     * bits of the products apart. The sum is the client's own wherever the client has one.</p>
+     *
+     * <p>A corner that is too close to be drawn has no pixel in software. It is projected without rounding, because OpenGL
+     * only needs it to find where the triangle crosses the near plane. The depth becomes {@code w}, which OpenGL divides by.
+     * {@code covered} is the place in the view times the depth, and the depth, so that their quotient is right everywhere
+     * on the triangle. {@code cutOff} is what the pixel of a corner lost to the rounding.</p>
+     */
+    private static final String VERTEX_SHADER = GlBackend.PASS_FACE
+            + "const int NEAR = " + NEAR + ";\n"
+            + "const int LOGICAL_PLANE_SHIFT = " + FarRing.LOGICAL_PLANE_SHIFT + ";\n"
+            + "const int PLANE_MASK = " + FarRing.PLANE_MASK + ";\n"
+            + "layout(location = " + GlBackend.POSITION + ") in ivec3 position;\n"
+            + "layout(location = " + PLACE + ") in vec2 placeInTexture;\n"
+            + """
+
+            // Like the position: the world x, the height and the world y.
+            uniform ivec3 camera;
+            // The sine and the cosine of the angle, times 65,536.
+            uniform ivec2 yaw;
+            uniform ivec2 pitch;
+            // The x and y of the projection's centre, and its scale.
+            uniform ivec3 projection;
+            uniform float farPlane;
+            uniform int renderPlane;
+
+            centroid out vec3 covered;
+            out vec2 place;
+            noperspective out vec2 cutOff;
+
+            // first * p + second * q >> 16
+            int turn(int first, int p, int second, int q) {
+                return (first >> 8) * p + (second >> 8) * q + ((first & 255) * p + (second & 255) * q >> 8) >> 8;
+            }
+
+            void main() {
+                passFace();
+                place = placeInTexture;
+                ivec3 away = position - camera;
+                int level = turn(away.z, yaw.y, away.x, -yaw.x);
+                ivec2 seen = ivec2(turn(away.z, yaw.x, away.x, yaw.y), turn(away.y, pitch.y, level, -pitch.x));
+                int depth = turn(away.y, pitch.x, level, pitch.y);
+                float w = float(depth);
+                vec2 pixel = vec2(projection.xy) * w + vec2(seen) * float(projection.z);
+                cutOff = vec2(0.0);
+                if (depth >= NEAR) {
+                    // The client's division cuts off towards 0.
+                    ivec2 whole = abs(seen) * projection.z / depth;
+                    pixel = vec2(projection.xy + sign(seen) * whole) * w;
+                    cutOff = vec2(sign(seen) * (abs(seen) * projection.z - whole * depth)) / w;
+                }
+                covered = vec3(pixel + OFFSET * w, w);
+                float near = float(NEAR);
+                gl_Position = vec4(2.0 * covered.xy / size - w,
+                        ((farPlane + near) * w - 2.0 * farPlane * near) / (farPlane - near), w);
+                // Behind the far plane, as all three corners of the triangle are then.
+                if ((int(face) >> LOGICAL_PLANE_SHIFT & PLANE_MASK) > renderPlane) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+            }
+            """;
+
+    /**
+     * The software looks for the texel at the point (x, y), while the pixel's centre lies at (x + 63/64, y) of its
+     * picture. It finds it on the plane of the face, which knows nothing of the pixels its corners were rounded to, so what
+     * was cut off there is taken off here. On a face that leads away u and v do not change evenly over the screen, but u, v
+     * and 1 divided by the depth do, so those are moved to that point.
+     */
+    private static final String FRAGMENT_SHADER = GlBackend.PAINT
+            + """
+
+            const float TO_POINT = -63.0 / 64.0;
+            // Less than 1 divided by any depth that is drawn.
+            const float FURTHEST = 1.0 / 1048576.0;
+
+            centroid in vec3 covered;
+            in vec2 place;
+            noperspective in vec2 cutOff;
+
+            void main() {
+                vec2 shift = shiftTo(covered.xy / covered.z);
+                vec2 way = shift + vec2(TO_POINT, 0.0) - cutOff;
+                vec3 here = vec3(place, 1.0) * gl_FragCoord.w;
+                vec3 there = here + dFdx(here) / dFdx(gl_FragCoord.x) * way.x
+                        + dFdy(here) / dFdy(gl_FragCoord.y) * way.y;
+                paint(shift, there.xy / max(there.z, FURTHEST));
+            }
+            """;
+
+    private final int program;
+    private final int vertexArray;
+    private final int buffer;
+    /** Where the uniforms of the same names are. */
+    private final int size;
+    private final int multisampled;
+    private final int removeBanding;
+    private final int cameraPosition;
+    private final int yaw;
+    private final int pitch;
+    private final int projection;
+    private final int farPlane;
+    private final int renderPlane;
+
+    /** The {@link FarRing#generation()} of the ring in the buffer, or {@link #NO_RING}. */
+    private long generation = NO_RING;
+    private int triangles;
+
+    /**
+     * Makes everything but the copy of a ring in the current context. Leaves its own program, vertex array and buffer in
+     * use.
+     *
+     * @throws IllegalStateException when the driver refuses the shaders, with a readable reason.
+     */
+    GlFarRing() {
+        program = GlBackend.program(VERTEX_SHADER, FRAGMENT_SHADER);
+        GL33C.glUseProgram(program);
+        GlBackend.setSamplers(program);
+        size = GL33C.glGetUniformLocation(program, "size");
+        multisampled = GL33C.glGetUniformLocation(program, "multisampled");
+        removeBanding = GL33C.glGetUniformLocation(program, "removeBanding");
+        cameraPosition = GL33C.glGetUniformLocation(program, "camera");
+        yaw = GL33C.glGetUniformLocation(program, "yaw");
+        pitch = GL33C.glGetUniformLocation(program, "pitch");
+        projection = GL33C.glGetUniformLocation(program, "projection");
+        farPlane = GL33C.glGetUniformLocation(program, "farPlane");
+        renderPlane = GL33C.glGetUniformLocation(program, "renderPlane");
+        vertexArray = GL33C.glGenVertexArrays();
+        buffer = GL33C.glGenBuffers();
+        makeVertices();
+        // The later one of two faces in the same place wins, as in software.
+        GL33C.glDepthFunc(GL33C.GL_LEQUAL);
+        // The front of a face is where frontFacing says so in the client's pixels. Those are OpenGL's too, because nothing
+        // is flipped, and there it calls the corners of such a face clockwise.
+        GL33C.glFrontFace(GL33C.GL_CW);
+        GL33C.glCullFace(GL33C.GL_BACK);
+    }
+
+    /**
+     * Describes the vertices of a {@link FarRing} to the vertex array. The footprint is not used.
+     */
+    private void makeVertices() {
+        GL33C.glBindVertexArray(vertexArray);
+        GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, buffer);
+        int stride = FarRing.VERTEX_BYTES;
+        GL33C.glVertexAttribIPointer(GlBackend.POSITION, 3, GL33C.GL_INT, stride, FarRing.POSITION_OFFSET);
+        GL33C.glVertexAttribPointer(GlBackend.VALUE, 1, GL33C.GL_FLOAT, false, stride, FarRing.VALUE_OFFSET);
+        GL33C.glVertexAttribIPointer(GlBackend.DATA, 1, GL33C.GL_INT, stride, FarRing.DATA_OFFSET);
+        GL33C.glVertexAttribIPointer(GlBackend.FACE, 1, GL33C.GL_UNSIGNED_INT, stride, FarRing.FACE_OFFSET);
+        GL33C.glVertexAttribPointer(GlBackend.SECOND_VALUE, 1, GL33C.GL_FLOAT, false, stride,
+                FarRing.VALUE_OFFSET + stride);
+        GL33C.glVertexAttribPointer(GlBackend.THIRD_VALUE, 1, GL33C.GL_FLOAT, false, stride,
+                FarRing.VALUE_OFFSET + 2 * stride);
+        GL33C.glVertexAttribPointer(PLACE, 2, GL33C.GL_FLOAT, false, stride, FarRing.TEXEL_OFFSET);
+        for (int attribute : new int[] {GlBackend.POSITION, GlBackend.VALUE, GlBackend.DATA, GlBackend.FACE,
+                GlBackend.SECOND_VALUE, GlBackend.THIRD_VALUE, PLACE})
+            GL33C.glEnableVertexAttribArray(attribute);
+    }
+
+    /**
+     * Copies the ring into the memory of the GPU, unless it is the one that is there already. Changes which buffer is
+     * bound.
+     *
+     * @param ring the ring to draw from now on, or null to free the memory.
+     * @throws IllegalStateException when OpenGL reports an error, such as a lack of memory.
+     */
+    void upload(FarRing ring) {
+        long wanted = ring == null ? NO_RING : ring.generation();
+        if (wanted == generation) return;
+        generation = NO_RING;
+        triangles = 0;
+        int count = ring == null ? 0 : ring.triangles();
+        GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, buffer);
+        GL33C.glBufferData(GL33C.GL_ARRAY_BUFFER, count == 0 ? 0 : 3L * count * FarRing.VERTEX_BYTES + PADDING,
+                GL33C.GL_STATIC_DRAW);
+        if (count > 0 && !copy(ring.vertices())) GL33C.glBufferSubData(GL33C.GL_ARRAY_BUFFER, 0, ring.vertices());
+        GlTarget.checkError("Uploading " + count + " triangles around the scene");
+        generation = wanted;
+        triangles = count;
+    }
+
+    /**
+     * Writes the vertices straight into the memory of the buffer. For a million triangles NVIDIA's driver needs 24 ms this
+     * way and 195 ms with {@code glBufferSubData}.
+     *
+     * @return false if the driver gives no access to that memory, or took it away meanwhile and the content is lost.
+     */
+    private static boolean copy(ByteBuffer vertices) {
+        ByteBuffer memory = GL33C.glMapBufferRange(GL33C.GL_ARRAY_BUFFER, 0, vertices.remaining(),
+                GL33C.GL_MAP_WRITE_BIT | GL33C.GL_MAP_INVALIDATE_BUFFER_BIT);
+        if (memory == null) return false;
+        memory.put(vertices);
+        return GL33C.glUnmapBuffer(GL33C.GL_ARRAY_BUFFER);
+    }
+
+    /**
+     * Draws the ring of the last {@link #upload} into the framebuffer that is bound, whose depth buffer has to be clear.
+     * Leaves its own program and vertex array in use, and the depth test and the culling off.
+     *
+     * @param multisampled whether that framebuffer has several samples for each pixel.
+     * @param centreX the x of the projection's centre, and the same for {@code centreY}.
+     */
+    void draw(GpuCamera camera, int width, int height, boolean multisampled, boolean removeBanding, int centreX,
+            int centreY, int projectionScale) {
+        GL33C.glUseProgram(program);
+        GL33C.glBindVertexArray(vertexArray);
+        GL33C.glUniform2f(size, width, height);
+        GL33C.glUniform1i(this.multisampled, multisampled ? GL33C.GL_TRUE : GL33C.GL_FALSE);
+        GL33C.glUniform1i(this.removeBanding, removeBanding ? GL33C.GL_TRUE : GL33C.GL_FALSE);
+        GL33C.glUniform3i(cameraPosition, camera.baseX * 128 + camera.x, camera.height, camera.baseY * 128 + camera.y);
+        GL33C.glUniform2i(yaw, ThreeDimensionalCanvas.sineTable[camera.yaw],
+                ThreeDimensionalCanvas.cosineTable[camera.yaw]);
+        GL33C.glUniform2i(pitch, ThreeDimensionalCanvas.sineTable[camera.pitch],
+                ThreeDimensionalCanvas.cosineTable[camera.pitch]);
+        GL33C.glUniform3i(projection, centreX, centreY, projectionScale);
+        GL33C.glUniform1f(farPlane, furthest(camera.ringDistance));
+        GL33C.glUniform1i(renderPlane, camera.renderPlane);
+        GL33C.glEnable(GL33C.GL_DEPTH_TEST);
+        GL33C.glEnable(GL33C.GL_CULL_FACE);
+        GL33C.glDrawArrays(GL33C.GL_TRIANGLES, 0, 3 * triangles);
+        GL33C.glDisable(GL33C.GL_CULL_FACE);
+        GL33C.glDisable(GL33C.GL_DEPTH_TEST);
+    }
+
+    /**
+     * The depth of the far plane, for a ring that reaches this many tiles from the camera to each side: the way to the
+     * corner of that square, with a chunk to spare for what stands across its edge and for the height of the camera.
+     */
+    private static float furthest(int tiles) {
+        return (float) ((tiles + FarRing.CHUNK_TILES) * 128 * Math.sqrt(2));
+    }
+}
