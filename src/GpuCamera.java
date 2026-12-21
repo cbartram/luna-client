@@ -25,9 +25,9 @@ final class GpuCamera {
 
     /** How many tiles around the camera the {@link FarRing} is drawn, or 0 to draw none. */
     int ringDistance;
-    /** Over how many of its last tiles the ring fades into the sky colour, 0 for no fog. */
+    /** Over how many of its last tiles the ring fades into the sky colour, 0 for no fog. It leaves out the first 26 tiles. */
     int fogDepth;
-    /** The colour behind the world, 0xRRGGBB. */
+    /** The colour behind the world while a ring is drawn, 0xRRGGBB. Without a ring that is black, whatever is in here. */
     int skyColour;
     /**
      * Which tiles the scene itself drew in this frame, so that the ring leaves out the scenery on them, or null for none.

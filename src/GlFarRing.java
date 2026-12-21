@@ -20,6 +20,9 @@ import org.lwjgl.opengl.GL33C;
  *
  * <p>The ground is drawn everywhere, also under the scene, whose own ground covers it. An object is only drawn if the scene
  * drew none of the tiles it stands on, because the scene knows better what stands there, such as a door that is open.</p>
+ *
+ * <p>The ring ends at exactly {@link GpuCamera#ringDistance} tiles to each side of the camera. Its last tiles fade into the
+ * sky colour, which the framebuffer has to be cleared to.</p>
  */
 final class GlFarRing {
 
@@ -31,6 +34,11 @@ final class GlFarRing {
 
     /** The client draws nothing that is closer than this. */
     static final int NEAR = 50;
+    /**
+     * The fog does not start closer than this many tiles. The scene draws the tiles up to 25 away from the camera's own, so
+     * from anywhere on that one it ends within 26, and its triangles have no fog that could go on from there.
+     */
+    static final int CLOSEST_FOG = 26;
 
     private static final long NO_RING = 0;
     /** For a frame whose scene drew nothing. */
@@ -92,6 +100,8 @@ final class GlFarRing {
             uniform isampler2D drawnTiles;
 
             centroid out vec3 covered;
+            // How many tiles east and north of the camera.
+            centroid out vec2 tilesAway;
             out vec2 place;
             noperspective out vec2 cutOff;
 
@@ -130,6 +140,7 @@ final class GlFarRing {
                 passFace();
                 place = placeInTexture;
                 ivec3 away = position - camera;
+                tilesAway = vec2(away.xz) / 128.0;
                 int level = turn(away.z, yaw.y, away.x, -yaw.x);
                 ivec2 seen = ivec2(turn(away.z, yaw.x, away.x, yaw.y), turn(away.y, pitch.y, level, -pitch.x));
                 int depth = turn(away.y, pitch.x, level, pitch.y);
@@ -157,6 +168,9 @@ final class GlFarRing {
      * picture. It finds it on the plane of the face, which knows nothing of the pixels its corners were rounded to, so what
      * was cut off there is taken off here. On a face that leads away u and v do not change evenly over the screen, but u, v
      * and 1 divided by the depth do, so those are moved to that point.
+     *
+     * <p>The distance for the fog and for the end of the ring is the larger one of the ways along the two axes, so both are
+     * squares, like the scene.</p>
      */
     private static final String FRAGMENT_SHADER = GlBackend.PAINT
             + """
@@ -165,7 +179,12 @@ final class GlFarRing {
             // Less than 1 divided by any depth that is drawn.
             const float FURTHEST = 1.0 / 1048576.0;
 
+            // How many tiles away the fog starts, and where it is complete and the ring ends.
+            uniform vec2 fog;
+            uniform vec3 sky;
+
             centroid in vec3 covered;
+            centroid in vec2 tilesAway;
             in vec2 place;
             noperspective in vec2 cutOff;
 
@@ -176,6 +195,9 @@ final class GlFarRing {
                 vec3 there = here + dFdx(here) / dFdx(gl_FragCoord.x) * way.x
                         + dFdy(here) / dFdy(gl_FragCoord.y) * way.y;
                 paint(shift, there.xy / max(there.z, FURTHEST));
+                float tiles = max(abs(tilesAway.x), abs(tilesAway.y));
+                if (tiles > fog.y) discard;
+                if (tiles > fog.x) pixel.rgb = mix(pixel.rgb, sky, (tiles - fog.x) / (fog.y - fog.x));
             }
             """;
 
@@ -193,6 +215,8 @@ final class GlFarRing {
     private final int farPlane;
     private final int renderPlane;
     private final int scene;
+    private final int fog;
+    private final int sky;
 
     /** The {@link FarRing#generation()} of the ring in the buffer, or {@link #NO_RING}. */
     private long generation = NO_RING;
@@ -219,6 +243,8 @@ final class GlFarRing {
         farPlane = GL33C.glGetUniformLocation(program, "farPlane");
         renderPlane = GL33C.glGetUniformLocation(program, "renderPlane");
         scene = GL33C.glGetUniformLocation(program, "scene");
+        fog = GL33C.glGetUniformLocation(program, "fog");
+        sky = GL33C.glGetUniformLocation(program, "sky");
         GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "drawnTiles"), GlBackend.DRAWN_TILES_UNIT);
         makeDrawnTiles();
         vertexArray = GL33C.glGenVertexArrays();
@@ -327,6 +353,9 @@ final class GlFarRing {
         GL33C.glUniform1f(farPlane, furthest(camera.ringDistance));
         GL33C.glUniform1i(renderPlane, camera.renderPlane);
         GL33C.glUniform2i(scene, camera.baseX, camera.baseY);
+        GL33C.glUniform2f(fog, fogStart(camera.ringDistance, camera.fogDepth), camera.ringDistance);
+        GL33C.glUniform3f(sky, (camera.skyColour >> 16 & 255) / 255f, (camera.skyColour >> 8 & 255) / 255f,
+                (camera.skyColour & 255) / 255f);
         GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + GlBackend.DRAWN_TILES_UNIT);
         GL33C.glTexSubImage2D(GL33C.GL_TEXTURE_2D, 0, 0, 0, GpuCamera.DRAWN_SIDE, 4 * GpuCamera.DRAWN_SIDE,
                 GL33C.GL_RED_INTEGER, GL33C.GL_INT, camera.drawnTiles == null ? NO_TILES : camera.drawnTiles);
@@ -342,6 +371,11 @@ final class GlFarRing {
 
     private static void draw(FarRingView.Ranges ranges) {
         GL33C.glMultiDrawArrays(GL33C.GL_TRIANGLES, ranges.first(), ranges.count());
+    }
+
+    /** How many tiles away the fog starts. Without fog that is where the ring ends. */
+    private static int fogStart(int ringDistance, int fogDepth) {
+        return Math.min(ringDistance, Math.max(CLOSEST_FOG, ringDistance - fogDepth));
     }
 
     /**

@@ -26,8 +26,9 @@ interface GpuBackend {
     int samplesInUse();
 
     /**
-     * Draws the ring of {@link #setFarRing} over black if there is one and the camera asks for it, then the triangles of
-     * the stream over that in the order they were recorded, and writes the picture into {@code target}. The stream is only
+     * Draws the triangles of the stream in the order they were recorded and writes the picture into {@code target}. If there
+     * is a ring of {@link #setFarRing} and the camera asks for it, it comes before them, fades into
+     * {@link GpuCamera#skyColour} at its end, and that colour is behind everything. Otherwise black is. The stream is only
      * read, and no longer used once this returns.
      *
      * <p>A failure is thrown as an unchecked exception or an {@link Error}. {@code target} may then hold part of a
@@ -43,9 +44,9 @@ interface GpuBackend {
      *         which textures need, as they do the next two.
      * @param centreY the y of that centre, {@link ThreeDimensionalCanvas#halfParentHeight}.
      * @param projectionScale {@link ThreeDimensionalCanvas#projectionScale}, which the camera zoom changes.
-     * @param camera from where the world is seen, for the ring. It asks for none if {@link GpuCamera#ringDistance} is 0.
-     *         The stream is already projected and does not need it. It must not be kept, because the client fills it again
-     *         for the next frame.
+     * @param camera from where the world is seen, for the ring, with its fog and the sky. It asks for none if
+     *         {@link GpuCamera#ringDistance} is 0. The stream is already projected and does not need it. It must not be
+     *         kept, because the client fills it again for the next frame.
      * @param target receives {@code width * height} pixels as 0xRRGGBB with a top byte of 0, the top row first.
      */
     void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding, int centreX,

@@ -424,7 +424,7 @@ final class GlBackend implements GpuBackend {
         textures.upload();
         prepareFarRing(withRing);
         if (timed) GL33C.glBeginQuery(GL33C.GL_TIME_ELAPSED, drawingTimer);
-        GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT | GL33C.GL_DEPTH_BUFFER_BIT);
+        clear(withRing ? camera.skyColour : 0);
         if (withRing)
             farRing.draw(camera, width, height, multisampled, removeBanding, centreX, centreY, projectionScale);
         GL33C.glUseProgram(program);
@@ -449,6 +449,12 @@ final class GlBackend implements GpuBackend {
         // Without waiting a second time, because the picture could only be read after the drawing was finished.
         if (timed) ClientPerformance.addStageNanos(ClientPerformance.GPU_DRAWING,
                 GL33C.glGetQueryObjectui64(drawingTimer, GL33C.GL_QUERY_RESULT));
+    }
+
+    /** Fills the framebuffer with a colour, 0xRRGGBB, and its depth buffer with the largest depth. */
+    private static void clear(int colour) {
+        GL33C.glClearColor((colour >> 16 & 255) / 255f, (colour >> 8 & 255) / 255f, (colour & 255) / 255f, 0f);
+        GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT | GL33C.GL_DEPTH_BUFFER_BIT);
     }
 
     /**

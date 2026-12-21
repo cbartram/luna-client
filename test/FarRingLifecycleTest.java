@@ -257,6 +257,8 @@ public final class FarRingLifecycleTest {
         client.settings.farDrawDistance = 0;
         client.settings.fogDepth = 7;
         client.settings.skyColour = 0x123456;
+        client.thisPlayer = new Player();
+        client.thisPlayer.unitY = 52 * 128 + 64;
         game.isLoggedIn = true;
         reset();
         game.farRing = rings;
@@ -270,6 +272,7 @@ public final class FarRingLifecycleTest {
         frame(game, 60);
         check(backend.fogDepth == 7 && backend.skyColour == 0x123456 && backend.baseX == game.topLeftTileX,
                 "the camera has the fog, the sky and the scene");
+        sky(game);
         load(cache, LUMBRIDGE_X + 4, LUMBRIDGE_Y);
         check(builds.size() == 2 && lastWasGone, "the ring of the last region is freed before the next is built");
 
@@ -328,6 +331,43 @@ public final class FarRingLifecycleTest {
             check(builds.size() == 1 && lines.size() == 1, "the region loads and is drawn without a ring: " + lines);
         }
         realBuilds(cache);
+    }
+
+    /** The sky and the fog follow the settings from frame to frame, and the sky the place of the player, with the same ring. */
+    private static void sky(client game) {
+        int built = builds.size();
+        int changes = backend.changes;
+        client.settings.fogDepth = 0;
+        client.settings.skyColour = 0x654321;
+        frame(game, 60);
+        check(backend.fogDepth == 0 && backend.skyColour == 0x654321, "the next frame has the new fog and sky");
+        int base = game.topLeftTileY;
+        int camera = game.anInt1218;
+        // The player is on tile 52 of the scene, and the camera further south and then further north.
+        for (int[] place : new int[][] {{4199, 0x654321}, {4200, 0}, {9600, 0}, {3218, 0x654321}}) {
+            for (int tiles : new int[] {-20, 0, 20}) {
+                game.topLeftTileY = place[0] - 52;
+                game.anInt1218 = (52 + tiles) * 128;
+                frame(game, 60);
+                check(backend.skyColour == place[1], "the sky of a player at y " + place[0] + " is "
+                        + Integer.toHexString(backend.skyColour) + " with the camera " + tiles + " tiles north");
+            }
+        }
+        game.topLeftTileY = base;
+        game.anInt1218 = camera;
+        client.settings.farDrawDistance = 0;
+        frame(game, 0);
+        check(backend.skyColour == 0, "without a ring the sky is black");
+        client.settings.farDrawDistance = 60;
+        millis += 1000;
+        frame(game, 0);
+        millis += 500;
+        frame(game, 60);
+        check(builds.size() == built + 1 && backend.changes == changes + 2, "only turning the ring off and on builds one: "
+                + builds);
+        builds.remove(builds.size() - 1);
+        client.settings.fogDepth = 7;
+        client.settings.skyColour = 0x123456;
     }
 
     /** The client's own builder. A ring of 150 tiles around Falador is larger than the memory a fixture gets. */

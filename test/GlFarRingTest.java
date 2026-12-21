@@ -22,9 +22,9 @@ import org.lwjgl.opengl.GL33C;
  * Draws a {@link FarRing} with {@link GlBackend} and compares it with what the client's own {@link SceneGraph} and
  * {@link Model} make of the same faces: where the corners land, which faces they leave out for looking away, and the
  * colours. Also checks what the ring adds to a picture: the order by depth, transparent faces, hidden planes, the objects it
- * leaves to the scene, the recorded
- * triangles on top of it, that nothing is missing because its chunk was left out, and that nothing is left of the ring once
- * it is gone. Needs a GPU, see {@link GpuTests}.
+ * leaves to the scene, the recorded triangles on top of it, that nothing is missing because its chunk was left out, the sky
+ * behind it and the fog at its end, and that nothing is left of the ring once it is gone. Needs a GPU, see
+ * {@link GpuTests}.
  *
  * <p>There are three pictures of most scenes. One is the software's and one is the ring. For the third, the recorded one,
  * the client projects the faces and {@link GlBackend} draws the result as it draws the classic scene. It has the same
@@ -45,6 +45,8 @@ public final class GlFarRingTest {
     private static final int BASE_X = 3168;
     private static final int BASE_Y = 3176;
     private static final int RING_DISTANCE = 150;
+    /** A ring this large ends further away than {@link #CLIENT_REACH}, so it never cuts off a quad. */
+    private static final int LARGE_DISTANCE = 260;
     /** The chunk in the middle of the scene, which the cameras are close to. */
     private static final int MIDDLE_CHUNK_X = (BASE_X + SIDE / 2) / 8;
     private static final int MIDDLE_CHUNK_Y = (BASE_Y + SIDE / 2) / 8;
@@ -52,7 +54,7 @@ public final class GlFarRingTest {
     private static final int NEAR = 50;
     /** The client's integers can turn points that are less than 32,768 units away. Others end up somewhere else. */
     private static final int CLIENT_REACH = 32_000;
-    /** The far plane of {@link #RING_DISTANCE} is a little further away. */
+    /** The depth of the furthest corners. The far plane of {@link #RING_DISTANCE} is a little further away. */
     private static final int RING_REACH = 28_000;
 
     /** The kinds of a face that are not a texture. */
@@ -279,6 +281,8 @@ public final class GlFarRingTest {
                     planes();
                     seam();
                     farPlane();
+                    sky();
+                    fog();
                     nothingLeft();
                     close();
                     reopened();
@@ -1384,20 +1388,27 @@ public final class GlFarRingTest {
                 beyond.add(quad);
                 beyond.add(quad.turned());
             }
-            int drawn = drawn(ring(ringOf(beyond.toArray(new Quad[0])), 0));
+            int drawn = drawn(ringWith(ringOf(beyond.toArray(new Quad[0])), RING_DISTANCE, () -> { }, 0));
             check(drawn == 0, "what lies beyond the ring, behind the camera or beside the view is not drawn, but " + drawn
                     + " pixels are from " + view);
         }
         for (int tiles : new int[] {60, 100, 150}) {
             int end = 6656 + tiles * 128;
             int wide = 900;
-            Quad side = Quad.wall(6656 - wide, 6656 + wide, end, -2500, 0, FLAT, WHITE);
-            Quad corner = Quad.of(new int[][] {{end - wide, 0, end + wide}, {end + wide, 0, end - wide},
-                    {end + wide, -2500, end - wide}, {end - wide, -2500, end + wide}}, FLAT, WHITE);
-            for (Quad last : new Quad[] {side, corner}) {
+            // The ring ends right behind them. The last two meet in the corner of the square.
+            Quad side = Quad.wall(6656 - wide, 6656 + wide, end - 1, -2500, 0, FLAT, WHITE);
+            Quad north = Quad.wall(end - wide, end - 1, end - 1, -2500, 0, FLAT, WHITE);
+            Quad east = Quad.of(new int[][] {{end - 1, 0, end - 1}, {end - 1, 0, end - wide},
+                    {end - 1, -2500, end - wide}, {end - 1, -2500, end - 1}}, FLAT, WHITE);
+            for (Quad last : new Quad[] {side, north}) {
                 new View(6656, -1500, 6656, last == side ? 0 : 2048 - 256, 128, 256).use();
-                FarRing ring = ringOf(last, last.turned());
-                int there = drawn(ringWith(ring, tiles, () -> { }, 0));
+                FarRing ring = last == side ? ringOf(side, side.turned())
+                        : ringOf(north, north.turned(), east, east.turned());
+                int[] picture = ringWith(ring, tiles, () -> { }, 0);
+                int there = drawn(picture);
+                // The camera looks straight at the corner.
+                check(IntStream.range(0, height).filter(y -> picture[y * width + width / 2] != 0).count() > 10,
+                        "a ring of " + tiles + " tiles is drawn in the middle of the picture");
                 check(there > 200, "a ring of " + tiles + " tiles reaches its " + (last == side ? "side: " : "corner: ")
                         + there + " pixels");
                 check(drawn(ringWith(ring, tiles / 3, () -> { }, 0)) == 0, "a ring of a third of that does not");
@@ -1405,6 +1416,180 @@ public final class GlFarRingTest {
         }
         System.out.println("Far plane: 50,000 quads beyond the ring, behind the camera and beside the view are not drawn, and the sides and"
                 + " corners of 60, 100 and 150 tiles are");
+    }
+
+    /** What nothing covers has the sky colour while a ring is drawn, and is black without one, whatever the camera says. */
+    private static void sky() {
+        size(512, 334);
+        View view = new View(6650, -500, 5800, 0, 200, 512);
+        view.use();
+        FarRing ring = ringOf(Quad.wall(6500, 6800, 6300, -300, -100, FLAT, RED));
+        int red = ThreeDimensionalCanvas.anIntArray1548[RED];
+        int blue = 0x2040c0;
+        for (int samples : SAMPLES) {
+            for (int colour : new int[] {0x000000, 0x87b4dc, 0xc8dceb, 0x8c9196, 0xc8825a, 0x141c30, 0xffffff, 0x010203}) {
+                CAMERA.skyColour = colour;
+                int[] picture = ring(ring, samples);
+                String where = Integer.toHexString(colour) + " with " + samples + " samples";
+                check(picture[0] == colour && picture[picture.length - 1] == colour, "the corners are " + where);
+                check(Arrays.stream(picture).anyMatch(pixel -> pixel == red), "the ring is in front of " + where);
+                int other = (int) Arrays.stream(picture).filter(pixel -> pixel != colour && pixel != red).count();
+                check(samples == 0 ? other == 0 : other < 2000, other + " pixels are neither the ring nor " + where);
+                int[] covered = ringWith(ring, RING_DISTANCE, () -> {
+                    ThreeDimensionalCanvas.anInt1531 = 128;
+                    ThreeDimensionalCanvas.flatTriangle(0, 0, 60, 0, 120, 0, blue);
+                    ThreeDimensionalCanvas.anInt1531 = 0;
+                }, samples);
+                check(GpuTests.distance(covered[10 * width + 10], (blue >> 1 & 0x7f7f7f) + (colour >> 1 & 0x7f7f7f)) <= 2,
+                        "a transparent recorded triangle mixes with " + where);
+                check(drawn(ringWith(ring, 0, () -> { }, samples)) == 0, "it is black while the camera asks for no ring");
+                check(drawn(ringWith(null, RING_DISTANCE, () -> { }, samples)) == 0, "it is black without a ring");
+            }
+        }
+        CAMERA.skyColour = 0;
+        System.out.println("Sky: it has the colour of the camera behind a ring, and is black without one");
+    }
+
+    /**
+     * An endless floor, on which the place of every pixel is known, so each has to have the fog of its distance. It is seen
+     * from places within a tile, along the axes and across the corners of the square.
+     */
+    private static void fog() throws IOException {
+        size(512, 334);
+        int uniform = 0x40a060;
+        texture(HOLES, new int[] {0, uniform}, index -> 1);
+        ThreeDimensionalCanvas.anIntArray1548[GREEN] = uniform;
+        GpuRenderer.paletteChanged();
+        CAMERA.skyColour = 0x87b4dc;
+        int[][] fogs = {{60, 0}, {60, 1}, {60, 10}, {60, 30}, {100, 10}, {150, 30}, {40, 30}, {28, 10}, {26, 30}};
+        int[] yaws = {0, 256, 700, 1536};
+        int fogged = 0;
+        int clear = 0;
+        int gone = 0;
+        for (int kind : new int[] {FLAT, GOURAUD, HOLES}) {
+            int far = 6656 + 250 * 128;
+            int near = 6656 - 250 * 128;
+            Quad floor = Quad.of(new int[][] {{near, 0, near}, {far, 0, near}, {far, 0, far}, {near, 0, far}}, kind,
+                    kind == HOLES ? 0 : GREEN);
+            FarRing ring = ringOf(floor);
+            for (int number = 0; number < fogs.length * yaws.length; number++) {
+                int distance = fogs[number / yaws.length][0];
+                CAMERA.fogDepth = fogs[number / yaws.length][1];
+                View view = new View(6656 + number * 37 % 128, -1900, 6656 + number * 53 % 128, yaws[number % yaws.length],
+                        140, 400);
+                view.look();
+                double start = Math.max(26, distance - CAMERA.fogDepth);
+                for (int samples : new int[] {0, 4}) {
+                    removeBanding = number % 2 == 0;
+                    int[] picture = ringWith(ring, distance, () -> { }, samples);
+                    if (kind == FLAT && samples == 4 && number % yaws.length == 1)
+                        GpuTests.save(PICTURES, "fog-" + distance + "-" + CAMERA.fogDepth, picture, width);
+                    for (int index = 0; index < picture.length; index++) {
+                        // The corners of the floor lie on whole pixels, and the client looks for a pixel's colour next to its
+                        // centre. So what is seen here lies between these.
+                        double closest = Double.MAX_VALUE;
+                        double furthest = 0;
+                        for (int corner = 0; corner < 4; corner++) {
+                            double tiles = tilesAway(view, index % width - 2 + corner % 2 * 5,
+                                    index / width - 2 + corner / 2 * 5);
+                            closest = Math.min(closest, tiles);
+                            furthest = Math.max(furthest, tiles);
+                        }
+                        if (furthest < start) {
+                            clear++;
+                            check(GpuTests.distance(picture[index], uniform) <= 1, "there is no fog " + furthest + " tiles away: "
+                                    + Integer.toHexString(picture[index]) + " with " + distance + ", " + CAMERA.fogDepth);
+                            continue;
+                        }
+                        if (closest > distance) {
+                            gone++;
+                            check(picture[index] == CAMERA.skyColour, "the ring ends before " + closest + " tiles: "
+                                    + Integer.toHexString(picture[index]) + " with " + distance + ", " + CAMERA.fogDepth);
+                            continue;
+                        }
+                        fogged++;
+                        int least = fogged(uniform, closest, start, distance);
+                        int most = fogged(uniform, furthest, start, distance);
+                        for (int shift = 0; shift <= 16; shift += 8) {
+                            int channel = picture[index] >> shift & 0xff;
+                            check(channel >= (least >> shift & 0xff) - 2 && channel <= (most >> shift & 0xff) + 2, "the fog from "
+                                    + closest + " to " + furthest + " tiles: " + Integer.toHexString(picture[index]) + ", not "
+                                    + Integer.toHexString(least) + " to " + Integer.toHexString(most) + " with " + distance + ", "
+                                    + CAMERA.fogDepth);
+                        }
+                    }
+                }
+            }
+        }
+        removeBanding = false;
+        fogOnWalls(uniform);
+        CAMERA.fogDepth = 0;
+        CAMERA.skyColour = 0;
+        palette();
+        System.out.println("Fog: " + fogged + " pixels have the fog of their distance, " + clear + " closer ones have none and "
+                + gone + " beyond the ring have the sky colour");
+    }
+
+    /** Upright quads right at the ends of the fog, and a new fog and sky in the next picture without another ring. */
+    private static void fogOnWalls(int uniform) {
+        int sky = CAMERA.skyColour;
+        View view = new View(6700, -1000, 6700, 0, 0, 512);
+        view.look();
+        int middle = height / 2 * width + width / 2;
+        CAMERA.fogDepth = 10;
+        for (int samples : SAMPLES) {
+            for (int[] at : new int[][] {{100 * 128 - 1, 100}, {95 * 128, 50}, {90 * 128, 0}, {26 * 128, 0}}) {
+                Quad wall = Quad.wall(6200, 7200, 6700 + at[0], -2000, 0, FLAT, GREEN);
+                int expected = mix(uniform, sky, at[1] / 100.0);
+                int pixel = ringWith(ringOf(wall), 100, () -> { }, samples)[middle];
+                check(GpuTests.distance(pixel, expected) <= 1, "a wall " + at[0] / 128.0 + " tiles away is "
+                        + Integer.toHexString(pixel) + ", not " + Integer.toHexString(expected));
+                FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).terrain(0, 0);
+                wall.add(builder, 128);
+                pixel = ringWith(builder.build(), 100, () -> { }, samples)[middle];
+                expected = mix(expected, sky, 0.5);
+                check(GpuTests.distance(pixel, expected) <= 2, "a transparent one is " + Integer.toHexString(pixel)
+                        + ", not " + Integer.toHexString(expected));
+            }
+        }
+        FarRing ring = ringOf(Quad.wall(6200, 7200, 6700 + 95 * 128, -2000, 0, FLAT, GREEN));
+        ringWith(ring, 100, () -> { }, 0);
+        int[] pixels = new int[width * height];
+        for (int[] choice : new int[][] {{10, 0xc8825a}, {20, 0xc8825a}, {0, 0x141c30}, {5, 0x141c30}}) {
+            CAMERA.fogDepth = choice[0];
+            CAMERA.skyColour = choice[1];
+            prepare(pixels);
+            check(GpuRenderer.begin(width, height, 0, false, CAMERA), "a pass starts");
+            GpuRenderer.end(pixels);
+            double fog = choice[0] == 0 ? 0 : Math.max(0, (95.0 - 100 + choice[0]) / choice[0]);
+            check(pixels[0] == choice[1] && GpuTests.distance(pixels[middle], mix(uniform, choice[1], fog)) <= 1,
+                    "the next picture has a fog of " + choice[0] + " tiles into " + Integer.toHexString(choice[1]) + ": "
+                            + Integer.toHexString(pixels[middle]));
+        }
+    }
+
+    /** How far the point of the ground at height 0 that lies behind this point of the picture is, along the longer axis. */
+    private static double tilesAway(View view, double pixelX, double pixelY) {
+        double right = pixelX - width / 2;
+        double down = pixelY - height / 2;
+        double level = (view.scale * (double) view.cosPitch() - down * view.sinPitch()) / 65536;
+        double drop = (down * view.cosPitch() + view.scale * (double) view.sinPitch()) / 65536;
+        if (drop <= 0) return Double.MAX_VALUE;
+        double times = -view.height / drop / 65536 / 128;
+        return times * Math.max(Math.abs(right * view.cosYaw() - level * view.sinYaw()),
+                Math.abs(right * view.sinYaw() + level * view.cosYaw()));
+    }
+
+    private static int fogged(int colour, double tiles, double start, int distance) {
+        return mix(colour, CAMERA.skyColour, start >= distance ? tiles > distance ? 1 : 0
+                : Math.max(0, Math.min(1, (tiles - start) / (distance - start))));
+    }
+
+    private static int mix(int first, int second, double share) {
+        int mixed = 0;
+        for (int shift = 0; shift <= 16; shift += 8)
+            mixed |= (int) Math.round((first >> shift & 0xff) * (1 - share) + (second >> shift & 0xff) * share) << shift;
+        return mixed;
     }
 
     /** Pictures without a ring are the same before, between and after pictures with one. */
@@ -1773,7 +1958,7 @@ public final class GlFarRingTest {
     }
 
     private static int[] ring(FarRing ring, int samples) {
-        return ringWith(ring, RING_DISTANCE, () -> { }, samples);
+        return ringWith(ring, LARGE_DISTANCE, () -> { }, samples);
     }
 
     /** Starts from a picture full of rubbish, because every pixel has to be written. */

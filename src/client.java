@@ -14844,7 +14844,8 @@ public class client extends JagApplet {
         GPU_CAMERA.set(anInt1216, anInt1217, anInt1218, anInt1220, anInt1219, renderPlane, topLeftTileX, topLeftTileY);
         GPU_CAMERA.ringDistance = farRing.ringDistance(farDistance());
         GPU_CAMERA.fogDepth = settings.fogDepth;
-        GPU_CAMERA.skyColour = settings.skyColour;
+        GPU_CAMERA.skyColour = GPU_CAMERA.ringDistance == 0 ? FarSky.BLACK
+                : FarSky.colour(topLeftTileY + (thisPlayer.unitY >> 7), settings.skyColour);
         return GPU_CAMERA;
     }
 

@@ -294,6 +294,7 @@ public final class FarSeamTest {
         set(game, "anInt1218", 52 * 128);
         set(game, "anInt1219", 128);
         set(game, "anInt1220", 0);
+        client.thisPlayer = new Player();
         game.layout = ClientLayout.create(true, WIDTH, HEIGHT);
         game.isLoggedIn = true;
         client.settings.gpuRenderer = true;
