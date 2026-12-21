@@ -23,6 +23,10 @@ public class SceneGraph {
 	private static int terrainFarClip = CLASSIC_FAR_CLIP;
 	private static int resizableDrawDistanceIncrease = Math.max(0,
 			Math.min(RESIZABLE_TERRAIN_DISTANCE_INCREASE, MAX_TERRAIN_RADIUS - CLASSIC_SCENE_RADIUS));
+	/** The tiles along one side of the scene in {@link #admittedTiles()}. */
+	static final int ADMITTED_SIDE = 104;
+	/** See {@link #admittedTiles()}. Null while no far ring is drawn. */
+	private static byte[] admittedTiles;
 	private static int[] visibilityHeights;
 	private static int visibilityWidth;
 	private static int visibilityHeight;
@@ -994,7 +998,7 @@ public class SceneGraph {
 			boolean resizable, int layoutHeight) {
 		int projection = ThreeDimensionalCanvas.CLASSIC_PROJECTION_SCALE * height / Math.max(1, layoutHeight);
 		configureVisibility(heights, width, height, below, above,
-				resizable ? resizableDrawDistanceIncrease : 0, resizable, projection);
+				resizable ? drawDistanceIncreaseInUse() : 0, resizable, projection);
 	}
 
 	static int viewportProjectionScale() {
@@ -1218,6 +1222,9 @@ public class SceneGraph {
 			anInt467 = anInt454;
 		method286(anInt445);
 		anInt461 = 0;
+		byte[] admitted = admittedTiles;
+		if (admitted != null)
+			Arrays.fill(admitted, (byte) 0);
 		for (int l1 = anInt457; l1 < anInt452; l1++) {
 			Tile aclass50_sub3[][] = tiles[l1];
 			for (int j2 = anInt464; j2 < anInt465; j2++) {
@@ -1233,6 +1240,8 @@ public class SceneGraph {
 						} else {
 							class50_sub3.aBoolean1412 = true;
 							class50_sub3.aBoolean1413 = true;
+							if (admitted != null)
+								admitted[(l1 * ADMITTED_SIDE + j2) * ADMITTED_SIDE + l2] = 1;
 							boolean classicVisible = canRenderTileObjects(l1, j2, l2);
 							if (class50_sub3.anInt1407 > 0
 									&& (classicVisible || hasExtendedScenery(class50_sub3)))
@@ -1416,10 +1425,51 @@ public class SceneGraph {
 	public static void setResizableDrawDistanceIncrease(int extraTiles) {
 		resizableDrawDistanceIncrease = Math.max(0,
 				Math.min(extraTiles, MAX_TERRAIN_RADIUS - CLASSIC_SCENE_RADIUS));
-		if (visibilityHeights != null && resizableVisibility
-				&& terrainDrawRadius != CLASSIC_SCENE_RADIUS + resizableDrawDistanceIncrease)
+		applyDrawDistanceIncrease();
+	}
+
+	private static void applyDrawDistanceIncrease() {
+		int increase = drawDistanceIncreaseInUse();
+		if (visibilityHeights != null && resizableVisibility && terrainDrawRadius != CLASSIC_SCENE_RADIUS + increase)
 			configureVisibility(visibilityHeights, visibilityWidth, visibilityHeight, visibilityBelow,
-					visibilityAbove, resizableDrawDistanceIncrease, true, visibilityBaseProjection);
+					visibilityAbove, increase, true, visibilityBaseProjection);
+	}
+
+	/**
+	 * The far ring shows what lies past the classic range, so the configured increase waits while one is drawn.
+	 */
+	private static int drawDistanceIncreaseInUse() {
+		return admittedTiles == null ? resizableDrawDistanceIncrease : 0;
+	}
+
+	/**
+	 * Tells the scene whether a {@link FarRing} is drawn around it in the next pass. While one is, the scene keeps to its
+	 * classic range, writes down which tiles it draws, and draws the scenery of all of them however far away it is.
+	 */
+	static void setFarRingDrawn(boolean drawn) {
+		if (drawn == (admittedTiles != null))
+			return;
+		admittedTiles = drawn ? new byte[4 * ADMITTED_SIDE * ADMITTED_SIDE] : null;
+		applyDrawDistanceIncrease();
+	}
+
+	/**
+	 * {@link Region} has no light for the outermost corners of the scene, so the ground of the last row in the north and in
+	 * the east fades to black. In the south and in the west, objects of the far ring that start on the outermost row reach
+	 * up to two rows further in, and ground that is drawn here covers them. The ring has the same ground with its light, and
+	 * shows it if this one is not drawn.
+	 */
+	private static boolean isGroundOfRing(int tileX, int tileY) {
+		return admittedTiles != null && (tileX <= 2 || tileY <= 2 || tileX == ADMITTED_SIDE - 2
+				|| tileY == ADMITTED_SIDE - 2);
+	}
+
+	/**
+	 * The tiles that the last pass of {@link #method280} drew, 1 for each and 0 for the others, or null while no far ring
+	 * is drawn. A tile is at {@code (plane * ADMITTED_SIDE + x) * ADMITTED_SIDE + y}, with its plane in {@link #tiles}.
+	 */
+	static byte[] admittedTiles() {
+		return admittedTiles;
 	}
 
 	/**
@@ -1448,9 +1498,10 @@ public class SceneGraph {
 	 */
 	private static void renderScenery(Entity entity, int yaw, int relativeX, int relativeY,
 			int relativeZ, int uid, boolean classicVisible) {
-		if (terrainDrawRadius > CLASSIC_SCENE_RADIUS && isCachedScenery(uid)) {
+		if ((terrainDrawRadius > CLASSIC_SCENE_RADIUS || admittedTiles != null) && isCachedScenery(uid)) {
+			// The far ring leaves out the scenery of every tile that is drawn here, so none may be clipped.
 			entity.render(yaw, anInt473, anInt474, anInt475, anInt476, relativeX, relativeY,
-					relativeZ, uid, terrainFarClip, classicVisible);
+					relativeZ, uid, admittedTiles != null ? Integer.MAX_VALUE : terrainFarClip, classicVisible);
 		} else if (classicVisible) {
 			entity.render(yaw, anInt473, anInt474, anInt475, anInt476, relativeX, relativeY,
 					relativeZ, uid);
@@ -1507,13 +1558,18 @@ public class SceneGraph {
 					flag = true;
 				}
 				class50_sub3_1.aBoolean1412 = false;
+				boolean ringGround = isGroundOfRing(i, j);
 				if (class50_sub3_1.aClass50_Sub3_1419 != null) {
 					Tile class50_sub3_7 = class50_sub3_1.aClass50_Sub3_1419;
+					if (ringGround)
+						GpuRenderer.leaveOut(true);
 					if (class50_sub3_7.class3 != null) {
 						if (!method287(0, i, j))
 							method282(class50_sub3_7.class3, 0, anInt473, anInt474, anInt475, anInt476, i, j);
 					} else if (class50_sub3_7.class20 != null && !method287(0, i, j))
 						method283(anInt474, anInt476, class50_sub3_7.class20, anInt473, j, i, anInt475, (byte) 3);
+					if (ringGround)
+						GpuRenderer.leaveOut(false);
 					ScenegraphMember44 class44 = class50_sub3_7.aClass44_1403;
 					if (class44 != null && canRenderScenery(class44.uid, renderObjects))
 						renderScenery(class44.aClass50_Sub1_Sub4_724, 0,
@@ -1530,6 +1586,8 @@ public class SceneGraph {
 
 				}
 				boolean flag1 = false;
+				if (ringGround)
+					GpuRenderer.leaveOut(true);
 				if (class50_sub3_1.class3 != null) {
 					if (!method287(l, i, j)) {
 						flag1 = true;
@@ -1539,6 +1597,8 @@ public class SceneGraph {
 					flag1 = true;
 					method283(anInt474, anInt476, class50_sub3_1.class20, anInt473, j, i, anInt475, (byte) 3);
 				}
+				if (ringGround)
+					GpuRenderer.leaveOut(false);
 				int j1 = 0;
 				int j2 = 0;
 				ScenegraphMember44 class44_3 = class50_sub3_1.aClass44_1403;

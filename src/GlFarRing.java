@@ -1,4 +1,5 @@
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 
 import org.lwjgl.opengl.GL33C;
 
@@ -16,11 +17,15 @@ import org.lwjgl.opengl.GL33C;
  * <p>Only the chunks that a {@link FarRingView} picks are drawn. Transparent triangles come after all opaque ones, so that
  * they mix with whatever is behind them. They do not hide anything, not even each other, and are not sorted: where several
  * lie behind each other they mix in the order of the ring.</p>
+ *
+ * <p>The ground is drawn everywhere, also under the scene, whose own ground covers it. An object is only drawn if the scene
+ * drew none of the tiles it stands on, because the scene knows better what stands there, such as a door that is open.</p>
  */
 final class GlFarRing {
 
     /** The attribute that the recorded triangles do not have. */
     private static final int PLACE = 6;
+    private static final int FOOTPRINT = 7;
     /** The room behind the last vertex that the attributes for the values of the next two vertices reach into. */
     private static final int PADDING = 2 * FarRing.VERTEX_BYTES;
 
@@ -28,6 +33,8 @@ final class GlFarRing {
     static final int NEAR = 50;
 
     private static final long NO_RING = 0;
+    /** For a frame whose scene drew nothing. */
+    private static final int[] NO_TILES = new int[4 * GpuCamera.DRAWN_SIDE * GpuCamera.DRAWN_SIDE];
 
     /**
      * The turns and the projection are those of {@code SceneGraph.method282}, in integers, so they round as it does. The
@@ -48,6 +55,10 @@ final class GlFarRing {
      * is seen from the side the plane comes close to the camera, so the depth changes by {@code FURTHEST_FORWARD} or eight
      * times the distance at most, which hides the decoration only at less than about 7 degrees. From behind, the wall hides
      * it.</p>
+     *
+     * <p>{@code drawnByScene} counts the drawn tiles under an object, because the client draws an object of several tiles as
+     * soon as one of them is drawn. The client never loads objects whose first tile is on the outermost row of its scene,
+     * nor any that reach past the edge, although it draws the tiles there. Those are up to the ring.</p>
      */
     private static final String VERTEX_SHADER = GlBackend.PASS_FACE
             + "const int NEAR = " + NEAR + ";\n"
@@ -56,6 +67,11 @@ final class GlFarRing {
             + "const ivec2 LOOKS_SHIFT = ivec2(" + FarRing.LOOKS_X_SHIFT + ", " + FarRing.LOOKS_Y_SHIFT + ");\n"
             + "const int FORWARD_SHIFT = " + FarRing.FORWARD_SHIFT + ";\n"
             + "const int FORWARD_MASK = " + FarRing.FORWARD_MASK + ";\n"
+            + "const int SCENERY_BIT = " + FarRing.SCENERY_BIT + ";\n"
+            + "const int ARRAY_PLANE_SHIFT = " + FarRing.ARRAY_PLANE_SHIFT + ";\n"
+            + "const int SCENE_SIDE = " + SceneGraph.ADMITTED_SIDE + ";\n"
+            + "const int DRAWN_SIDE = " + GpuCamera.DRAWN_SIDE + ";\n"
+            + "layout(location = " + FOOTPRINT + ") in ivec4 footprint;\n"
             + "layout(location = " + GlBackend.POSITION + ") in ivec3 position;\n"
             + "layout(location = " + PLACE + ") in vec2 placeInTexture;\n"
             + """
@@ -70,6 +86,10 @@ final class GlFarRing {
             uniform ivec3 projection;
             uniform float farPlane;
             uniform int renderPlane;
+            // The world tile in the south west corner of the scene.
+            uniform ivec2 scene;
+            // GpuCamera.drawnTiles, with y across and x going up through all planes.
+            uniform isampler2D drawnTiles;
 
             centroid out vec3 covered;
             out vec2 place;
@@ -89,6 +109,21 @@ final class GlFarRing {
                 if (forward == 0.0 || before <= 0.0 || w <= float(NEAR)) return 1.0;
                 float most = max(FURTHEST_FORWARD, 8.0 * forward);
                 return w / max(w - min(w * forward * length(looks) / before, most), float(NEAR));
+            }
+
+            int drawnBefore(int plane, int x, int y) {
+                return texelFetch(drawnTiles, ivec2(y, plane * DRAWN_SIDE + x), 0).r;
+            }
+
+            bool drawnByScene() {
+                if ((int(face) & SCENERY_BIT) == 0) return false;
+                ivec2 first = footprint.xy - scene;
+                ivec2 last = footprint.zw - scene;
+                if (any(lessThan(first, ivec2(1))) || any(greaterThan(first, ivec2(SCENE_SIDE - 2)))
+                        || any(greaterThan(last, ivec2(SCENE_SIDE - 1)))) return false;
+                int plane = int(face) >> ARRAY_PLANE_SHIFT & PLANE_MASK;
+                return drawnBefore(plane, last.x + 1, last.y + 1) - drawnBefore(plane, first.x, last.y + 1)
+                        - drawnBefore(plane, last.x + 1, first.y) + drawnBefore(plane, first.x, first.y) != 0;
             }
 
             void main() {
@@ -112,7 +147,8 @@ final class GlFarRing {
                 gl_Position = vec4(2.0 * covered.xy / size - w,
                         ((farPlane + near) * w - 2.0 * farPlane * near * inFront(w, away)) / (farPlane - near), w);
                 // Behind the far plane, as all three corners of the triangle are then.
-                if ((int(face) >> LOGICAL_PLANE_SHIFT & PLANE_MASK) > renderPlane) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+                if ((int(face) >> LOGICAL_PLANE_SHIFT & PLANE_MASK) > renderPlane || drawnByScene())
+                    gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             }
             """;
 
@@ -156,6 +192,7 @@ final class GlFarRing {
     private final int projection;
     private final int farPlane;
     private final int renderPlane;
+    private final int scene;
 
     /** The {@link FarRing#generation()} of the ring in the buffer, or {@link #NO_RING}. */
     private long generation = NO_RING;
@@ -181,6 +218,9 @@ final class GlFarRing {
         projection = GL33C.glGetUniformLocation(program, "projection");
         farPlane = GL33C.glGetUniformLocation(program, "farPlane");
         renderPlane = GL33C.glGetUniformLocation(program, "renderPlane");
+        scene = GL33C.glGetUniformLocation(program, "scene");
+        GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "drawnTiles"), GlBackend.DRAWN_TILES_UNIT);
+        makeDrawnTiles();
         vertexArray = GL33C.glGenVertexArrays();
         buffer = GL33C.glGenBuffers();
         makeVertices();
@@ -192,8 +232,18 @@ final class GlFarRing {
         GL33C.glCullFace(GL33C.GL_BACK);
     }
 
+    /** Makes the texture for {@link GpuCamera#drawnTiles} and leaves it bound to its unit. */
+    private static void makeDrawnTiles() {
+        GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + GlBackend.DRAWN_TILES_UNIT);
+        GL33C.glBindTexture(GL33C.GL_TEXTURE_2D, GL33C.glGenTextures());
+        GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_MIN_FILTER, GL33C.GL_NEAREST);
+        GL33C.glTexParameteri(GL33C.GL_TEXTURE_2D, GL33C.GL_TEXTURE_MAG_FILTER, GL33C.GL_NEAREST);
+        GL33C.glTexImage2D(GL33C.GL_TEXTURE_2D, 0, GL33C.GL_R32I, GpuCamera.DRAWN_SIDE, 4 * GpuCamera.DRAWN_SIDE, 0,
+                GL33C.GL_RED_INTEGER, GL33C.GL_INT, (IntBuffer) null);
+    }
+
     /**
-     * Describes the vertices of a {@link FarRing} to the vertex array. The footprint is not used.
+     * Describes the vertices of a {@link FarRing} to the vertex array.
      */
     private void makeVertices() {
         GL33C.glBindVertexArray(vertexArray);
@@ -208,8 +258,9 @@ final class GlFarRing {
         GL33C.glVertexAttribPointer(GlBackend.THIRD_VALUE, 1, GL33C.GL_FLOAT, false, stride,
                 FarRing.VALUE_OFFSET + 2 * stride);
         GL33C.glVertexAttribPointer(PLACE, 2, GL33C.GL_FLOAT, false, stride, FarRing.TEXEL_OFFSET);
+        GL33C.glVertexAttribIPointer(FOOTPRINT, 4, GL33C.GL_SHORT, stride, FarRing.FOOTPRINT_OFFSET);
         for (int attribute : new int[] {GlBackend.POSITION, GlBackend.VALUE, GlBackend.DATA, GlBackend.FACE,
-                GlBackend.SECOND_VALUE, GlBackend.THIRD_VALUE, PLACE})
+                GlBackend.SECOND_VALUE, GlBackend.THIRD_VALUE, PLACE, FOOTPRINT})
             GL33C.glEnableVertexAttribArray(attribute);
     }
 
@@ -275,6 +326,10 @@ final class GlFarRing {
         GL33C.glUniform3i(projection, centreX, centreY, projectionScale);
         GL33C.glUniform1f(farPlane, furthest(camera.ringDistance));
         GL33C.glUniform1i(renderPlane, camera.renderPlane);
+        GL33C.glUniform2i(scene, camera.baseX, camera.baseY);
+        GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + GlBackend.DRAWN_TILES_UNIT);
+        GL33C.glTexSubImage2D(GL33C.GL_TEXTURE_2D, 0, 0, 0, GpuCamera.DRAWN_SIDE, 4 * GpuCamera.DRAWN_SIDE,
+                GL33C.GL_RED_INTEGER, GL33C.GL_INT, camera.drawnTiles == null ? NO_TILES : camera.drawnTiles);
         GL33C.glEnable(GL33C.GL_DEPTH_TEST);
         GL33C.glEnable(GL33C.GL_CULL_FACE);
         draw(view.opaque());

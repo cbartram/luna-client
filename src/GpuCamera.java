@@ -7,6 +7,9 @@
  */
 final class GpuCamera {
 
+    /** The length of one row of {@link #drawnTiles}, one more than the scene has tiles along a side. */
+    static final int DRAWN_SIDE = SceneGraph.ADMITTED_SIDE + 1;
+
     int x;
     int height;
     int y;
@@ -26,6 +29,13 @@ final class GpuCamera {
     int fogDepth;
     /** The colour behind the world, 0xRRGGBB. */
     int skyColour;
+    /**
+     * Which tiles the scene itself drew in this frame, so that the ring leaves out the scenery on them, or null for none.
+     * {@link GpuRenderer} fills it in when the pass ends. The number at {@code (plane * DRAWN_SIDE + x) * DRAWN_SIDE + y}
+     * says how many of the tiles of that plane that are further south and further west than {@code x, y} were drawn, so
+     * four of them give the drawn tiles in any rectangle. The plane is the one in the arrays of the scene.
+     */
+    int[] drawnTiles;
 
     /**
      * Sets where the camera is and looks, and leaves the ring, the fog and the sky alone.

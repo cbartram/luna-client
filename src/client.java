@@ -14824,10 +14824,13 @@ public class client extends JagApplet {
      * whatever a failed try on the GPU left there.
      */
     void drawWorldScene(int renderPlane) {
+        GpuCamera camera = gpuCamera(renderPlane);
+        SceneGraph.setFarRingDrawn(camera.ringDistance > 0);
         if (settings.gpuRenderer && GpuRenderer.render(gameViewportImage.pixels, Drawable.width, Drawable.height,
-                settings.antiAliasing, settings.removeColorBanding, gpuCamera(renderPlane),
+                settings.antiAliasing, settings.removeColorBanding, camera,
                 () -> sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219)))
             return;
+        SceneGraph.setFarRingDrawn(false);
         int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
         if (supersample == 1) {
             Drawable.clearScreen();

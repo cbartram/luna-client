@@ -26,6 +26,8 @@ final class GpuRenderer {
     private static GpuTriangleStream recorder;
     /** The recorder during a pass, otherwise null. */
     private static GpuTriangleStream recording;
+    /** See {@link #leaveOut}. */
+    private static boolean leavingOut;
     /** The first thing that went wrong while recording this pass. */
     private static Throwable failure;
     private static int width;
@@ -33,6 +35,8 @@ final class GpuRenderer {
     private static int samples;
     private static boolean removeBanding;
     private static GpuCamera camera;
+    /** {@link GpuCamera#drawnTiles} of the last picture with a ring. */
+    private static final int[] drawnTiles = new int[4 * GpuCamera.DRAWN_SIDE * GpuCamera.DRAWN_SIDE];
 
     /** Outlives the backend, because the client builds it before there is one and keeps it when one is closed. */
     private static FarRing farRing;
@@ -178,7 +182,7 @@ final class GpuRenderer {
      */
     static boolean gouraud(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC) {
         if (recording == null) return false;
-        if (failure == null) {
+        if (failure == null && !leavingOut) {
             try {
                 recording.gouraud(yA, yB, yC, xA, xB, xC, cA, cB, cC, ThreeDimensionalCanvas.anInt1531);
             } catch (RuntimeException | Error thrown) {
@@ -193,7 +197,7 @@ final class GpuRenderer {
      */
     static boolean flat(int yA, int yB, int yC, int xA, int xB, int xC, int rgb) {
         if (recording == null) return false;
-        if (failure == null) {
+        if (failure == null && !leavingOut) {
             try {
                 recording.flat(yA, yB, yC, xA, xB, xC, rgb, ThreeDimensionalCanvas.anInt1531);
             } catch (RuntimeException | Error thrown) {
@@ -210,7 +214,7 @@ final class GpuRenderer {
     static boolean texture(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC,
             int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ, int texture) {
         if (recording == null) return false;
-        if (failure == null) {
+        if (failure == null && !leavingOut) {
             try {
                 textureUsed(texture);
                 recording.texture(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ, texture);
@@ -219,6 +223,13 @@ final class GpuRenderer {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether the triangles that come next are taken without being drawn. Has no effect outside a pass, and ends with it.
+     */
+    static void leaveOut(boolean leaveOut) {
+        leavingOut = leaveOut;
     }
 
     /**
@@ -242,8 +253,33 @@ final class GpuRenderer {
         if (recorded == null) throw new IllegalStateException("There is no GPU pass to end.");
         if (thrown instanceof Error error) throw error;
         if (thrown != null) throw (RuntimeException) thrown;
+        byte[] admitted = SceneGraph.admittedTiles();
+        if (camera != null) {
+            camera.drawnTiles = admitted != null && camera.ringDistance > 0 ? drawnTiles : null;
+            if (camera.drawnTiles != null) sumUp(admitted, drawnTiles);
+        }
         backend.draw(recorded, width, height, samples, removeBanding, ThreeDimensionalCanvas.halfParentWidth,
                 ThreeDimensionalCanvas.halfParentHeight, ThreeDimensionalCanvas.projectionScale, camera, target);
+    }
+
+    /**
+     * Counts the tiles for {@link GpuCamera#drawnTiles}. The first row and column of each plane stay 0.
+     *
+     * @param admitted {@link SceneGraph#admittedTiles()}.
+     */
+    static void sumUp(byte[] admitted, int[] sums) {
+        int side = SceneGraph.ADMITTED_SIDE;
+        int from = 0;
+        for (int plane = 0; plane < 4; plane++) {
+            for (int x = 1; x <= side; x++) {
+                int to = (plane * GpuCamera.DRAWN_SIDE + x) * GpuCamera.DRAWN_SIDE;
+                int row = 0;
+                for (int y = 1; y <= side; y++) {
+                    row += admitted[from++];
+                    sums[to + y] = sums[to + y - GpuCamera.DRAWN_SIDE] + row;
+                }
+            }
+        }
     }
 
     /**
@@ -251,6 +287,7 @@ final class GpuRenderer {
      */
     static void abort() {
         recording = null;
+        leavingOut = false;
         failure = null;
     }
 

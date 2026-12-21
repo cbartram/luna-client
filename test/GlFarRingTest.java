@@ -21,7 +21,8 @@ import org.lwjgl.opengl.GL33C;
 /**
  * Draws a {@link FarRing} with {@link GlBackend} and compares it with what the client's own {@link SceneGraph} and
  * {@link Model} make of the same faces: where the corners land, which faces they leave out for looking away, and the
- * colours. Also checks what the ring adds to a picture: the order by depth, transparent faces, hidden planes, the recorded
+ * colours. Also checks what the ring adds to a picture: the order by depth, transparent faces, hidden planes, the objects it
+ * leaves to the scene, the recorded
  * triangles on top of it, that nothing is missing because its chunk was left out, and that nothing is left of the ring once
  * it is gone. Needs a GPU, see {@link GpuTests}.
  *
@@ -276,6 +277,7 @@ public final class GlFarRingTest {
                     culling();
                     recordedOnTop();
                     planes();
+                    seam();
                     farPlane();
                     nothingLeft();
                     close();
@@ -1263,6 +1265,99 @@ public final class GlFarRingTest {
                     + drawn(picture) + " pixels");
         }
         System.out.println("Planes: with the render plane at 0 to 3, the quads up to that plane are drawn and no others");
+    }
+
+    /** An object of {@link #seam}: the first and the last tile it stands on, counted from the corner of the scene. */
+    private record Stands(int minX, int minY, int maxX, int maxY, int arrayPlane, boolean ground) {
+
+        /** Whether the scene can have it and drew one of its tiles, counted one by one. */
+        boolean drawnByScene(byte[] admitted) {
+            if (ground || minX < 1 || minY < 1 || minX > SIDE - 2 || minY > SIDE - 2 || maxX >= SIDE || maxY >= SIDE) return false;
+            for (int x = minX; x <= maxX; x++)
+                for (int y = minY; y <= maxY; y++) if (admitted[(arrayPlane * SIDE + x) * SIDE + y] != 0) return true;
+            return false;
+        }
+    }
+
+    /**
+     * The ring leaves out the objects that the scene drew, and nothing else. The picture has to be that of a ring that only
+     * has the others. First some objects whose answer is known, and then many on random tiles.
+     */
+    private static void seam() throws IOException {
+        size(512, 334);
+        new View(6600, -500, 5800, 0, 200, 512, 3).use();
+        byte[] admitted = new byte[4 * SIDE * SIDE];
+        admitted[(SIDE + 40) * SIDE + 50] = 1;
+        for (int along = 0; along < SIDE; along++) {
+            admitted[along] = admitted[along * SIDE] = 1;
+            admitted[(SIDE - 1) * SIDE + along] = admitted[along * SIDE + SIDE - 1] = 1;
+        }
+        Stands[] known = {
+                new Stands(40, 50, 40, 50, 1, false), new Stands(40, 50, 42, 53, 1, false),
+                new Stands(38, 47, 40, 50, 1, false), new Stands(39, 49, 41, 51, 1, false),
+                new Stands(101, 60, 103, 61, 0, false), new Stands(60, 102, 60, 103, 0, false),
+                // From here on it is up to the ring.
+                new Stands(41, 50, 41, 50, 1, false), new Stands(37, 47, 39, 50, 1, false),
+                new Stands(38, 47, 40, 49, 1, false), new Stands(40, 50, 40, 50, 0, false),
+                new Stands(40, 50, 40, 50, 2, false), new Stands(40, 50, 40, 50, 1, true),
+                new Stands(0, 30, 0, 30, 0, false), new Stands(30, 103, 31, 103, 0, false),
+                new Stands(102, 60, 104, 61, 0, false), new Stands(-1, 30, 1, 30, 0, false),
+                new Stands(140, 50, 140, 50, 1, false), new Stands(-60, -60, -58, -58, 1, false)};
+        for (int index = 0; index < known.length; index++)
+            check(known[index].drawnByScene(admitted) == index < 6, "the fixture knows the rule for " + known[index]);
+        same("seam", known, admitted);
+
+        Random random = new Random(59);
+        int left = 0;
+        int drawn = 0;
+        for (int count = 0; count < 300; count++) {
+            int density = new int[] {2, 20, 300}[count % 3];
+            for (int index = 0; index < admitted.length; index++) admitted[index] = (byte) (random.nextInt(density) == 0 ? 1 : 0);
+            Stands[] objects = new Stands[known.length];
+            for (int index = 0; index < objects.length; index++) {
+                int minX = random.nextInt(4) == 0 ? random.nextInt(SIDE + 8) - 4 : random.nextInt(SIDE);
+                int minY = random.nextInt(4) == 0 ? SIDE - 1 - random.nextInt(4) : random.nextInt(SIDE);
+                objects[index] = new Stands(minX, minY, minX + random.nextInt(4), minY + random.nextInt(4),
+                        random.nextInt(4), random.nextInt(10) == 0);
+                if (objects[index].drawnByScene(admitted)) left++;
+                else drawn++;
+            }
+            same("seam-" + count, objects, admitted);
+        }
+        check(drawn(ring(seamRing(known, null), 0)) > drawn(ring(seamRing(new Stands[0], null), 0)) + 10_000,
+                "all are drawn if the scene does not say what it drew");
+        check(left > 500 && drawn > 500, "both happen: " + left + ", " + drawn);
+        System.out.println("Seam: of 5,400 objects the ring leaves " + left + " to the scene, draws " + drawn
+                + " and gets none wrong, on the scene's edges, over several tiles and on all planes");
+    }
+
+    private static void same(String name, Stands[] objects, byte[] admitted) throws IOException {
+        SceneGraph.setFarRingDrawn(true);
+        System.arraycopy(admitted, 0, SceneGraph.admittedTiles(), 0, admitted.length);
+        int[] picture = ring(seamRing(objects, null), 0);
+        SceneGraph.setFarRingDrawn(false);
+        int[] expected = ring(seamRing(objects, admitted), 0);
+        boolean right = Arrays.equals(expected, picture);
+        if (name.equals("seam") || !right) GpuTests.save(PICTURES, name, expected, picture, width, 0);
+        check(right, different(expected, picture) + " pixels are wrong in " + name + ": " + Arrays.toString(objects));
+    }
+
+    /** A quad for each object beside each other, or only for those that the scene did not draw if there is a mask. */
+    private static FarRing seamRing(Stands[] objects, byte[] admitted) {
+        FarRing.Builder builder = new FarRing.Builder().chunk(MIDDLE_CHUNK_X, MIDDLE_CHUNK_Y).terrain(0, 0);
+        Quad.wall(6140, 6150, 6700, -300, 0, FLAT, WHITE).add(builder);
+        for (int index = 0; index < objects.length; index++) {
+            Stands object = objects[index];
+            if (admitted != null && object.drawnByScene(admitted)) continue;
+            if (object.ground) builder.terrain(0, object.arrayPlane);
+            else builder.scenery(0, object.arrayPlane, BASE_X + object.minX, BASE_Y + object.minY, BASE_X + object.maxX,
+                    BASE_Y + object.maxY);
+            int west = 6170 + index % 6 * 145;
+            int bottom = -index / 6 * 90;
+            Quad.wall(west, west + 120, 6700, bottom - 70, bottom, index % 2 == 0 ? FLAT : GOURAUD, RED + index)
+                    .add(builder, index % 5 == 0 ? 100 : 0);
+        }
+        return builder.build();
     }
 
     /**

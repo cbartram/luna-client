@@ -37,6 +37,8 @@ final class GlBackend implements GpuBackend {
     private static final int PALETTE_UNIT = 0;
     private static final int TEXTURE_UNIT = 1;
     private static final int BASIS_UNIT = 2;
+    /** For {@link GlFarRing} alone. */
+    static final int DRAWN_TILES_UNIT = 3;
 
     private static final String HEADER = "#version 330 core\n"
             + "const int GOURAUD = " + GpuTriangleStream.GOURAUD + ";\n"
