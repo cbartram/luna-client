@@ -139,7 +139,7 @@ public final class GpuWorldPassTest {
         GpuRenderer.setOpener(() -> backend);
         bind(viewport.width / 2, viewport.height / 2);
         Arrays.fill(viewport.pixels, SENTINEL);
-        check(GpuRenderer.render(viewport.pixels, viewport.width, viewport.height, 4, false, () -> {
+        check(GpuRenderer.render(viewport.pixels, viewport.width, viewport.height, 4, false, new GpuCamera(), () -> {
             traverse();
             check(Arrays.stream(viewport.pixels).allMatch(pixel -> pixel == SENTINEL), "the pass leaves the screen alone");
         }), "the GPU draws: " + GpuRenderer.status());
@@ -268,6 +268,7 @@ public final class GpuWorldPassTest {
         }
         check(GpuRenderer.status().contains("NVIDIA Fake") && GpuRenderer.status().contains("3.3.0"),
                 "the status names the GPU: " + GpuRenderer.status());
+        camera(opened.get(0));
         client.settings.gpuRenderer = false;
         frame(false);
         check(opened.get(0).closed == 1 && GpuRenderer.available() && GpuRenderer.takeNotice() == null,
@@ -279,6 +280,28 @@ public final class GpuWorldPassTest {
         check(opened.get(1).closed == 1 && !GpuRenderer.status().contains("NVIDIA"), "logging out closes it");
         frame(true);
         check(opened.size() == 3, "and logging in opens it again");
+    }
+
+    /** Every frame hands over where the client's camera is, and the ring and the sky stay as they are. */
+    private static void camera(FakeBackend backend) {
+        check(backend.camera.equals(List.of(CAMERA_X, CAMERA_HEIGHT, CAMERA_Y, 0, PITCH, 0, 3168, 3176)),
+                "the camera of the frame: " + backend.camera);
+        set("anInt1216", CAMERA_X + 5);
+        set("anInt1217", CAMERA_HEIGHT - 7);
+        set("anInt1218", CAMERA_Y + 11);
+        set("anInt1219", PITCH - 13);
+        set("anInt1220", 17);
+        game.topLeftTileY = 3184;
+        bind(200, 200);
+        game.drawWorldScene(2);
+        check(backend.camera.equals(List.of(CAMERA_X + 5, CAMERA_HEIGHT - 7, CAMERA_Y + 11, 17, PITCH - 13, 2, 3168, 3184)),
+                "the camera of the next frame: " + backend.camera);
+        set("anInt1216", CAMERA_X);
+        set("anInt1217", CAMERA_HEIGHT);
+        set("anInt1218", CAMERA_Y);
+        set("anInt1219", PITCH);
+        set("anInt1220", 0);
+        game.topLeftTileY = 3176;
     }
 
     /** A whole frame of a player in the world, from the client's own start of it. */
@@ -514,6 +537,8 @@ public final class GpuWorldPassTest {
         set("anInt1218", CAMERA_Y);
         set("anInt1219", PITCH);
         set("anInt1220", 0);
+        game.topLeftTileX = 3168;
+        game.topLeftTileY = 3176;
         set("sceneGraph", scene);
         Model.isPickingEnabled = true;
     }
@@ -692,6 +717,8 @@ public final class GpuWorldPassTest {
         private boolean removeBanding;
         private int answered;
         private int closed;
+        /** What the last picture was drawn with: the camera's position, angles, plane and scene. */
+        private List<Integer> camera;
 
         @Override
         public String vendor() {
@@ -722,7 +749,7 @@ public final class GpuWorldPassTest {
         /** Like a real one, it can have written a part of the picture before it fails. */
         @Override
         public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding,
-                int centreX, int centreY, int projectionScale, int[] target) {
+                int centreX, int centreY, int projectionScale, GpuCamera camera, int[] target) {
             check(closed == 0, "a closed backend is not drawn with");
             if (failure != null) {
                 Arrays.fill(target, 0, width * height / 2, 0xff00ff);
@@ -741,7 +768,13 @@ public final class GpuWorldPassTest {
                         + GpuTriangleStream.FACE_OFFSET) & GpuTriangleStream.KIND_MASK);
             this.samples = samples;
             this.removeBanding = removeBanding;
+            this.camera = List.of(camera.x, camera.height, camera.y, camera.yaw, camera.pitch, camera.renderPlane,
+                    camera.baseX, camera.baseY);
             Arrays.fill(target, 0, width * height, PICTURE);
+        }
+
+        @Override
+        public void setFarRing(FarRing ring) {
         }
 
         @Override

@@ -29,11 +29,12 @@ final class GpuRenderer {
     static void prepareFrame(boolean wanted) {
     }
 
-    static boolean render(int[] target, int width, int height, int samples, boolean removeBanding, Runnable worldPass) {
+    static boolean render(int[] target, int width, int height, int samples, boolean removeBanding, GpuCamera camera,
+            Runnable worldPass) {
         return false;
     }
 
-    static boolean begin(int width, int height, int samples, boolean removeBanding) {
+    static boolean begin(int width, int height, int samples, boolean removeBanding, GpuCamera camera) {
         return false;
     }
 
@@ -70,6 +71,9 @@ final class GpuRenderer {
     }
 
     static void paletteChanged() {
+    }
+
+    static void setFarRing(FarRing ring) {
     }
 
     static void shutdown() {

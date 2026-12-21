@@ -260,7 +260,7 @@ public final class GlBandingTest {
         int[] pixels = new int[width * height];
         Drawable.putPixels(width, height, pixels);
         ThreeDimensionalCanvas.init3D(width, height);
-        check(GpuRenderer.begin(width, height, samples, removeBanding), "a pass starts");
+        check(GpuRenderer.begin(width, height, samples, removeBanding, new GpuCamera()), "a pass starts");
         scene.draw();
         GpuRenderer.end(pixels);
         return pixels;
@@ -318,7 +318,7 @@ public final class GlBandingTest {
     private static int[] draw(GpuTriangleStream stream, int samples, boolean removeBanding) {
         int[] pixels = new int[width * height];
         Arrays.fill(pixels, 0x5a5a5a5a);
-        backend.draw(stream, width, height, samples, removeBanding, width / 2, height / 2, 512, pixels);
+        backend.draw(stream, width, height, samples, removeBanding, width / 2, height / 2, 512, new GpuCamera(), pixels);
         return pixels;
     }
 

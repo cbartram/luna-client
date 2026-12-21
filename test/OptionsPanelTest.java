@@ -16,8 +16,9 @@ import java.util.Set;
 /**
  * Checks the settings panel that replaces the options tab: where each row and part is hit, scrolling, what using each
  * kind of row does, text that wraps and changes, drawing and clipping, the real pages, that the server rows click the
- * options tab's own buttons, that the client rows apply and persist, what the GPU page and the chat say in each state of
- * the GPU renderer, and that the menu offers and runs the element under the mouse.
+ * options tab's own buttons, that the client rows apply and persist, how the presets and sliders of the sky work
+ * together, what the GPU page and the chat say in each state of the GPU renderer, and that the menu offers and runs the
+ * element under the mouse.
  */
 public final class OptionsPanelTest {
     private static final int SENTINEL = 0x00ff00ff;
@@ -52,6 +53,8 @@ public final class OptionsPanelTest {
                 pages();
                 serverRows(configurationFixture);
                 clientRows(configurationFixture);
+                farRows(configurationFixture);
+                skyRows(configurationFixture);
                 gpuStatus();
                 gpuNotice();
                 shown();
@@ -393,6 +396,7 @@ public final class OptionsPanelTest {
         List<String> pages = new ArrayList<>(titles);
         pages.add(OptionsPages.XP_DROPS);
         pages.add(OptionsPages.GPU);
+        pages.add(OptionsPages.SKY);
         for (String title : pages) {
             openPage(panel, title);
             for (int index = 0; index < panel.page().rows.size(); index++) {
@@ -413,7 +417,7 @@ public final class OptionsPanelTest {
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
                 "F12", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
                 "Skill icons", "Transparent side panel", "Keys close side panel", "GPU renderer", "Anti aliasing",
-                "Remove color banding")) {
+                "Remove color banding", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");
@@ -430,6 +434,11 @@ public final class OptionsPanelTest {
         switch (title) {
             case OptionsPages.XP_DROPS -> openNested(panel, "Interfaces", "XP drop setup", title);
             case OptionsPages.GPU -> openNested(panel, "Display", "GPU renderer", title);
+            case OptionsPages.SKY -> {
+                openPage(panel, OptionsPages.GPU);
+                panel.use(OptionsRows.button(panel, OptionsPages.SKY), false);
+                check(panel.page().title.equals(title), "the button on the GPU page opens " + title);
+            }
             default -> OptionsRows.open(panel, title);
         }
     }
@@ -653,6 +662,148 @@ public final class OptionsPanelTest {
         check(!client.settings.gpuRenderer && !ClientSettings.load().gpuRenderer, "the GPU renderer turns off again");
     }
 
+    /** The slider of the GPU page picks Off or one of ten distances and leaves the Display page's distance alone. */
+    private static void farRows(ClientConfigurationFixture fixture) throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        int increase = SceneGraph.getResizableDrawDistanceIncrease();
+        openPage(panel, OptionsPages.GPU);
+        int far = OptionsRows.row(panel, "Far draw distance");
+        OptionsPanel.Row row = panel.page().rows.get(far);
+        check(Arrays.equals(row.names, new String[] {"Off", "60 tiles", "70 tiles", "80 tiles", "90 tiles", "100 tiles",
+                "110 tiles", "120 tiles", "130 tiles", "140 tiles", "150 tiles"}), "the distances: " + Arrays.toString(row.names));
+        check(row.index() == 0 && client.settings.farDrawDistance == 0, "the far draw distance starts off");
+        for (int step : new int[] {10, 1, 5, 0, 3}) {
+            panel.use(far * OptionsPanel.PARTS + step, false);
+            int tiles = step == 0 ? 0 : 50 + step * 10;
+            check(client.settings.farDrawDistance == tiles && row.index() == step
+                    && ClientSettings.load().farDrawDistance == tiles, "step " + step + " is " + tiles + " tiles and saved");
+        }
+        check(SceneGraph.getResizableDrawDistanceIncrease() == increase
+                && ClientConfigurationFixture.read(fixture.path()).getProperty("drawDistance").equals(String.valueOf(increase)),
+                "the Display page's draw distance stays");
+        check(gpuTexts(panel).contains("the Display page's draw distance waits until it is Off"),
+                "the page says what becomes of the other draw distance");
+        for (int tiles : new int[] {-10, 10, 50, 65, 155, 160})
+            refused(() -> game.setFarDrawDistance(tiles), "a far draw distance of " + tiles);
+        for (int tiles : new int[] {-1, 31}) refused(() -> game.setFogDepth(tiles), "a fog of " + tiles);
+        for (int rgb : new int[] {-1, 0x1000000}) refused(() -> game.setSkyColour(rgb), "a sky of " + rgb);
+        check(client.settings.farDrawDistance == 80 && game.outBuffer.position == 0,
+                "a refused value changes nothing, and nothing is sent to the server");
+    }
+
+    private static void refused(Runnable change, String what) {
+        try {
+            change.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError(what + " was accepted");
+    }
+
+    /** The presets set the sliders, a slider changes only its own channel, and any other colour is Custom. */
+    private static void skyRows(ClientConfigurationFixture fixture) throws Exception {
+        OptionsPanel panel = newClient().optionsPanel();
+        openPage(panel, OptionsPages.SKY);
+        int colour = OptionsRows.row(panel, "Sky colour");
+        OptionsPanel.Row preset = panel.page().rows.get(colour);
+        check(preset.index() == 1 && preset.names[1].equals("Day"), "the day sky is the default");
+        int[] colours = {0x000000, 0x87b4dc, 0xc8dceb, 0x8c9196, 0xc8825a, 0x141c30};
+        String[] names = {"Black", "Day", "Pale", "Overcast", "Dusk", "Night", "Custom"};
+        check(Arrays.equals(preset.names, names), "the names of the presets");
+        for (int index = 0; index < colours.length; index++) {
+            panel.use(colour * OptionsPanel.PARTS + OptionsPanel.SELECT + index, false);
+            check(client.settings.skyColour == colours[index] && preset.index() == index
+                    && ClientSettings.load().skyColour == colours[index], names[index] + " is picked and saved");
+            check(shownChannels(panel) == 3, "the sliders are at the steps nearest to " + names[index]);
+        }
+
+        // both arrows go all the way round, although Custom keeps the colour of the preset before it
+        for (int arrow : new int[] {OptionsPanel.NEXT, OptionsPanel.PREVIOUS}) {
+            Set<Integer> seen = new HashSet<>();
+            for (int click = 0; click < names.length; click++) {
+                int before = client.settings.skyColour;
+                panel.use(colour * OptionsPanel.PARTS + arrow, false);
+                seen.add(preset.index());
+                check(client.settings.skyColour == (preset.index() == colours.length ? before : colours[preset.index()]),
+                        "an arrow picks " + names[preset.index()]);
+            }
+            check(seen.size() == names.length, "an arrow reaches every value: " + seen);
+        }
+
+        // Custom goes with the colour it was picked for, so sliders that end at another preset show that one
+        panel.use(colour * OptionsPanel.PARTS + OptionsPanel.SELECT + 1, false);
+        panel.use(colour * OptionsPanel.PARTS + OptionsPanel.SELECT + colours.length, false);
+        check(client.settings.skyColour == colours[1] && preset.index() == colours.length, "Day can be called Custom");
+        for (String channel : new String[] {"Red", "Green", "Blue"})
+            panel.use(OptionsRows.element(panel, channel, 0), false);
+        check(client.settings.skyColour == 0 && preset.index() == 0, "black is Black: " + names[preset.index()]);
+
+        int[] values = new int[32];
+        for (int step = 0; step < values.length; step++) values[step] = Math.round(step * 255 / 31f);
+        check(values[0] == 0 && values[31] == 255, "a slider reaches both ends");
+        for (int value = 0; value < 256; value++) {
+            int shown = OptionsPages.channelValue(OptionsPages.channelStep(value));
+            for (int other : values)
+                check(Math.abs(shown - value) <= Math.abs(other - value), value + " is shown as " + shown + ", not " + other);
+        }
+
+        // a colour typed into the file
+        String[] channels = {"Red", "Green", "Blue"};
+        Properties file = ClientConfigurationFixture.read(fixture.path());
+        file.setProperty("skyColour", "#87b4dd");
+        ClientConfigurationFixture.write(fixture.path(), file);
+        client.settings = ClientSettings.load();
+        panel = newClient().optionsPanel();
+        openPage(panel, OptionsPages.SKY);
+        check(panel.page().rows.get(colour).index() == colours.length && client.settings.skyColour == 0x87b4dd,
+                "a typed colour beside a preset is Custom");
+        panel.use(colour * OptionsPanel.PARTS + OptionsPanel.SELECT + colours.length, false);
+        for (String channel : channels) {
+            int row = OptionsRows.row(panel, channel);
+            panel.use(row * OptionsPanel.PARTS + panel.page().rows.get(row).index(), false);
+        }
+        check(client.settings.skyColour == 0x87b4dd, "it stays exact until a slider moves");
+        int expected = 0x87b4dd;
+        for (int channel = 0; channel < channels.length; channel++) {
+            int shift = 16 - 8 * channel;
+            for (int step : new int[] {0, 31, 7}) {
+                panel.use(OptionsRows.element(panel, channels[channel], step), false);
+                expected = expected & ~(0xff << shift) | values[step] << shift;
+                check(client.settings.skyColour == expected && ClientSettings.load().skyColour == expected,
+                        channels[channel] + " " + values[step] + " changes nothing else: "
+                                + Integer.toHexString(client.settings.skyColour));
+            }
+        }
+        for (int channel = 0; channel < channels.length; channel++)
+            panel.use(OptionsRows.element(panel, channels[channel], 0), false);
+        check(client.settings.skyColour == 0 && panel.page().rows.get(colour).index() == 0,
+                "sliders that end at a preset show its name");
+
+        int fog = OptionsRows.row(panel, "Fog depth");
+        String[] depths = panel.page().rows.get(fog).names;
+        check(depths.length == 31 && depths[0].equals("Off") && depths[1].equals("1 tile") && depths[30].equals("30 tiles")
+                && panel.page().rows.get(fog).index() == 10, "31 depths, ten tiles to start with");
+        for (int depth : new int[] {30, 0, 1}) {
+            panel.use(fog * OptionsPanel.PARTS + depth, false);
+            check(client.settings.fogDepth == depth && ClientSettings.load().fogDepth == depth, "a fog of " + depth);
+        }
+        check(gpuTexts(panel).equals("The sky shows above ground while the far draw distance is on.\n"),
+                "the page says when the sky shows");
+    }
+
+    /** How many of the three colour sliders show the value nearest to the saved one. */
+    private static int shownChannels(OptionsPanel panel) {
+        int right = 0;
+        String[] channels = {"Red", "Green", "Blue"};
+        for (int channel = 0; channel < channels.length; channel++) {
+            OptionsPanel.Row row = panel.page().rows.get(OptionsRows.row(panel, channels[channel]));
+            int value = client.settings.skyColour >> 16 - 8 * channel & 0xff;
+            if (Math.abs(Integer.parseInt(row.names[row.index()]) - value) <= 4) right++;
+        }
+        return right;
+    }
+
     /** The GPU page says which GPU draws with how many samples, or why none does, without being told of a change. */
     private static void gpuStatus() throws Exception {
         client game = newClient();
@@ -725,7 +876,7 @@ public final class OptionsPanelTest {
 
     /** A world pass without a world. */
     private static void frame(int samples) {
-        GpuRenderer.render(new int[12], 4, 3, samples, false, () -> { });
+        GpuRenderer.render(new int[12], 4, 3, samples, false, new GpuCamera(), () -> { });
     }
 
     /** The player reads once in the chat that the GPU is untested, and why the renderer was switched off. */
@@ -833,8 +984,12 @@ public final class OptionsPanelTest {
 
         @Override
         public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding,
-                int centreX, int centreY, int projectionScale, int[] target) {
+                int centreX, int centreY, int projectionScale, GpuCamera camera, int[] target) {
             this.samples = Math.min(samples, most);
+        }
+
+        @Override
+        public void setFarRing(FarRing ring) {
         }
 
         @Override
@@ -1013,6 +1168,9 @@ public final class OptionsPanelTest {
         openPage(panel, OptionsPages.XP_DROPS);
         check(panel.overflow(small, bold) == null, "the XP drops page's text fits: " + panel.overflow(small, bold));
         gpuPageFits(game, small, regular, bold);
+        openPage(panel, OptionsPages.SKY);
+        game.aStringArray1298 = new String[100];
+        check(fits(panel, game, small, bold), "the text of the sky page fits: " + panel.overflow(small, bold));
     }
 
     /**

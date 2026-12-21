@@ -32,6 +32,10 @@ final class GpuRenderer {
     private static int height;
     private static int samples;
     private static boolean removeBanding;
+    private static GpuCamera camera;
+
+    /** Outlives the backend, because the client builds it before there is one and keeps it when one is closed. */
+    private static FarRing farRing;
 
     private GpuRenderer() {
     }
@@ -95,13 +99,15 @@ final class GpuRenderer {
      * Runs the world pass with the GPU as its renderer and writes the picture into {@code target}. A failure, wherever
      * it happens, disables the renderer and is not thrown.
      *
+     * @param camera from where the pass sees the world.
      * @param worldPass draws the world through the fillers in {@link ThreeDimensionalCanvas}. It also finds the models
      *         under the mouse, which are forgotten if this returns false, because the next try finds them again.
      * @return false if the caller has to draw the frame in software. {@code target} may hold part of a picture then.
      */
-    static boolean render(int[] target, int width, int height, int samples, boolean removeBanding, Runnable worldPass) {
+    static boolean render(int[] target, int width, int height, int samples, boolean removeBanding, GpuCamera camera,
+            Runnable worldPass) {
         try {
-            if (!begin(width, height, samples, removeBanding)) return false;
+            if (!begin(width, height, samples, removeBanding, camera)) return false;
             worldPass.run();
             end(target);
             return true;
@@ -120,9 +126,10 @@ final class GpuRenderer {
      *
      * @param samples the wanted samples per pixel, 0 for no anti aliasing.
      * @param removeBanding whether the shades of a face run into each other without visible steps.
+     * @param camera from where the pass sees the world. It is read when the pass ends.
      * @return false if the caller has to draw in software.
      */
-    static boolean begin(int width, int height, int samples, boolean removeBanding) {
+    static boolean begin(int width, int height, int samples, boolean removeBanding, GpuCamera camera) {
         abort();
         if (!available() || backend == null && !open()) return false;
         if (recorder == null) recorder = new GpuTriangleStream();
@@ -131,6 +138,7 @@ final class GpuRenderer {
         GpuRenderer.height = height;
         GpuRenderer.samples = samples;
         GpuRenderer.removeBanding = removeBanding;
+        GpuRenderer.camera = camera;
         recording = recorder;
         return true;
     }
@@ -153,6 +161,7 @@ final class GpuRenderer {
             System.out.println("The GPU renderer runs on " + status());
             if (verdict.level() == GpuSupport.Level.UNTESTED) notice = "The GPU renderer is on. " + verdict.reason();
         }
+        if (farRing != null) backend.setFarRing(farRing);
         return true;
     }
 
@@ -226,7 +235,7 @@ final class GpuRenderer {
         if (thrown instanceof Error error) throw error;
         if (thrown != null) throw (RuntimeException) thrown;
         backend.draw(recorded, width, height, samples, removeBanding, ThreeDimensionalCanvas.halfParentWidth,
-                ThreeDimensionalCanvas.halfParentHeight, ThreeDimensionalCanvas.projectionScale, target);
+                ThreeDimensionalCanvas.halfParentHeight, ThreeDimensionalCanvas.projectionScale, camera, target);
     }
 
     /**
@@ -243,6 +252,7 @@ final class GpuRenderer {
      */
     static void disable(String reason) {
         Throwable thrown = close();
+        farRing = null;
         if (disabled != null) return;
         // The log of a driver can have several lines.
         disabled = reason == null ? "The GPU renderer failed without giving a reason."
@@ -312,10 +322,23 @@ final class GpuRenderer {
     }
 
     /**
+     * Gives the backend the world around the scene, or takes it away. The ring is kept for every backend that is opened
+     * later, so a logout closes the backend and leaves the ring. Only another call replaces it, and a failure that turns
+     * the renderer off for the session forgets it, because it is large and nothing can draw it any more.
+     *
+     * @param ring the ring, or null for none.
+     */
+    static void setFarRing(FarRing ring) {
+        farRing = disabled == null ? ring : null;
+        if (backend != null) backend.setFarRing(ring);
+    }
+
+    /**
      * Frees everything when the client closes. Can be called more than once, and without a backend.
      */
     static void shutdown() {
         release();
+        farRing = null;
     }
 
     /**
@@ -324,6 +347,7 @@ final class GpuRenderer {
     static void setBackend(GpuBackend backend) {
         abort();
         GpuRenderer.backend = backend;
+        farRing = null;
         opener = null;
         started = backend != null;
         recorder = null;

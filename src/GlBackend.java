@@ -214,6 +214,8 @@ final class GlBackend implements GpuBackend {
     /** Asks the GPU for the time it spends on the drawing, only while a performance capture runs. */
     private final int drawingTimer;
     private boolean paletteStale = true;
+    /** The world around the scene, or null. Nothing draws it yet. */
+    private FarRing farRing;
     private boolean closed;
 
     /**
@@ -347,7 +349,7 @@ final class GlBackend implements GpuBackend {
 
     @Override
     public void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding, int centreX,
-            int centreY, int projectionScale, int[] target) {
+            int centreY, int projectionScale, GpuCamera camera, int[] target) {
         context.check();
         long uploadStarted = ClientPerformance.begin(ClientPerformance.GPU_UPLOAD);
         boolean timed = uploadStarted != 0;
@@ -387,6 +389,11 @@ final class GlBackend implements GpuBackend {
         GL33C.glTexSubImage2D(GL33C.GL_TEXTURE_2D, 0, 0, 0, PALETTE_SIDE, PALETTE_SIDE, GL33C.GL_BGRA,
                 GL33C.GL_UNSIGNED_INT_8_8_8_8_REV, ThreeDimensionalCanvas.anIntArray1548);
         paletteStale = false;
+    }
+
+    @Override
+    public void setFarRing(FarRing ring) {
+        farRing = ring;
     }
 
     @Override

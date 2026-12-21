@@ -537,7 +537,11 @@ public class OnDemandFetcher extends ModelProvider implements Runnable {
 		return anIntArrayArray1377[i].length;
 	}
 
-	public boolean method341(byte abyte0[], int i, int j, int k) {
+	/**
+	 * Synchronized because all calls share one CRC32: the fetcher's own thread checks every file it reads here, and the
+	 * game thread the files that {@code FarSceneFiles} reads.
+	 */
+	public synchronized boolean method341(byte abyte0[], int i, int j, int k) {
 		i = 22 / i;
 		if (abyte0 == null || abyte0.length < 2)
 			return false;

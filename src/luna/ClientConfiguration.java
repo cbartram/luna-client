@@ -15,6 +15,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -34,6 +35,10 @@ public final class ClientConfiguration {
     public static final int XP_DROP_COLOURS = 9;
     /** The samples per pixel the {@code antiAliasing} setting accepts. 0 is off. */
     public static final List<Integer> ANTI_ALIASING_SAMPLES = List.of(0, 2, 4, 8, 16);
+    /** The distances in tiles the {@code farDrawDistance} setting chooses between, besides 0 for off. */
+    public static final int MIN_FAR_DRAW_DISTANCE = 60, MAX_FAR_DRAW_DISTANCE = 150, FAR_DRAW_DISTANCE_STEP = 10;
+    /** The most tiles the {@code fogDepth} setting accepts. 0 is no fog. */
+    public static final int MAX_FOG_DEPTH = 30;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
             "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
@@ -42,7 +47,8 @@ public final class ClientConfiguration {
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
-            "gpuRenderer", "antiAliasing", "removeColorBanding");
+            "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth");
+    private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
     private static ClientConfiguration current;
@@ -63,6 +69,9 @@ public final class ClientConfiguration {
         values.putIfAbsent("gpuRenderer", "false");
         values.putIfAbsent("antiAliasing", "4");
         values.putIfAbsent("removeColorBanding", "false");
+        values.putIfAbsent("farDrawDistance", "0");
+        values.putIfAbsent("skyColour", "#87B4DC");
+        values.putIfAbsent("fogDepth", String.valueOf(DEFAULT_FOG_DEPTH));
         values.putIfAbsent("statusOrbs", "false");
         values.putIfAbsent("transparentChatbox", "false");
         values.putIfAbsent("modernSprites", "false");
@@ -285,6 +294,40 @@ public final class ClientConfiguration {
     }
 
     /**
+     * How many tiles around the camera the GPU renderer draws in the resizable layout: 0 for off, or a multiple of
+     * {@link #FAR_DRAW_DISTANCE_STEP} from {@link #MIN_FAR_DRAW_DISTANCE} to {@link #MAX_FAR_DRAW_DISTANCE}. A saved
+     * number between those counts as the one below it, one above them as the highest, and anything else as off.
+     */
+    public int farDrawDistance() {
+        int tiles = clampedInteger("farDrawDistance", 0, MAX_FAR_DRAW_DISTANCE, 0);
+        return tiles < MIN_FAR_DRAW_DISTANCE ? 0 : tiles - tiles % FAR_DRAW_DISTANCE_STEP;
+    }
+
+    /**
+     * The colour behind the world as 0xRRGGBB, which the settings file holds in the form of {@link #colourName}.
+     */
+    public int skyColour() {
+        String value = string("skyColour");
+        if (!value.matches("#[0-9A-Fa-f]{6}")) throw invalid("skyColour", "must be a colour such as #87B4DC");
+        return Integer.parseInt(value.substring(1), 16);
+    }
+
+    /**
+     * Writes 0xRRGGBB as {@code #RRGGBB}, the form colours have in the settings file.
+     */
+    public static String colourName(int rgb) {
+        return "#" + Integer.toHexString(1 << 24 | rgb & 0xffffff).substring(1).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Over how many tiles the far end of the world fades into the sky colour, from 0 for no fog to
+     * {@link #MAX_FOG_DEPTH}. A number outside of that range is pulled into it.
+     */
+    public int fogDepth() {
+        return clampedInteger("fogDepth", 0, MAX_FOG_DEPTH, DEFAULT_FOG_DEPTH);
+    }
+
+    /**
      * The side tab each F key opens: twelve tab indices from F1, each 0 to 13 or -1 for no tab.
      */
     public TabKeybinds tabKeybinds() {
@@ -387,7 +430,7 @@ public final class ClientConfiguration {
                 case '\r' -> output.append("\\r");
                 case '\t' -> output.append("\\t");
                 case '\f' -> output.append("\\f");
-                case '=', ':', '#', '!' -> output.append('\\').append(character);
+                case '=', ':' -> output.append('\\').append(character);
                 case ' ' -> output.append(index == 0 ? "\\ " : " ");
                 default -> output.append(character);
             }
@@ -459,6 +502,7 @@ public final class ClientConfiguration {
         renderThreads(16);
         integer("supersample", 1, MAX_SUPERSAMPLE);
         antiAliasing();
+        skyColour();
         integer("drawDistance", 0, 27);
         integer("brightness", 1, 4);
         integer("musicVolume", 0, 4);

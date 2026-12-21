@@ -71,6 +71,12 @@ public final class ClientSettings {
     public int antiAliasing = ClientConfiguration.get().antiAliasing();
     /** The GPU renderer blends the shades of a face into each other instead of drawing them as visible bands. */
     public boolean removeColorBanding = ClientConfiguration.get().bool("removeColorBanding");
+    /** How many tiles the GPU renderer draws in the resizable layout, see {@link ClientConfiguration#farDrawDistance}. */
+    public int farDrawDistance = ClientConfiguration.get().farDrawDistance();
+    /** The colour behind the world while the far draw distance is on, 0xRRGGBB. */
+    public int skyColour = ClientConfiguration.get().skyColour();
+    /** The tiles over which the far end of the world fades into the sky colour, 0 for no fog. */
+    public int fogDepth = ClientConfiguration.get().fogDepth();
     /** Where the experience drops rise: 0 at the right of the game view, 1 in its middle, 2 at its left. */
     public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
     /** The font of the experience drops: 0 small, 1 medium, 2 large. */
@@ -129,6 +135,9 @@ public final class ClientSettings {
         settings.gpuRenderer = configuration.bool("gpuRenderer");
         settings.antiAliasing = configuration.antiAliasing();
         settings.removeColorBanding = configuration.bool("removeColorBanding");
+        settings.farDrawDistance = configuration.farDrawDistance();
+        settings.skyColour = configuration.skyColour();
+        settings.fogDepth = configuration.fogDepth();
         settings.xpDropsPosition = configuration.integer("xpDropsPosition", 0, 2);
         settings.xpDropsSize = configuration.integer("xpDropsSize", 0, 2);
         settings.xpDropsSpeed = configuration.integer("xpDropsSpeed", 0, 2);
@@ -167,6 +176,9 @@ public final class ClientSettings {
                     Map.entry("gpuRenderer", String.valueOf(gpuRenderer)),
                     Map.entry("antiAliasing", String.valueOf(antiAliasing)),
                     Map.entry("removeColorBanding", String.valueOf(removeColorBanding)),
+                    Map.entry("farDrawDistance", String.valueOf(farDrawDistance)),
+                    Map.entry("skyColour", ClientConfiguration.colourName(skyColour)),
+                    Map.entry("fogDepth", String.valueOf(fogDepth)),
                     Map.entry("xpDropsPosition", String.valueOf(xpDropsPosition)),
                     Map.entry("xpDropsSize", String.valueOf(xpDropsSize)),
                     Map.entry("xpDropsSpeed", String.valueOf(xpDropsSpeed)),

@@ -90,6 +90,8 @@ public class client extends JagApplet {
     static final int OPTIONS_TAB = 11, OPTIONS_INTERFACE = 904;
     /** Whether this build has the GPU renderer. The browser's, the only one without window modes, has none. */
     static final boolean GPU_RENDERER = WINDOW_MODES;
+    /** The one object that carries the camera of every frame to the GPU renderer. */
+    private static final GpuCamera GPU_CAMERA = new GpuCamera();
     /** The room for a message in the chatbox, which starts four pixels from the edge and has a shadow of one, in pixels. */
     static final int CHAT_TEXT_WIDTH = ClientLayout.CHAT_MESSAGES_WIDTH - 5;
     private static final int MAX_GPU_NOTICE_LINES = 4;
@@ -1125,6 +1127,38 @@ public class client extends JagApplet {
     void setRemoveColorBanding(boolean enabled) {
         if (settings.removeColorBanding == enabled) return;
         settings.removeColorBanding = enabled;
+        settings.save();
+    }
+
+    /**
+     * Picks how many tiles the GPU renderer draws around the camera in the resizable layout and saves the choice.
+     *
+     * @param tiles 0 for off, or a multiple of 10 from 60 to 150
+     */
+    void setFarDrawDistance(int tiles) {
+        if (tiles != 0 && (tiles < ClientConfiguration.MIN_FAR_DRAW_DISTANCE
+                || tiles > ClientConfiguration.MAX_FAR_DRAW_DISTANCE
+                || tiles % ClientConfiguration.FAR_DRAW_DISTANCE_STEP != 0))
+            throw new IllegalArgumentException("The far draw distance must be 0, or 60 to 150 tiles in steps of 10");
+        if (settings.farDrawDistance == tiles) return;
+        settings.farDrawDistance = tiles;
+        settings.save();
+    }
+
+    /** Picks the colour behind the world for the far draw distance, 0xRRGGBB, and saves it. */
+    void setSkyColour(int rgb) {
+        if (rgb < 0 || rgb > 0xffffff) throw new IllegalArgumentException("The sky colour must be 0xRRGGBB");
+        if (settings.skyColour == rgb) return;
+        settings.skyColour = rgb;
+        settings.save();
+    }
+
+    /** Picks over how many tiles the far end of the world fades into the sky colour, 0 to 30, and saves the choice. */
+    void setFogDepth(int tiles) {
+        if (tiles < 0 || tiles > ClientConfiguration.MAX_FOG_DEPTH)
+            throw new IllegalArgumentException("Fog must be 0 to " + ClientConfiguration.MAX_FOG_DEPTH + " tiles deep");
+        if (settings.fogDepth == tiles) return;
+        settings.fogDepth = tiles;
         settings.save();
     }
 
@@ -14772,7 +14806,7 @@ public class client extends JagApplet {
      */
     void drawWorldScene(int renderPlane) {
         if (settings.gpuRenderer && GpuRenderer.render(gameViewportImage.pixels, Drawable.width, Drawable.height,
-                settings.antiAliasing, settings.removeColorBanding,
+                settings.antiAliasing, settings.removeColorBanding, gpuCamera(renderPlane),
                 () -> sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219)))
             return;
         int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
@@ -14781,6 +14815,12 @@ public class client extends JagApplet {
             renderWorldScene(renderPlane);
         } else
             SceneSupersampler.render(gameViewportImage, supersample, () -> renderWorldScene(renderPlane));
+    }
+
+    /** The camera of this frame. Its ring, fog and sky stay as they were set. */
+    private GpuCamera gpuCamera(int renderPlane) {
+        GPU_CAMERA.set(anInt1216, anInt1217, anInt1218, anInt1220, anInt1219, renderPlane, topLeftTileX, topLeftTileY);
+        return GPU_CAMERA;
     }
 
     /**

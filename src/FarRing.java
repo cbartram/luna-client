@@ -1,0 +1,334 @@
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * The terrain and scenery around the scene as triangles in world coordinates, which a {@link GpuBackend} uploads once
+ * and draws with a camera of its own. A {@link Builder} makes it, and nothing changes it afterwards.
+ *
+ * <h2>Vertices</h2>
+ * {@link #vertices()} holds three vertices per triangle, for all kinds in one format of {@value #VERTEX_BYTES} bytes in
+ * native byte order:
+ * <table>
+ * <caption>One vertex</caption>
+ * <tr><th>Offset</th><th>Type</th><th>Content</th></tr>
+ * <tr><td>{@value #POSITION_OFFSET}</td><td>three ints</td><td>The world x, the height and the world y in 1/128 tile: the
+ * world tile times 128 plus the place in the tile. Heights grow downwards, as they do everywhere in the client. As ints,
+ * so that a shader can subtract the camera without losing anything.</td></tr>
+ * <tr><td>{@value #VALUE_OFFSET}</td><td>float</td><td>The value to interpolate. Gouraud: the index into the palette
+ * {@link ThreeDimensionalCanvas#anIntArray1548}. Texture: the shade, 0 to 127, darker as it grows. Flat: 0.</td></tr>
+ * <tr><td>{@value #DATA_OFFSET}</td><td>int</td><td>Flat: the colour, 0xRRGGBB. Texture: the texture id. Gouraud:
+ * 0.</td></tr>
+ * <tr><td>{@value #FACE_OFFSET}</td><td>unsigned int</td><td>Bits 0 and 1: the kind, {@link GpuTriangleStream#GOURAUD},
+ * {@link GpuTriangleStream#FLAT} or {@link GpuTriangleStream#TEXTURE}. Bits 2 to 10: the transparency, 0 (opaque) to 256
+ * (invisible). Bit 11: set for scenery, not set for terrain. Bits 12 and 13: the logical plane of the tile,
+ * {@link Tile#anInt1411}, which decides whether a roof hides it. Bits 14 and 15: the plane the tile has in the arrays of
+ * the scene, which a bridge makes a different one. Bits 16 to 19: the priority of the face in its model, 0 for
+ * terrain.</td></tr>
+ * <tr><td>{@value #TEXEL_OFFSET}</td><td>two floats</td><td>Texture: u and v in texels, 0 to 128 over the texture. Others:
+ * 0.</td></tr>
+ * <tr><td>{@value #FOOTPRINT_OFFSET}</td><td>four shorts</td><td>Scenery: the world tiles its object stands on, as the
+ * lowest x, lowest y, highest x and highest y, all four included. Terrain: 0.</td></tr>
+ * </table>
+ * Everything but the position, the value and the texel is the same for all three vertices of a triangle. They are in the
+ * order the software renderer has them in, which tells the front of a face from its back.
+ *
+ * <h2>Chunks</h2>
+ * All opaque triangles come first and all transparent ones after them, and in both parts the triangles of a chunk of 8 by
+ * 8 tiles are next to each other. {@link #chunks()} says where, in the order the chunks were built in. Together its
+ * chunks cover every triangle once. A chunk without any triangle is not listed.
+ */
+final class FarRing {
+
+    static final int VERTEX_BYTES = 40;
+    static final int POSITION_OFFSET = 0;
+    static final int VALUE_OFFSET = 12;
+    static final int DATA_OFFSET = 16;
+    static final int FACE_OFFSET = 20;
+    static final int TEXEL_OFFSET = 24;
+    static final int FOOTPRINT_OFFSET = 32;
+
+    static final int KIND_MASK = GpuTriangleStream.KIND_MASK;
+    static final int TRANSPARENCY_SHIFT = GpuTriangleStream.TRANSPARENCY_SHIFT;
+    static final int TRANSPARENCY_MASK = GpuTriangleStream.TRANSPARENCY_MASK;
+    static final int SCENERY_BIT = 1 << 11;
+    static final int LOGICAL_PLANE_SHIFT = 12;
+    static final int ARRAY_PLANE_SHIFT = 14;
+    static final int PLANE_MASK = 0x3;
+    static final int PRIORITY_SHIFT = 16;
+    static final int PRIORITY_MASK = 0xf;
+
+    /** The tiles along one side of a chunk. */
+    static final int CHUNK_TILES = 8;
+
+    private static final int TRIANGLE_BYTES = 3 * VERTEX_BYTES;
+
+    private static long lastGeneration;
+
+    private final ByteBuffer vertices;
+    private final int triangles;
+    private final List<Chunk> chunks;
+    private final long generation;
+
+    private FarRing(ByteBuffer vertices, int triangles, List<Chunk> chunks) {
+        this.vertices = vertices;
+        this.triangles = triangles;
+        this.chunks = chunks;
+        generation = ++lastGeneration;
+    }
+
+    /**
+     * One entry of the chunk table. The numbers of triangles count from the start of the ring, so the first vertex of a
+     * triangle is three times its number.
+     *
+     * @param x the world tile x of the chunk divided by 8. Its triangles belong to its tiles, but an object can reach past
+     *         the edge of its tile.
+     * @param y the world tile y of the chunk divided by 8.
+     * @param firstOpaque the first opaque triangle, which means nothing if there are none. The same goes for the
+     *         transparent ones.
+     * @param minHeight the lowest number among the heights of its vertices, which is the highest point.
+     * @param maxHeight the highest number, which is the lowest point.
+     * @param textures bit {@code n} is set if a triangle has the texture {@code n}.
+     */
+    record Chunk(int x, int y, int firstOpaque, int opaqueCount, int firstTransparent, int transparentCount,
+            int minHeight, int maxHeight, long textures) { }
+
+    /**
+     * The vertices from position to limit, ready to upload. Every call returns a view of its own that cannot be written.
+     */
+    ByteBuffer vertices() {
+        return vertices.asReadOnlyBuffer().order(ByteOrder.nativeOrder());
+    }
+
+    int triangles() {
+        return triangles;
+    }
+
+    List<Chunk> chunks() {
+        return chunks;
+    }
+
+    /**
+     * A number that is higher than that of every ring built before, so a backend can tell whether it has this one.
+     */
+    long generation() {
+        return generation;
+    }
+
+    /**
+     * Collects the triangles of one ring. The calls follow the structure of the data: {@link #chunk}, then for each tile
+     * or object {@link #terrain} or {@link #scenery}, then for each face {@link #gouraud}, {@link #flat} or
+     * {@link #texture} with three times {@link #vertex} after it. Any other order throws an
+     * {@link IllegalStateException}.
+     *
+     * <p>Faces may come in any order, because opaque and transparent ones are collected apart. The triangles stay on the
+     * heap until {@link #build()}, so a ring needs twice its size while it is built. Not safe for use by several
+     * threads.</p>
+     */
+    static final class Builder {
+
+        private final Triangles opaque = new Triangles();
+        private final Triangles transparent = new Triangles();
+        private final List<Chunk> chunks = new ArrayList<>();
+        private final Set<Long> started = new HashSet<>();
+
+        private boolean built;
+        private boolean inChunk;
+        private int chunkX;
+        private int chunkY;
+        private int firstOpaque;
+        private int firstTransparent;
+        private int minHeight;
+        private int maxHeight;
+        private long textures;
+
+        /** The bits of the face that the tile or object decides, or -1 without one. */
+        private int owner = -1;
+        private int minTileX;
+        private int minTileY;
+        private int maxTileX;
+        private int maxTileY;
+
+        private ByteBuffer target;
+        private int data;
+        private int face;
+        private int verticesLeft;
+
+        /**
+         * Starts a chunk, which all triangles up to the next call belong to. Each chunk can be started once.
+         *
+         * @param chunkX the world tile x divided by 8.
+         * @param chunkY the world tile y divided by 8.
+         */
+        Builder chunk(int chunkX, int chunkY) {
+            requireUnbuilt();
+            endChunk();
+            if (!started.add((long) chunkX << 32 | chunkY & 0xffffffffL))
+                throw new IllegalStateException("Chunk " + chunkX + "," + chunkY + " was started before.");
+            inChunk = true;
+            this.chunkX = chunkX;
+            this.chunkY = chunkY;
+            firstOpaque = opaque.count;
+            firstTransparent = transparent.count;
+            minHeight = Integer.MAX_VALUE;
+            maxHeight = Integer.MIN_VALUE;
+            textures = 0;
+            return this;
+        }
+
+        /**
+         * Makes the next faces a part of the ground.
+         *
+         * @param logicalPlane {@link Tile#anInt1411} of the tile.
+         * @param arrayPlane the plane the tile has in the arrays of the scene.
+         */
+        Builder terrain(int logicalPlane, int arrayPlane) {
+            return owner(0, logicalPlane, arrayPlane, 0, 0, 0, 0);
+        }
+
+        /**
+         * Makes the next faces a part of an object that stands on the world tiles from {@code minTileX, minTileY} to
+         * {@code maxTileX, maxTileY}, both included.
+         */
+        Builder scenery(int logicalPlane, int arrayPlane, int minTileX, int minTileY, int maxTileX, int maxTileY) {
+            return owner(SCENERY_BIT, logicalPlane, arrayPlane, minTileX, minTileY, maxTileX, maxTileY);
+        }
+
+        private Builder owner(int kind, int logicalPlane, int arrayPlane, int minTileX, int minTileY, int maxTileX,
+                int maxTileY) {
+            requireCompleteFace();
+            if (!inChunk) throw new IllegalStateException("There is no chunk for this tile.");
+            owner = kind | (logicalPlane & PLANE_MASK) << LOGICAL_PLANE_SHIFT
+                    | (arrayPlane & PLANE_MASK) << ARRAY_PLANE_SHIFT;
+            this.minTileX = minTileX;
+            this.minTileY = minTileY;
+            this.maxTileX = maxTileX;
+            this.maxTileY = maxTileY;
+            return this;
+        }
+
+        /** Starts a face whose vertices have indices into the palette as their values. */
+        Builder gouraud(int transparency, int priority) {
+            return face(GpuTriangleStream.GOURAUD, 0, transparency, priority);
+        }
+
+        /** Starts a face in one colour, 0xRRGGBB. Its vertices need no values. */
+        Builder flat(int rgb, int transparency, int priority) {
+            return face(GpuTriangleStream.FLAT, rgb, transparency, priority);
+        }
+
+        /**
+         * Starts a face with a texture, whose vertices have shades as their values and places in the texture. It is always
+         * opaque, because the software renderer ignores the transparency of such faces.
+         */
+        Builder texture(int texture, int priority) {
+            if (texture < 0 || texture >= Long.SIZE) throw new IllegalArgumentException("There is no texture " + texture);
+            face(GpuTriangleStream.TEXTURE, texture, 0, priority);
+            textures |= 1L << texture;
+            return this;
+        }
+
+        private Builder face(int kind, int data, int transparency, int priority) {
+            requireCompleteFace();
+            if (owner == -1) throw new IllegalStateException("There is no tile or object for this face.");
+            if (transparency < 0 || transparency > 256)
+                throw new IllegalArgumentException("The transparency is not 0 to 256: " + transparency);
+            target = (transparency == 0 ? opaque : transparent).next();
+            this.data = data;
+            face = owner | kind | transparency << TRANSPARENCY_SHIFT | (priority & PRIORITY_MASK) << PRIORITY_SHIFT;
+            verticesLeft = 3;
+            return this;
+        }
+
+        /** Adds a vertex to a flat face. */
+        Builder vertex(int x, int height, int y) {
+            return vertex(x, height, y, 0, 0, 0);
+        }
+
+        /** Adds a vertex to a Gouraud shaded face. */
+        Builder vertex(int x, int height, int y, int value) {
+            return vertex(x, height, y, value, 0, 0);
+        }
+
+        /**
+         * Adds a vertex to a face.
+         *
+         * @param x the world tile times 128 plus the place in the tile, and the same for {@code y}.
+         * @param value the index into the palette or the shade.
+         * @param u the place in the texture in texels, 0 to 128 over the texture, and the same for {@code v}.
+         */
+        Builder vertex(int x, int height, int y, int value, float u, float v) {
+            if (verticesLeft == 0) throw new IllegalStateException("There is no face for this vertex.");
+            target.putInt(x).putInt(height).putInt(y).putFloat(value).putInt(data).putInt(face).putFloat(u).putFloat(v)
+                    .putShort((short) minTileX).putShort((short) minTileY).putShort((short) maxTileX)
+                    .putShort((short) maxTileY);
+            minHeight = Math.min(minHeight, height);
+            maxHeight = Math.max(maxHeight, height);
+            verticesLeft--;
+            return this;
+        }
+
+        /** Makes the ring. The builder cannot be used again. */
+        FarRing build() {
+            requireUnbuilt();
+            endChunk();
+            built = true;
+            int triangles = Math.addExact(opaque.count, transparent.count);
+            ByteBuffer vertices = ByteBuffer.allocateDirect(Math.multiplyExact(triangles, TRIANGLE_BYTES))
+                    .order(ByteOrder.nativeOrder());
+            opaque.moveTo(vertices);
+            transparent.moveTo(vertices);
+            List<Chunk> placed = new ArrayList<>(chunks.size());
+            for (Chunk chunk : chunks)
+                placed.add(new Chunk(chunk.x, chunk.y, chunk.firstOpaque, chunk.opaqueCount,
+                        opaque.count + chunk.firstTransparent, chunk.transparentCount, chunk.minHeight, chunk.maxHeight,
+                        chunk.textures));
+            return new FarRing(vertices.flip(), triangles, List.copyOf(placed));
+        }
+
+        private void endChunk() {
+            requireCompleteFace();
+            int opaqueCount = opaque.count - firstOpaque;
+            int transparentCount = transparent.count - firstTransparent;
+            if (inChunk && opaqueCount + transparentCount > 0)
+                chunks.add(new Chunk(chunkX, chunkY, firstOpaque, opaqueCount, firstTransparent, transparentCount,
+                        minHeight, maxHeight, textures));
+            inChunk = false;
+            owner = -1;
+        }
+
+        private void requireUnbuilt() {
+            if (built) throw new IllegalStateException("The ring of this builder is built already.");
+        }
+
+        private void requireCompleteFace() {
+            if (verticesLeft > 0) throw new IllegalStateException("The last face has only " + (3 - verticesLeft)
+                    + " vertices.");
+        }
+    }
+
+    /** Triangles in pages on the heap, so that nothing is copied while they grow. */
+    private static final class Triangles {
+
+        private static final int PAGE_TRIANGLES = 1 << 13;
+
+        private final List<ByteBuffer> pages = new ArrayList<>();
+        private int count;
+
+        /** Room for one more triangle, which the caller fills before it asks for the next. */
+        ByteBuffer next() {
+            if (count % PAGE_TRIANGLES == 0)
+                pages.add(ByteBuffer.allocate(PAGE_TRIANGLES * TRIANGLE_BYTES).order(ByteOrder.nativeOrder()));
+            count++;
+            return pages.get(pages.size() - 1);
+        }
+
+        void moveTo(ByteBuffer target) {
+            for (ByteBuffer page : pages) target.put(page.flip());
+            pages.clear();
+        }
+    }
+}

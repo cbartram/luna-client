@@ -681,7 +681,7 @@ public final class GlTextureTest {
         int[] pixels = new int[width * height];
         Arrays.fill(pixels, 0x5a5a5a5a);
         prepare(pixels);
-        check(GpuRenderer.begin(width, height, 0, false), "a pass starts");
+        check(GpuRenderer.begin(width, height, 0, false, new GpuCamera()), "a pass starts");
         scene.run();
         GpuRenderer.end(pixels);
         return pixels;

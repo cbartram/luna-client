@@ -43,6 +43,9 @@ public final class ClientSettings {
     public boolean gpuRenderer = ClientConfiguration.get().bool("gpuRenderer");
     public int antiAliasing = ClientConfiguration.get().antiAliasing();
     public boolean removeColorBanding = ClientConfiguration.get().bool("removeColorBanding");
+    public int farDrawDistance = ClientConfiguration.get().farDrawDistance();
+    public int skyColour = ClientConfiguration.get().skyColour();
+    public int fogDepth = ClientConfiguration.get().fogDepth();
     public int xpDropsPosition = ClientConfiguration.get().integer("xpDropsPosition", 0, 2);
     public int xpDropsSize = ClientConfiguration.get().integer("xpDropsSize", 0, 2);
     public int xpDropsSpeed = ClientConfiguration.get().integer("xpDropsSpeed", 0, 2);
@@ -86,6 +89,9 @@ public final class ClientSettings {
                     Map.entry("gpuRenderer", Boolean.toString(gpuRenderer)),
                     Map.entry("antiAliasing", Integer.toString(antiAliasing)),
                     Map.entry("removeColorBanding", Boolean.toString(removeColorBanding)),
+                    Map.entry("farDrawDistance", Integer.toString(farDrawDistance)),
+                    Map.entry("skyColour", ClientConfiguration.colourName(skyColour)),
+                    Map.entry("fogDepth", Integer.toString(fogDepth)),
                     Map.entry("xpDropsPosition", Integer.toString(xpDropsPosition)),
                     Map.entry("xpDropsSize", Integer.toString(xpDropsSize)),
                     Map.entry("xpDropsSpeed", Integer.toString(xpDropsSpeed)),

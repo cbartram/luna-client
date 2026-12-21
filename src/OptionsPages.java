@@ -34,6 +34,14 @@ final class OptionsPages {
     static final String XP_DROPS = "XP drops";
     /** The title of the page of the GPU renderer, which a button on the Display page opens. */
     static final String GPU = "GPU";
+    /** The title of the page of the sky and fog behind the far draw distance, which a button on the GPU page opens. */
+    static final String SKY = "Sky and fog";
+    /** The sky colours to choose from, and their names. The name after the last one stands for any other colour. */
+    static final int[] SKY_COLOURS = {0x000000, 0x87b4dc, 0xc8dceb, 0x8c9196, 0xc8825a, 0x141c30};
+    static final String[] SKY_NAMES = {"Black", "Day", "Pale", "Overcast", "Dusk", "Night", "Custom"};
+    static final int CUSTOM_SKY = SKY_COLOURS.length;
+    /** The steps of a slider for one channel of a colour, as many as a slider can have. */
+    static final int CHANNEL_STEPS = OptionsPanel.PARTS;
     /** The values of the XP drops page's choices, in the order of the settings they set. */
     static final String[] XP_DROP_POSITIONS = {"Right", "Centre", "Left"};
     static final String[] XP_DROP_SIZES = {"Small", "Medium", "Large"};
@@ -55,6 +63,7 @@ final class OptionsPages {
         OptionsPanel.Page keybinds = new OptionsPanel.Page("Keybinds");
         OptionsPanel.Page xpDrops = new OptionsPanel.Page(XP_DROPS);
         OptionsPanel.Page gpu = new OptionsPanel.Page(GPU);
+        OptionsPanel.Page sky = new OptionsPanel.Page(SKY);
 
         brightness(home, game);
         musicVolume(home, game);
@@ -91,8 +100,20 @@ final class OptionsPages {
                         index -> game.setAntiAliasing(ClientConfiguration.ANTI_ALIASING_SAMPLES.get(index)))
                 .toggle("Remove color banding", () -> client.settings.removeColorBanding,
                         game::setRemoveColorBanding)
+                .slider("Far draw distance", farDrawDistances(), () -> farStep(client.settings.farDrawDistance),
+                        step -> game.setFarDrawDistance(farDistance(step)))
+                .buttons(panel.link(SKY, sky))
                 .text(OptionsPages::gpuStatus)
-                .text(() -> "Supersampling and Render threads do not change the world while the GPU renderer is on.");
+                .text(() -> "Supersampling and Render threads do not change the world while the GPU renderer is on.")
+                .text(() -> "With a far draw distance the classic scene uses 25 tiles, and the Display page's draw "
+                        + "distance waits until it is Off.");
+
+        skyColour(sky, game);
+        channel(sky, game, "Red", 16);
+        channel(sky, game, "Green", 8);
+        channel(sky, game, "Blue", 0);
+        sky.slider("Fog depth", fogDepths(), () -> client.settings.fogDepth, game::setFogDepth)
+                .text(() -> "The sky shows above ground while the far draw distance is on.");
 
         interfaces.toggle("Status orbs", () -> client.settings.statusOrbs, game::setStatusOrbs)
                 .toggle("Transparent chatbox", () -> client.settings.transparentChatbox, game::setTransparentChatbox)
@@ -186,6 +207,71 @@ final class OptionsPages {
 
     private static void layout(OptionsPanel.Page page, client game) {
         page.choice("Layout", LAYOUTS, () -> game.clientSize, game::toggleSize);
+    }
+
+    /**
+     * Picking Custom keeps the colour, and the row then says Custom for as long as that colour stays. Without that the
+     * arrows could not step past it, since the colour is still the one of the preset before.
+     */
+    private static void skyColour(OptionsPanel.Page page, client game) {
+        int[] custom = {-1};
+        page.choice("Sky colour", SKY_NAMES,
+                () -> client.settings.skyColour == custom[0] ? CUSTOM_SKY : skyPreset(client.settings.skyColour),
+                index -> {
+                    custom[0] = index == CUSTOM_SKY ? client.settings.skyColour : -1;
+                    if (index != CUSTOM_SKY) game.setSkyColour(SKY_COLOURS[index]);
+                });
+    }
+
+    /** The preset with exactly this colour, or {@link #CUSTOM_SKY}. */
+    static int skyPreset(int rgb) {
+        for (int index = 0; index < SKY_COLOURS.length; index++) {
+            if (SKY_COLOURS[index] == rgb) return index;
+        }
+        return CUSTOM_SKY;
+    }
+
+    /** A slider for the eight bits of the sky colour at {@code shift}, which leaves the other two channels alone. */
+    private static void channel(OptionsPanel.Page page, client game, String label, int shift) {
+        String[] names = new String[CHANNEL_STEPS];
+        for (int step = 0; step < names.length; step++) names[step] = String.valueOf(channelValue(step));
+        page.slider(label, names, () -> channelStep(client.settings.skyColour >> shift & 0xff),
+                step -> game.setSkyColour(client.settings.skyColour & ~(0xff << shift) | channelValue(step) << shift));
+    }
+
+    /** The channel value of a slider step, from 0 at the first to 255 at the last. */
+    static int channelValue(int step) {
+        return Math.round(step * 255f / (CHANNEL_STEPS - 1));
+    }
+
+    /** The slider step whose value is nearest to a channel value. */
+    static int channelStep(int value) {
+        return Math.round(value * (CHANNEL_STEPS - 1) / 255f);
+    }
+
+    /** The distance in tiles of a step of the far draw distance slider, 0 at the first one. */
+    static int farDistance(int step) {
+        return step == 0 ? 0 : ClientConfiguration.MIN_FAR_DRAW_DISTANCE
+                + (step - 1) * ClientConfiguration.FAR_DRAW_DISTANCE_STEP;
+    }
+
+    private static int farStep(int distance) {
+        return distance == 0 ? 0 : 1 + (distance - ClientConfiguration.MIN_FAR_DRAW_DISTANCE)
+                / ClientConfiguration.FAR_DRAW_DISTANCE_STEP;
+    }
+
+    private static String[] farDrawDistances() {
+        String[] names = new String[farStep(ClientConfiguration.MAX_FAR_DRAW_DISTANCE) + 1];
+        names[0] = "Off";
+        for (int step = 1; step < names.length; step++) names[step] = farDistance(step) + " tiles";
+        return names;
+    }
+
+    private static String[] fogDepths() {
+        String[] names = new String[ClientConfiguration.MAX_FOG_DEPTH + 1];
+        for (int tiles = 0; tiles < names.length; tiles++)
+            names[tiles] = tiles == 0 ? "Off" : tiles == 1 ? "1 tile" : tiles + " tiles";
+        return names;
     }
 
     private static String[] names(int[] values, String suffix) {

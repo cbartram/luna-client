@@ -42,10 +42,21 @@ interface GpuBackend {
      *         which textures need, as they do the next two.
      * @param centreY the y of that centre, {@link ThreeDimensionalCanvas#halfParentHeight}.
      * @param projectionScale {@link ThreeDimensionalCanvas#projectionScale}, which the camera zoom changes.
+     * @param camera from where the world is seen, for the ring of {@link #setFarRing}. The stream is already projected and
+     *         does not need it. It must not be kept, because the client fills it again for the next frame.
      * @param target receives {@code width * height} pixels as 0xRRGGBB with a top byte of 0, the top row first.
      */
     void draw(GpuTriangleStream stream, int width, int height, int samples, boolean removeBanding, int centreX,
-            int centreY, int projectionScale, int[] target);
+            int centreY, int projectionScale, GpuCamera camera, int[] target);
+
+    /**
+     * Gives the backend the world around the scene to draw behind the stream, or takes it away. Takes effect in the next
+     * {@link #draw} and costs next to nothing until then. A backend uploads a ring when its {@link FarRing#generation()}
+     * differs from the one it uploaded last.
+     *
+     * @param ring the ring for all pictures from now on, or null for none.
+     */
+    void setFarRing(FarRing ring);
 
     /**
      * Tells the backend that the pixels of one texture changed. Takes effect in the next {@link #draw} and costs next to
