@@ -1,0 +1,35 @@
+Luna client: asset provenance
+=============================
+
+These notices identify particular components and assets. They do not assign a
+single license to the Luna client or the game cache.
+
+Florestan Basic GM GS soundbank
+------------------------------
+The inherited desktop asset data/soundbank.sf2 identifies itself in its embedded
+RIFF INFO metadata as "Florestan Basic GM GS" and records "Public Domain" in its
+ICOP field. Its embedded comment names these original project addresses:
+  http://go.to/florestan
+  http://nandoflorestan.cjb.net
+
+The asset entered Luna client history in commit:
+  bc622680122f8ab3d09aaf0ee8428b191055dca2
+
+This records the asset's own metadata and provenance.
+
+Inherited client and game cache
+-------------------------------
+This repository retains the Luna revision 377 client source from its upstream
+project:
+  https://github.com/luna-rs/luna-client
+
+Packaging requires a separately supplied compatible cache ZIP. The build
+generates the cache seed and manifest locally; this source repository does not
+distribute a game cache. The provenance and licensing limits below also apply
+to inherited game assets and any cache used with a deployment.
+
+The imported source includes legacy decompiled client headers and game assets.
+The imported tree did not contain a project-wide LICENSE or NOTICE establishing
+a blanket redistribution license for that code and cache. Existing notices are
+retained. The SoundFont's metadata and the licenses of the bundled libraries must
+not be interpreted as licensing these other materials.

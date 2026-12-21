@@ -8,13 +8,11 @@
 <h3 align="center">Luna Client</h3>
 
   <p align="center">
-    The desktop and browser client for the Luna #377 game server.
+    The desktop client for the Luna #377 game server.
     <br />
     <a href="#quick-start"><strong>Quick start</strong></a>
     ·
     <a href="#settings">Settings</a>
-    ·
-    <a href="#browser-client">Browser client</a>
     ·
     <a href="#development">Development</a>
     ·
@@ -28,13 +26,13 @@
 
 ---
 
-The client that connects to the [Luna game server](https://github.com/cbartram/luna). One shared Java source builds
-both a desktop application and a browser version.
+The Java desktop client that connects to the [Luna game server](https://github.com/cbartram/luna).
 
 ![The Luna client in resizable mode](data/resources/luna-2006-fullscreen.png)
 
 This repository is a fork of [luna-rs/luna-client](https://github.com/luna-rs/luna-client). It adds world
-supersampling, status orbs, a transparent chatbox, and a setup that takes one command.
+supersampling, status orbs, a transparent chatbox, and a setup that takes one command. It leaves out upstream's browser
+client.
 
 # Quick start
 
@@ -81,7 +79,7 @@ the fixed or resizable layout, and a button for each category:
 
 | Page | Settings |
 | --- | --- |
-| Display | Layout, Window mode (windowed, no border or fullscreen; desktop only), UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads, GPU renderer |
+| Display | Layout, Window mode (windowed, no border or fullscreen), UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads, GPU renderer |
 | Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, Transparent side panel, XP drops, XP drop setup, Skill XP tooltips, Newer sprites |
 | GPU (from GPU renderer on the Display page) | GPU renderer, Anti aliasing (off, 2x, 4x, 8x or 16x), Remove color banding, and which GPU draws the world or why none does |
 | XP drops (from XP drop setup) | Show XP drops, Group XP drops (one drop per tick), Position (right, centre or left of the game view), Text size, Speed, Colour, Skill icons |
@@ -98,7 +96,7 @@ server, and all of them but accept aid are also saved as the defaults the login 
 Supersampling is the most demanding option. If the game feels slow, set it to Off.
 
 The GPU renderer draws the world with OpenGL on the graphics card instead of the processor. It is off by default and
-needs the desktop client on Windows or Linux and a driver with OpenGL 3.3. Only an NVIDIA card on Windows was tested; with
+needs Windows or Linux and a driver with OpenGL 3.3. Only an NVIDIA card on Windows was tested; with
 another make the client says so once in the chat. Anti aliasing smooths the edges in the world, except those of holes
 inside a texture, such as in fences and leaves. Remove color banding (off by default) blends the visible steps in the
 shading of ground, walls, models and textures into smooth gradients; it only works while the GPU renderer is on. While
@@ -110,7 +108,7 @@ Window mode makes the desktop window cover the screen it is on: No border is a b
 exclusive fullscreen, which minimises when you switch to another window. Both use the resizable layout: a fixed layout
 comes back when you return to a normal window, and choosing Fixed returns to one. Alt+Enter switches between a normal
 window and the full screen mode you last picked (No border at first). Leaving a full screen mode puts the window back where it was, at its old size, and the client
-remembers the mode and whether the window was maximised. In the browser, use the page's Fullscreen button instead.
+remembers the mode and whether the window was maximised.
 
 The XP button left of the compass shows or hides the XP drops with a left click; right click it and choose Setup to open
 the XP drops page.
@@ -125,7 +123,7 @@ again. Hovering a skill in the skills tab shows its experience, the experience o
 long as Skill XP tooltips is on (the default).
 
 F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Settings,
-Emotes and Music by default. In the browser, F11 stays the browser's fullscreen key and opens no tab. Tab opens a
+Emotes and Music by default. Tab opens a
 reply to the last player who sent you a private message; on a chat line that starts with `::`, or before anyone has
 messaged you, it brings back the last command instead.
 
@@ -137,8 +135,8 @@ side panel's contents over the game view, under a light tint, without the stone 
 The globe button below the minimap opens the world map over the game; Ctrl+M and `::worldmap` open it too. Drag it to
 look around, zoom with the mouse wheel or the + and - buttons, and switch between the surface, underground and special
 area maps with the button in its top left corner. A yellow arrow marks where you are, and Focus centres the map on you
-again. Esc or the X closes it. On the desktop, right click the globe and choose Pop out to open the map in its own
-window, which you can resize and keep open beside the game; the browser cannot open windows, so there it says so.
+again. Esc or the X closes it. Right click the globe and choose Pop out to open the map in its own window, which you can
+resize and keep open beside the game.
 
 # Share a client
 
@@ -151,19 +149,6 @@ cache. Anyone with Java 21 can start it with `java -jar luna-dev.jar`. Set `conn
 should join a server on another machine. See
 [Play with friends](https://github.com/cbartram/luna/blob/master/docs/GETTING_STARTED.md#play-with-friends) for the
 server side.
-
-# Browser client
-
-The browser preview also needs [Node.js 24](https://nodejs.org/) and npm.
-
-```bash
-npm --prefix browser ci
-./gradlew :browser:browserSite
-node browser/serve.mjs
-```
-
-Open [http://127.0.0.1:8090/](http://127.0.0.1:8090/) while your server is running. To host the browser client for
-other people, see [Browser deployment](docs/DEPLOYMENT.md).
 
 # Use your own cache
 
@@ -183,27 +168,22 @@ You can find caches on [OpenRS2](https://archive.openrs2.org/caches). In PowerSh
 | Command | What it does |
 | --- | --- |
 | `./gradlew run` | Builds and starts the desktop client |
-| `./gradlew compileJava :browser:compileJava` | Compiles the desktop and browser targets. Run this before every commit |
+| `./gradlew compileJava compileTestJava` | Compiles the client and its test fixtures. Run this before every commit |
 | `./gradlew jar verifyClientJar` | Builds the desktop jar and checks what is packaged in it |
-| `./gradlew allClientBuilds` | Builds the desktop jar and the browser site |
 
 The build pins JDK 21 in `gradle/gradle-daemon-jvm.properties`, so it does not matter which Java your `JAVA_HOME`
 points at. In IntelliJ, open the folder as a Gradle project. If the import complains about the JVM version, set
 **Settings > Build Tools > Gradle > Gradle JVM** to a JDK 21.
 
-A change in `src/` has to compile for both targets. The browser build compiles the same source against small
-stand ins for the desktop classes, so a method that exists on the desktop can be missing there.
-
 | Path | What lives there |
 | --- | --- |
-| `src/` | The shared Java client: game logic, packets, rendering, and interfaces |
-| `browser/src/main/java/` | The browser entry point and platform adapters |
-| `browser/web/` | The browser page, input and presentation support, and asset loading |
+| `src/` | The Java client: game logic, packets, rendering, and interfaces |
 | `buildSrc/` | Cache download, validation, and preparation used by the build |
 | `test/` | Regression fixtures, run with `./gradlew clientTest` |
 | `data/bootstrap/` | The generated, ignored cache seed and its integrity manifest |
 
-More detail: [maintaining the shared client](docs/UPSTREAM.md) and [browser deployment](docs/DEPLOYMENT.md).
+`docs/UPSTREAM.md`, `docs/DEPLOYMENT.md` and `deploy/` describe upstream's setup. What they say about the browser client
+does not apply to this fork.
 
 # Compatibility
 

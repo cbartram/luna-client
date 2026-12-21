@@ -1,9 +1,5 @@
 import java.io.ByteArrayOutputStream;
-import java.io.RandomAccessFile;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -30,16 +26,14 @@ public final class FarSceneFilesTest {
     private static FileStore[] stores;
 
     public static void main(String[] args) throws Exception {
-        // fixtures run in build/client-test-work, two folders below the repository
-        Path cache = Path.of("..", "..", "data", "bootstrap");
-        if (!Files.exists(cache.resolve("main_file_cache.idx4"))) cache = Path.of("data", "bootstrap");
-        if (!Files.exists(cache.resolve("main_file_cache.idx4"))) {
+        if (!FarSceneCache.exists()) {
             System.out.println("FarSceneFilesTest skipped, there is no cache in data/bootstrap");
             return;
         }
-        List<RandomAccessFile> open = new ArrayList<>();
-        try (ClientConfigurationFixture fixture = ClientConfigurationFixture.install()) {
-            open(cache, open);
+        try (ClientConfigurationFixture fixture = ClientConfigurationFixture.install();
+             FarSceneCache cache = FarSceneCache.open()) {
+            fetcher = cache.fetcher;
+            stores = cache.stores;
             sameAsOnDemand();
             missingSquares();
             damagedFiles();
@@ -47,36 +41,8 @@ public final class FarSceneFilesTest {
             oneChecksumForTwoThreads();
             models();
             wholeMap();
-        } finally {
-            for (RandomAccessFile file : open) file.close();
         }
         System.out.println("FarSceneFilesTest passed");
-    }
-
-    private static void open(Path cache, List<RandomAccessFile> open) throws Exception {
-        RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
-        open.add(data);
-        stores = new FileStore[5];
-        for (int store = 0; store < stores.length; store++) {
-            RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx" + store).toFile(), "r");
-            open.add(index);
-            stores[store] = new FileStore(store + 1, 0x927c0, data, index);
-        }
-        Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        unsafe.setAccessible(true);
-        Game game = (Game) ((sun.misc.Unsafe) unsafe.get(null)).allocateInstance(Game.class);
-        game.stores = stores;
-        fetcher = new OnDemandFetcher();
-        fetcher.init(new Archive(stores[0].get(5)), game);
-        ObjectDefinition.unpack(new Archive(stores[0].get(2)));
-        Model.init(fetcher.method340(MODEL), fetcher);
-    }
-
-    /** A client that starts no threads, so the fixture runs the fetcher's steps itself. */
-    private static final class Game extends client {
-        @Override
-        public void startThread(Runnable runnable, int priority) {
-        }
     }
 
     private static FarSceneFiles files() {

@@ -11,4 +11,3 @@ plugins {
 }
 
 rootProject.name = 'luna-client'
-include 'browser'

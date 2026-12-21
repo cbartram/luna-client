@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-The Java 21 client for the Luna revision 377 (2006 era) game server ([cbartram/luna](https://github.com/cbartram/luna)). It is a partially deobfuscated original client. One source tree in `src/` builds both a desktop AWT application and a browser client (compiled to JavaScript and WasmGC by TeaVM).
+The Java 21 client for the Luna revision 377 (2006 era) game server ([cbartram/luna](https://github.com/cbartram/luna)). It is a partially deobfuscated original client, built as a desktop AWT application. This fork has no browser client, see [No browser client](#no-browser-client).
 
-This repo is a fork of `luna-rs/luna-client` (remote `upstream`) that adds world supersampling, status orbs, a transparent chatbox, and one command setup. Upstream is merged in regularly (see `docs/UPSTREAM.md`), so keep diffs to shared code small and do not mass rename obfuscated identifiers (`anInt34`, `method123`, `ScenegraphMember10` and similar). Renames cause merge conflicts with upstream.
+This repo is a fork of `luna-rs/luna-client` (remote `upstream`) that adds world supersampling, status orbs, a transparent chatbox, and one command setup. Upstream is merged in regularly (see [Syncing with upstream](#syncing-with-upstream)), so keep diffs to shared code small and do not mass rename obfuscated identifiers (`anInt34`, `method123`, `ScenegraphMember10` and similar). Renames cause merge conflicts with upstream.
 
 ## Commands
 
@@ -15,24 +15,15 @@ The Gradle daemon is pinned to JDK 21 by `gradle/gradle-daemon-jvm.properties`, 
 | Command | Purpose |
 | --- | --- |
 | `./gradlew run` | Build and start the desktop client. Connects to `connectHost:connectPort` from `client.properties` |
-| `./gradlew compileJava :browser:compileJava` | Compile both targets. Needs no cache. This is what CI runs; run it before every commit |
+| `./gradlew compileJava compileTestJava` | Compile the client and its fixtures. Run it before every commit |
 | `./gradlew clientTest` | Run every regression fixture under `test/` |
 | `./gradlew runStatusOrbsTest` | Run one fixture. The task is `run` plus the fully qualified class name with dots as underscores, e.g. `runluna_CacheBootstrapTest`, `runsign_MidiPlayerTest` |
 | `./gradlew jar verifyClientJar` | Build `build/libs/luna-dev.jar` and check its manifest, bundled cache and settings |
-| `./gradlew allClientBuilds` | Desktop jar plus the browser site |
-| `./gradlew check` | `clientTest` and `verifyClientJar`. The browser `verifyBrowserGraphics` and `verifyBrowserCacheFile` tasks are skipped because their sources under `browser/src/test/java` are not in the repo |
+| `./gradlew check` | `clientTest` and `verifyClientJar` |
 
-Browser client (needs Node.js 24):
+Only the `compileJava` task avoids the cache; `jar`, `run` and everything that needs the test classes go through `prepareReleaseCache`.
 
-```bash
-npm --prefix browser ci
-./gradlew :browser:browserSite        # add -PbrowserDebug for source maps and unobfuscated output
-node browser/serve.mjs                 # http://127.0.0.1:8090/, proxies the /game WebSocket to the game server
-```
-
-Only the `compileJava` tasks avoid the cache; `jar`, `run` and `:browser:browserSite` all go through `prepareReleaseCache`. `browser/package.json` has a `test` script but there is no `browser/test/`, so `npm test` does nothing useful.
-
-Build properties: `-PcacheZip=/path/cache.zip` uses a local cache instead of the download (it must contain `main_file_cache.dat` and `idx0` through `idx4`). `-PcacheUrl` and `-PcacheSha256` must be passed together. `-PclientProperties=other.properties` selects a different root profile for the browser build only.
+Build properties: `-PcacheZip=/path/cache.zip` uses a local cache instead of the download (it must contain `main_file_cache.dat` and `idx0` through `idx4`). `-PcacheUrl` and `-PcacheSha256` must be passed together.
 
 ### Tests
 
@@ -53,11 +44,11 @@ Rendering: `SceneGraph` and `Model` feed `SpanRasterizer`, which `ParallelRaster
 
 ### Configuration
 
-`client.properties` at the repo root is the only configuration source. When run from the repo, `ClientConfiguration.rootDirectory()` resolves to the repo root, and `savePreferences` writes every key in its `PREFERENCES` set back into that tracked file. The same file is bundled into the jar and the browser build, so a committed preference value (e.g. `supersample=4`) becomes every user's default. Always review `git diff client.properties` and stage only intended lines. The committed file must keep `connectHost=127.0.0.1`.
+`client.properties` at the repo root is the only configuration source. When run from the repo, `ClientConfiguration.rootDirectory()` resolves to the repo root, and `savePreferences` writes every key in its `PREFERENCES` set back into that tracked file. The same file is bundled into the jar, so a committed preference value (e.g. `supersample=4`) becomes every user's default. Always review `git diff client.properties` and stage only intended lines. The committed file must keep `connectHost=127.0.0.1`.
 
 In some checkouts `client.properties` is marked `skip-worktree` to hold a local server host and saved preferences (`git ls-files -v client.properties` shows `S`). Git then hides local edits and may refuse branch switches, and the working copy is not what users get, so read `git show HEAD:client.properties` for the committed defaults. To commit an intended change, run `git update-index --no-skip-worktree client.properties`, stage only the intended lines, then set the flag again.
 
-To add a persisted preference: add the key to `PREFERENCES` in `src/luna/ClientConfiguration.java`, add the field and its save entry in both `src/ClientSettings.java` and `browser/src/main/java/ClientSettings.java`, add a default to `client.properties`, and give it a row in `src/OptionsPages.java` (a page holds at most `OptionsPanel.MAX_ROWS` rows; `OptionsPanelTest` checks that every label fits with the real fonts).
+To add a persisted preference: add the key to `PREFERENCES` in `src/luna/ClientConfiguration.java`, add the field and its save entry in `src/ClientSettings.java`, add a default to `client.properties`, and give it a row in `src/OptionsPages.java` (a page holds at most `OptionsPanel.MAX_ROWS` rows; `OptionsPanelTest` checks that every label fits with the real fonts).
 
 ### Cache
 
@@ -69,25 +60,37 @@ The desktop client has one third party dependency, LWJGL 3 for the GPU renderer:
 
 * `verifyClientJar` checks that the jar holds the classes, all six natives, the licence texts from `data/licenses/` and the manifest values `Multi-Release` and `Enable-Native-Access`. A new library needs its licence text there too, since LWJGL's jars have none.
 * `DuplicatesStrategy.FAIL` applies to everything except LWJGL's `.sha1` files, so a file that two libraries share stops the build until the `jar` task says what to do with it.
-* The browser build does not have the dependency (`browser/build.gradle` has its own `dependencies` block), so shared code that imports `org.lwjgl` fails `:browser:compileJava`.
+* Only `src/Gl*.java` files import `org.lwjgl`, and only `src/GpuRenderer.java` refers to them. Their fixtures need a GPU and run only with `LUNA_GPU_TEST=1` (`test/GpuTests.java`).
 * `LwjglNativesTest` loads the native library. Run it against the packed jar with `java -cp "build/libs/luna-dev.jar;build/classes/java/test" LwjglNativesTest`.
 
-### Browser build (shared source boundary)
+### No browser client
 
-`browser/build.gradle` task `generateSharedSources` copies `src/**/*.java` into `browser/build/generated/shared/` and rewrites imports: `java.awt.*`, `java.applet.*`, `javax.swing.*`, `java.net.Socket`, `java.net.InetAddress` and `java.io.RandomAccessFile` become small adapters under `browser/src/main/java/luna/browser/`. TeaVM then compiles the result. Consequences:
+Upstream builds a browser client from the same `src/` with TeaVM. Christian removed it from this fork on 2026-12-21 and does not use it. Work on the desktop client only: `browser/`, `:browser:compileJava`, `browserSite`, browser copies of classes and AWT adapters do not exist here, and code in `src/` may use any desktop Java API.
 
-* Any file in `browser/src/main/java/` with the same relative path as one in `src/` replaces it in the browser build. Currently: `ClientSettings`, `GpuRenderer`, `JagApplet`, `JagFrame`, `JagImageProducer`, `JagSocket`, `OsrsSpriteCache`, `ParallelRasterizer`, `TitleArtwork`, `WorldMapWindow`, `luna/CacheBootstrap`, `luna/ClientPaths`, `luna/ClientResources`, `luna/ClientStartup`, `sign/signlink`, `sign/MidiPlayer`, `sign/WavePlayer`. A change to one of these in `src/` usually needs a matching change in the browser copy.
-* The AWT adapters implement only what the client uses (e.g. `luna.browser.awt.Rectangle` has no `union`, `intersects` or `contains(Rectangle)`). Code in `src/` that compiles for the desktop can fail `:browser:compileJava`, so always compile both targets. Either stay within the adapter API or add the method to the adapter in `browser/src/main/java/luna/browser/awt/`. Fixtures in `test/` are desktop only and may use full AWT.
-* `javax.swing.` is rewritten to `luna.browser.swing.`, which does not exist, so Swing can only be used in shared files that have a browser replacement (currently `JagApplet` and `luna/ClientStartup`).
-* The task patches `ClientConfiguration.get()`, `rootDirectory()` and `savePreferences(...)` by exact signature string. Changing those signatures breaks the browser build until the patch in `browser/build.gradle` is updated. In the browser, `rootDirectory()` is `/files` and preferences go to browser storage through `luna.browser.BrowserConfiguration`.
-* Never add `browser/src/main/java/client.java` (the build rejects it) and never edit files under `browser/build/`.
-* The browser build leaves out `src/Gl*.java`. Only files with such a name may import `org.lwjgl`, and only the desktop's `src/GpuRenderer.java` may refer to them. Their fixtures need a GPU and run only with `LUNA_GPU_TEST=1` (`test/GpuTests.java`).
+* Do not bring `browser/` back, and do not add browser stubs or copies for new features. Older issues on the project board still list `:browser:compileJava`, a browser copy of `ClientSettings` or browser checks as steps; skip those parts.
+* A few small browser hooks stay in `src/` on purpose, such as `resizeBrowserCanvas` and `setBrowserLayoutSize` in `client.java`, and the `web*` and `websocketUrl` keys stay in `client.properties`. They come from upstream and do nothing on the desktop. Do not clean them up: that is what would cause conflicts in the next merge.
+* `docs/UPSTREAM.md`, `docs/DEPLOYMENT.md`, `deploy/` and `.github/workflows/build.yml` are upstream's and still describe the browser client.
 
-`browser/web/` is the page, input, audio and cache loading JavaScript. `browser/serve.mjs` is the local preview server and WebSocket proxy, and `browser/gateway.mjs` is a standalone WebSocket to TCP proxy. Hosting is covered in `docs/DEPLOYMENT.md`.
+## Syncing with upstream
+
+When Christian asks to sync with, pull from or merge upstream, always remove the browser client again as part of the merge:
+
+```bash
+git fetch upstream
+git merge --no-ff --no-commit upstream/master
+git rm -rf --ignore-unmatch browser      # always, also when the merge had no conflicts
+```
+
+* Run the `git rm` on every sync. A browser file that upstream changed shows up as a modify/delete conflict, but one that upstream added comes back silently. The `-f` is needed for those, and `--ignore-unmatch` makes the command safe when there is nothing to remove.
+* Then resolve what is left by hand. `settings.gradle` must not include `browser` again, and `build.gradle` must not get its `browserSite` task back. When a change touches both a browser file and `src/`, keep the `src/` part.
+* Verify with `./gradlew compileJava compileTestJava`, `clientTest` (compare against `master`) and `jar verifyClientJar`. `git ls-files browser` must print nothing.
+* The server repo `luna` is synced at the same time unless Christian names only one. Do not push luna `master` unless asked, because that deploys to the homelab.
+* Play the merged client against the merged server before calling the sync done: open the bank, use its tabs and deposit buttons, and click the orbs. Upstream changes can make the server ignore the fork's own buttons without any conflict or failing test.
+* Pull requests to upstream are the exception. Base them on `upstream/master`, where the browser client still exists and CI compiles it, so a change to `src/` has to compile with `./gradlew compileJava :browser:compileJava` there.
 
 ## CI
 
-The job in `.github/workflows/build.yml` only runs when `github.repository == 'luna-rs/luna-client'` and the repo is public, so it never compiles anything on this fork and pull requests here get no real checks. Run `./gradlew compileJava :browser:compileJava` (and `clientTest` when touching tested code) locally before merging.
+The job in `.github/workflows/build.yml` only runs when `github.repository == 'luna-rs/luna-client'` and the repo is public, so it never compiles anything on this fork and pull requests here get no real checks. Run `./gradlew compileJava compileTestJava` (and `clientTest` when touching tested code) locally before merging.
 
 ## Instructions
 

@@ -60,7 +60,7 @@ def downloadedCache = tasks.register('downloadCache', DownloadCache) {
 
 def preparedCache = tasks.register('prepareReleaseCache', PrepareReleaseCache) {
     group = 'build setup'
-    description = 'Validates the cache ZIP, from -PcacheZip or the default download, for browser and desktop builds.'
+    description = 'Validates the cache ZIP, from -PcacheZip or the default download, for the desktop build.'
     def suppliedCacheZip = providers.gradleProperty('cacheZip')
     if (suppliedCacheZip.isPresent()) {
         localCacheZip.set(layout.file(suppliedCacheZip.map { file(it) }))
@@ -150,16 +150,10 @@ tasks.named('jar') {
     }
 }
 
-tasks.register('browserSite') {
-    group = 'build'
-    description = 'Builds the browser client from the same current Java sources and cache as the desktop client.'
-    dependsOn ':browser:browserSite'
-}
-
 tasks.register('allClientBuilds') {
     group = 'build'
-    description = 'Builds the development desktop and browser clients.'
-    dependsOn tasks.named('jar'), tasks.named('browserSite')
+    description = 'Builds the development desktop client.'
+    dependsOn tasks.named('jar')
 }
 
 // These regression fixtures are plain Java entry points rather than JUnit tests.

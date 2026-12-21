@@ -35,6 +35,15 @@ public class Region {
     public static final int[] anIntArray167 = {16, 32, 64, 128};
     public int[][][] anIntArrayArrayArray168;
     public static boolean lowMemory = true;
+    /**
+     * Makes {@link #method167} colour the ground with the offsets {@link #anInt141} and {@link #anInt163} as they are,
+     * instead of moving them first. A second scene of the same place then has the same colours.
+     */
+    static boolean keepColourOffsets;
+
+    private static int colourDrift() {
+        return keepColourOffsets ? 0 : (int) (Math.random() * 5.0) - 2;
+    }
 
     public static int method163(int i, int i_0_, int i_1_) {
         int i_2_ = i / i_1_;
@@ -293,12 +302,12 @@ public class Region {
                 }
             }
         }
-        anInt141 += (int) (Math.random() * 5.0) - 2;
+        anInt141 += colourDrift();
         if (anInt141 < -8)
             anInt141 = -8;
         if (anInt141 > 8)
             anInt141 = 8;
-        anInt163 += (int) (Math.random() * 5.0) - 2;
+        anInt163 += colourDrift();
         if (anInt163 < -16)
             anInt163 = -16;
         if (anInt163 > 16)
@@ -737,7 +746,8 @@ public class Region {
             int i_194_ = vertexHeights[z][x][y + 1];
             int i_195_ = i_191_ + i_192_ + i_193_ + i_194_ >> 2;
             ObjectDefinition objectDef = ObjectDefinition.forId(i_190_);
-            int i_196_ = x + (y << 7) + (i_190_ << 14) + 1073741824;
+            // Seven bits for each coordinate. In a scene wider than 128 tiles they wrap, so that the object id stays right.
+            int i_196_ = (x & 0x7f) + ((y & 0x7f) << 7) + (i_190_ << 14) + 1073741824;
             if (i_187_ != 0)
                 aBoolean157 = !aBoolean157;
             if (!objectDef.aBoolean759)
@@ -1118,7 +1128,7 @@ public class Region {
                     int i_248_ = i_246_ & 0x3;
                     int i_249_ = i_244_ + i_237_;
                     int i_250_ = i_243_ + i;
-                    if (i_249_ > 0 && i_250_ > 0 && i_249_ < 103 && i_250_ < 103) {
+                    if (i_249_ > 0 && i_250_ > 0 && i_249_ < anInt151 - 1 && i_250_ < anInt152 - 1) {
                         int i_251_ = i_245_;
                         if ((aByteArrayArrayArray138[1][i_249_][i_250_] & 0x2) == 2)
                             i_251_--;
@@ -1213,7 +1223,7 @@ public class Region {
 
     public void method183(int xOffset, int yOffset, JagBuffer tileMapBuffer, int shapeOffset, int x,
                           int plane, int y) {
-        if (x >= 0 && x < 104 && y >= 0 && y < 104) {
+        if (x >= 0 && x < anInt151 && y >= 0 && y < anInt152) {
             aByteArrayArrayArray138[plane][x][y] = (byte) 0;
             for (; ; ) {
                 int opcode = tileMapBuffer.getByte();
