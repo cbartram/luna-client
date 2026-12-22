@@ -605,6 +605,15 @@ public final class WorldMapTest {
                 public int length(int id) { return ObjectDefinition.forId(id).anInt775; }
             };
             Archive media = new Archive(archives.get(4));
+            Set<Integer> icons = new HashSet<>();
+            for (int id = 0; id < ObjectDefinition.count; id++) {
+                int icon = ObjectDefinition.forId(id).anInt806;
+                if (icon >= 0 && icons.add(icon)) {
+                    RgbSprite picture = new RgbSprite(media, "mapfunction", icon);
+                    check(picture.width_1490 > 0 && picture.height_1491 > 0, "minimap icon " + icon + " has a picture");
+                }
+            }
+            check(icons.contains(5) && icons.contains(19), "banks and altars are marked on the minimap");
             IndexedSprite[] mapscenes = new IndexedSprite[WorldMap.MAPSCENES];
             for (int index = 0; index < mapscenes.length; index++) mapscenes[index] = new IndexedSprite(media, "mapscene", index);
             ThreeDimensionalCanvas.unpackTextures(new Archive(archives.get(6)));
