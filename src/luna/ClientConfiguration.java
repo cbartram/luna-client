@@ -13,6 +13,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +52,11 @@ public final class ClientConfiguration {
             "modernModels", "shiftClickWalk");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
+    /**
+     * The system property that installed copies of the client start with. An update replaces the folder they run from,
+     * so their settings live in the player's home folder.
+     */
+    static final String INSTALLED_PROPERTY = "luna.installed";
     private static String selectedFile;
     private static ClientConfiguration current;
 
@@ -130,6 +136,7 @@ public final class ClientConfiguration {
                         Properties defaults = parse(contents);
                         String filename = defaults.getProperty("settingsFile");
                         validateFilename(filename);
+                        if (Boolean.getBoolean(INSTALLED_PROPERTY)) return current = installed(filename, defaults, contents);
                         Path external = rootDirectory().resolve(filename).toAbsolutePath().normalize();
                         current = Files.exists(external) ? load(external)
                                 : new ClientConfiguration(external, defaults, contents);
@@ -140,6 +147,47 @@ public final class ClientConfiguration {
             }
         }
         return current;
+    }
+
+    /**
+     * Combines the bundled settings with the preferences a player saved, and writes the result back to
+     * {@code luna/} in the home folder. Only preferences come from the saved file, so an update can bring another server
+     * address, other login keys and new settings. A saved value that this version does not accept is left out, because an
+     * installed client has no console to say why it does not start.
+     */
+    private static ClientConfiguration installed(String filename, Properties defaults, String contents) throws IOException {
+        Path file = Path.of(System.getProperty("user.home"), "luna", filename).toAbsolutePath().normalize();
+        ClientConfiguration configuration = new ClientConfiguration(file, defaults, contents);
+        if (!Files.exists(file)) {
+            Files.createDirectories(file.getParent());
+            return configuration;
+        }
+        Map<String, String> preferences = new HashMap<>();
+        try {
+            Properties saved = parse(Files.readString(file, StandardCharsets.UTF_8));
+            for (String key : PREFERENCES) {
+                String value = saved.getProperty(key);
+                if (value != null && accepts(file, defaults, contents, key, value)) preferences.put(key, value);
+            }
+            configuration.write(configuration.template, preferences);
+        } catch (IOException | IllegalArgumentException exception) {
+            System.err.println("Unable to bring " + file + " up to date: " + exception.getMessage());
+            configuration.values.putAll(preferences);
+        }
+        return configuration;
+    }
+
+    /** Whether the bundled settings are still valid with one saved preference in them. */
+    private static boolean accepts(Path file, Properties defaults, String contents, String key, String value) {
+        Properties candidate = new Properties();
+        candidate.putAll(defaults);
+        candidate.setProperty(key, value);
+        try {
+            new ClientConfiguration(file, candidate, contents);
+            return true;
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     /**
@@ -390,7 +438,11 @@ public final class ClientConfiguration {
     public synchronized void savePreferences(Map<String, String> preferences) throws IOException {
         if (!PREFERENCES.containsAll(preferences.keySet()))
             throw new IllegalArgumentException("Only client preferences may be saved automatically.");
-        List<String> lines = Files.exists(path) ? Files.readAllLines(path, StandardCharsets.UTF_8) : template;
+        write(Files.exists(path) ? Files.readAllLines(path, StandardCharsets.UTF_8) : template, preferences);
+    }
+
+    /** Writes the lines to the settings file with the values of the given preferences in place of their own. */
+    private void write(List<String> lines, Map<String, String> preferences) throws IOException {
         List<String> updated = new ArrayList<>();
         Set<String> remaining = new HashSet<>(preferences.keySet());
         for (int index = 0; index < lines.size(); index++) {

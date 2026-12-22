@@ -31,6 +31,8 @@ final class ModernModels {
     private static final String TABLE = "data/newer-models.txt";
     /** Objects take the bit above these for a mirrored model. */
     private static final int MODEL_LIMIT = 0xffff;
+    /** Objects from here on were added to the cache with new map squares and have no number in a newer cache. */
+    private static final int CLASSIC_OBJECTS = 14974;
     private static final int NONE = ModernAnimations.NONE;
     /** How a player stands with nothing in hand. Its newer version has the rig of all newer players. */
     private static final int PLAYER_STAND = 808;
@@ -71,7 +73,7 @@ final class ModernModels {
         Set<Integer> usedNpcs = new HashSet<>(npcNumbers.values());
         // all read at once, so that a damaged cache is noticed before anything is drawn with it
         read(ITEMS, id -> id < ItemDefinition.count);
-        read(OBJECTS, id -> id < ObjectDefinition.count);
+        read(OBJECTS, id -> id < CLASSIC_OBJECTS);
         read(NPCS, usedNpcs::contains);
         read(BODY_PARTS, id -> id < IdentityKit.count);
         read(SPOT_ANIMATIONS, id -> id < SpotAnimation.count);

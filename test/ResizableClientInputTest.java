@@ -1444,6 +1444,11 @@ public final class ResizableClientInputTest {
                     int margin = component == 2 ? 24 : 3;
                     for (int y = margin; y < area.height - margin; y += 8) {
                         for (int x = margin; x < area.width - margin; x += 8) {
+                            // the resizable minimap is round, with a border
+                            if (component == 2 && (!ResizableMinimap.containsMap(x - 4, y - 4)
+                                    || !ResizableMinimap.containsMap(x + 4, y - 4)
+                                    || !ResizableMinimap.containsMap(x - 4, y + 4)
+                                    || !ResizableMinimap.containsMap(x + 4, y + 4))) continue;
                             Point shown = fixture.ui.toScreen(area.x + x, area.y + y, owners[component]);
                             check((screen.getRGB(shown.x, shown.y) & 0xffffff) == original[y * area.width + x],
                                     "actual resizable drawPanel retains the original pixel size and position");

@@ -42,7 +42,8 @@ public final class FarSkyTest {
         check(lastOfSurface * TILES + TILES - 1 == 4031 && firstBelow * TILES == 4352, "the surface ends at y "
                 + (lastOfSurface * TILES + TILES - 1) + " and the rest starts at " + firstBelow * TILES);
         long surface = Arrays.stream(rows).filter(row -> row <= lastOfSurface).count();
-        check(squares.length == 660 && surface == 347, surface + " of " + squares.length + " squares are above ground");
+        // A cache with added map squares has more than the 660 of the original one.
+        check(squares.length >= 660 && surface >= 347, surface + " of " + squares.length + " squares are above ground");
         System.out.println("Of " + squares.length + " squares " + surface + " are above ground, up to y 4031, and the others"
                 + " start at 4352");
     }

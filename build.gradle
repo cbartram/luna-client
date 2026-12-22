@@ -53,8 +53,8 @@ if (cacheUrl.isPresent() != cacheSha256.isPresent()) {
 def downloadedCache = tasks.register('downloadCache', DownloadCache) {
     group = 'build setup'
     description = 'Downloads the recommended revision 377 cache for builds without -PcacheZip.'
-    url = cacheUrl.orElse('https://github.com/luna-rs/luna-client/releases/download/v1.0/luna-cache.zip')
-    sha256 = cacheSha256.orElse('db6401aeb2dc0d3c3b4340dad70488cdb8cddad5e69685772a7effa3e68fe1e2')
+    url = cacheUrl.orElse('https://seaweed.kraken-plugins.com/luna-static/cache/50c49ae403ad/luna-cache.zip')
+    sha256 = cacheSha256.orElse('50c49ae403ad43578c13a74617b6d059cdde997fa642b2e55cd8ff90475f459c')
     archive = layout.buildDirectory.file('cache-download/luna-cache.zip')
 }
 
@@ -305,3 +305,5 @@ tasks.register('verifyClientJar') {
 tasks.named('check') {
     dependsOn tasks.named('clientTest'), tasks.named('verifyClientJar')
 }
+
+apply from: 'gradle/release.gradle'

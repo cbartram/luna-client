@@ -1,0 +1,108 @@
+# Fork only, keep out of upstream PRs. A tag such as v1.2.0 tests the client, packs it for Windows and Linux with a Java
+# runtime and the pinned game cache, and publishes the files as a GitHub release. Run by hand, it only builds the
+# packages and keeps them as artifacts of the run.
+#
+# The address of the server comes from the repository variable LUNA_PUBLIC_HOST, and the port from LUNA_PUBLIC_PORT when
+# it is not 43594. The build stops while the address is missing or only works at home or inside the tailnet.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to put into the packages
+        default: 0.0.1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/build.yml
+
+  package:
+    name: Package for ${{ matrix.name }}
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - name: windows-x64
+            # This image has the WiX Toolset 3 that jpackage makes an MSI with.
+            runner: windows-2022
+          - name: linux-x64
+            # The oldest image, so that the package also runs on older distributions.
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
+
+      - name: Package the client
+        env:
+          HOST: ${{ vars.LUNA_PUBLIC_HOST }}
+          PORT: ${{ vars.LUNA_PUBLIC_PORT || '43594' }}
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+        run: ./gradlew packagePlayer "-PreleaseHost=$HOST" "-PreleasePort=$PORT" "-PreleaseVersion=${VERSION#v}"
+
+      - name: Name the files
+        env:
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+        run: |
+          mkdir dist
+          if [[ $RUNNER_OS == Windows ]]; then
+            mv build/release/package/*.msi "dist/Luna-${VERSION#v}-windows-x64.msi"
+          else
+            tar -C build/release/package -czf "dist/Luna-${VERSION#v}-linux-x64.tar.gz" Luna
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum Luna-* > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Luna ${GITHUB_REF_NAME#v}" --notes-file release/NOTES.md --generate-notes

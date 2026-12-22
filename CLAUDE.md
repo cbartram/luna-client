@@ -20,6 +20,7 @@ The Gradle daemon is pinned to JDK 21 by `gradle/gradle-daemon-jvm.properties`, 
 | `./gradlew runStatusOrbsTest` | Run one fixture. The task is `run` plus the fully qualified class name with dots as underscores, e.g. `runluna_CacheBootstrapTest`, `runsign_MidiPlayerTest` |
 | `./gradlew jar verifyClientJar` | Build `build/libs/luna-dev.jar` and check its manifest, bundled cache and settings |
 | `./gradlew check` | `clientTest` and `verifyClientJar` |
+| `./gradlew packagePlayer -PreleaseHost=<address> -PreleaseVersion=1.2.0` | Pack the client for players with a Java runtime: an MSI on Windows (needs the WiX Toolset 3 on the `PATH`), a folder on Linux. `-PpackageType=app-image` makes the folder on Windows too |
 
 Only the `compileJava` task avoids the cache; `jar`, `run` and everything that needs the test classes go through `prepareReleaseCache`.
 
@@ -27,7 +28,7 @@ Build properties: `-PcacheZip=/path/cache.zip` uses a local cache instead of the
 
 ### Tests
 
-Fixtures in `test/` are plain classes with a `main()` method, not JUnit. The Gradle `test` task is disabled. A fixture fails by throwing, and usually prints `<Name> passed` on success. Each `*Test.java` file automatically gets its own `run...` task. They run headless except `ClientRenderTimingTest`, `JagAppletTimingTest`, `ResizableClientInputTest` and `WindowModeTest` (the `appletFixtures` list in `build.gradle`; they construct a real `client` but open no window). Most fixtures call `luna.ClientConfigurationFixture` to point `client.properties` and `user.home` at temp folders so the real cache and settings are not touched; use it in new fixtures. `clientTest` has had baseline failures on `master`, so compare against `master` before assuming a failure came from your change.
+Fixtures in `test/` are plain classes with a `main()` method, not JUnit. The Gradle `test` task is disabled. A fixture fails by throwing, and usually prints `<Name> passed` on success. Each `*Test.java` file automatically gets its own `run...` task. They run headless except `ClientRenderTimingTest`, `JagAppletTimingTest`, `ResizableClientInputTest` and `WindowModeTest` (the `appletFixtures` list in `build.gradle`; they construct a real `client` but open no window). Most fixtures call `luna.ClientConfigurationFixture` to point `client.properties` and `user.home` at temp folders so the real cache and settings are not touched; use it in new fixtures. All fixtures pass on `master`, on Windows and on Linux.
 
 Hand built `Model`s in fixtures silently draw nothing unless they are small (under about 530 units), set all three face colour arrays (`faceColorsA/B/C`), and are hovered above their origin.
 
@@ -50,11 +51,15 @@ In some checkouts `client.properties` is marked `skip-worktree` to hold a local 
 
 To add a persisted preference: add the key to `PREFERENCES` in `src/luna/ClientConfiguration.java`, add the field and its save entry in `src/ClientSettings.java`, add a default to `client.properties`, and give it a row in `src/OptionsPages.java` (a page holds at most `OptionsPanel.MAX_ROWS` rows; `OptionsPanelTest` checks that every label fits with the real fonts).
 
+A published client takes its defaults from `release/client.properties` instead, so a new key has to be added there too, or `playerSettings` stops the release. Installed clients start with `-Dluna.installed=true`: they keep their settings in `~/luna/client.properties`, and `ClientConfiguration.installed` takes only the `PREFERENCES` keys from that file, so that an update can change the server address and the login key.
+
 ### Cache
+
+The default download is the 377 cache with the newer map areas that `data/tools/maps` in the server repo adds, from the bucket `luna-static` on the homelab's SeaweedFS. The same URL and SHA-256 are pinned in the server's `Dockerfile` and `gradle/cache.gradle.kts`; change all three together. Upstream PRs keep upstream's pin.
 
 `buildSrc/` (`DownloadCache`, `PrepareReleaseCache`) downloads or takes the cache ZIP, validates the six core stores, and writes the ignored `data/bootstrap/` seed (`cache.zip` plus `cache.sha256`). The jar bundles that seed and `luna.CacheBootstrap` extracts it at runtime into `cacheDirectory` (default `~/luna/cache`). The mutable cache must never be packaged inside the jar; `verifyClientJar` enforces this. To change assets, supply a new cache ZIP rather than editing the generated seed.
 
-`modernSprites` and `modernModels` read a newer Old School cache at runtime from the folder in `modernSpriteCache`. Nothing from it may be committed or bundled. `ModernModels` gives definitions their newer look through one hook at the end of each `forId`: it converts models to the 377 layout (`ModernModelConverter`) and appends models, animations and frames after the last 377 number, so code must not take those arrays' lengths for the number of 377 entries. A newer model needs newer animations, so animation numbers from the server go through `ModernModels.npcAnimation` or `playerAnimation`. `data/newer-models.txt` says which newer NPC, renamed item and animation belongs to a 377 one. Run `ModernModelsTest` with `LUNA_MODERN_SPRITE_CACHE` set to that folder after touching any of this.
+`modernSprites` and `modernModels` read a newer Old School cache at runtime from the folder in `modernSpriteCache`. Its sprites and models may not be committed or bundled; the map areas inside the game cache are the exception. `ModernModels` gives definitions their newer look through one hook at the end of each `forId`: it converts models to the 377 layout (`ModernModelConverter`) and appends models, animations and frames after the last 377 number, so code must not take those arrays' lengths for the number of 377 entries. A newer model needs newer animations, so animation numbers from the server go through `ModernModels.npcAnimation` or `playerAnimation`. `data/newer-models.txt` says which newer NPC, renamed item and animation belongs to a 377 one. Run `ModernModelsTest` with `LUNA_MODERN_SPRITE_CACHE` set to that folder after touching any of this.
 
 ### LWJGL
 
@@ -71,7 +76,7 @@ Upstream builds a browser client from the same `src/` with TeaVM. Christian remo
 
 * Do not bring `browser/` back, and do not add browser stubs or copies for new features. Older issues on the project board still list `:browser:compileJava`, a browser copy of `ClientSettings` or browser checks as steps; skip those parts.
 * A few small browser hooks stay in `src/` on purpose, such as `resizeBrowserCanvas` and `setBrowserLayoutSize` in `client.java`, and the `web*` and `websocketUrl` keys stay in `client.properties`. They come from upstream and do nothing on the desktop. Do not clean them up: that is what would cause conflicts in the next merge.
-* `docs/UPSTREAM.md`, `docs/DEPLOYMENT.md`, `deploy/` and `.github/workflows/build.yml` are upstream's and still describe the browser client.
+* `docs/UPSTREAM.md`, `docs/DEPLOYMENT.md` and `deploy/` are upstream's and still describe the browser client.
 
 ## Syncing with upstream
 
@@ -85,14 +90,22 @@ git rm -rf --ignore-unmatch browser      # always, also when the merge had no co
 
 * Run the `git rm` on every sync. A browser file that upstream changed shows up as a modify/delete conflict, but one that upstream added comes back silently. The `-f` is needed for those, and `--ignore-unmatch` makes the command safe when there is nothing to remove.
 * Then resolve what is left by hand. `settings.gradle` must not include `browser` again, and `build.gradle` must not get its `browserSite` task back. When a change touches both a browser file and `src/`, keep the `src/` part.
-* Verify with `./gradlew compileJava compileTestJava`, `clientTest` (compare against `master`) and `jar verifyClientJar`. `git ls-files browser` must print nothing.
+* Verify with `./gradlew compileJava compileTestJava`, `clientTest` and `jar verifyClientJar`. `git ls-files browser` must print nothing.
 * The server repo `luna` is synced at the same time unless Christian names only one. Do not push luna `master` unless asked, because that deploys to the homelab.
 * Play the merged client against the merged server before calling the sync done: open the bank, use its tabs and deposit buttons, and click the orbs. Upstream changes can make the server ignore the fork's own buttons without any conflict or failing test.
 * Pull requests to upstream are the exception. Base them on `upstream/master`, where the browser client still exists and CI compiles it, so a change to `src/` has to compile with `./gradlew compileJava :browser:compileJava` there.
 
 ## CI
 
-The job in `.github/workflows/build.yml` only runs when `github.repository == 'luna-rs/luna-client'` and the repo is public, so it never compiles anything on this fork and pull requests here get no real checks. Run `./gradlew compileJava compileTestJava` (and `clientTest` when touching tested code) locally before merging.
+`.github/workflows/build.yml` runs `clientTest` and `verifyClientJar` under a virtual display on every push to `master` and on pull requests. `.github/workflows/release.yml` runs the same tests, then packs and publishes. Both, `release/` and `gradle/release.gradle` are fork only: keep them out of upstream PRs, and keep the fork's `build.yml` when a sync conflicts on it.
+
+### Releases
+
+1. Make sure the server that players join runs a build with the same cache, see `luna#47`.
+2. `git tag v1.2.0 && git push origin v1.2.0`. The version has to be higher than the last one, or the MSI does not replace it.
+3. The workflow publishes the MSI, the Linux archive and `SHA256SUMS` as a GitHub release. The text above the list of changes is `release/NOTES.md`.
+
+The server address is the repository variable `LUNA_PUBLIC_HOST` (`gh variable set LUNA_PUBLIC_HOST --repo cbartram/luna-client`), and `LUNA_PUBLIC_PORT` replaces the port. The build refuses addresses that only work at home or inside the tailnet. The login key in `release/client.properties` has to be the public half of the server's own key. Started by hand, the workflow builds the packages without publishing them. Never change the upgrade UUID in `gradle/release.gradle`: it is what makes a new MSI replace the installed one.
 
 ## Instructions
 

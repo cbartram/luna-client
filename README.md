@@ -155,7 +155,8 @@ server side.
 
 # Use your own cache
 
-Builds download the cache that the Luna server tests against and check its SHA-256. To use another one, pass a ZIP
+Builds download the cache that the Luna server tests against and check its SHA-256. It is the revision 377 cache with
+newer map areas added, such as Prifddinas and Darkmeyer. To use another one, pass a ZIP
 of the same cache your server uses. It must contain `main_file_cache.dat` and `main_file_cache.idx0` through
 `main_file_cache.idx4`.
 

@@ -584,11 +584,11 @@ public final class WorldMapTest {
             }
             int surface = 0;
             for (int id : ids) if (WorldMapView.band(id & 0xff) == 0) surface++;
-            check(ids.size() == 660 && surface == 347, "the map index lists 660 regions, 347 on the surface: "
+            check(ids.size() >= 660 && surface >= 347, "the map index lists 660 regions or more, 347 on the surface: "
                     + ids.size() + ", " + surface);
             ObjectDefinition.unpack(config);
             WorldMapFloors floors = WorldMapFloors.decode(config.get("flo.dat"));
-            check(floors.count() == 174, "flo.dat holds 174 floors: " + floors.count());
+            check(floors.count() >= 174, "flo.dat holds 174 floors or more: " + floors.count());
             // Lumbridge castle, region 50,50
             int[] lumbridge = files.get(50 << 8 | 50);
             byte[] terrainFile = WorldMap.unzip(maps.get(lumbridge[0]));
