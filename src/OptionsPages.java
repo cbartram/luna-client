@@ -125,7 +125,8 @@ final class OptionsPages {
                 .toggle("XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .buttons(panel.link("XP drop setup", xpDrops))
                 .toggle("Skill XP tooltips", () -> client.settings.skillTooltips, game::setSkillTooltips)
-                .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites);
+                .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites)
+                .toggle("Newer models", () -> client.settings.modernModels, game::setModernModels);
 
         xpDrops.toggle("Show XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)

@@ -482,6 +482,9 @@ public class OnDemandFetcher extends ModelProvider implements Runnable {
 	public void method337(int i, int j, byte byte0) {
 		if (_client.stores[0] == null)
 			return;
+		// a model of a newer cache is not on the server
+		if (i >= anIntArrayArray1377[j].length)
+			return;
 		if (anIntArrayArray1377[j][i] == 0)
 			return;
 		if (aByteArrayArray1337[j][i] == 0)

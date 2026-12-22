@@ -718,6 +718,12 @@ public class client extends JagApplet {
     private final StatusOrbs statusOrbs = new StatusOrbs();
     /** The interface art of a newer game cache, drawn instead of the 377 art while switched on. */
     private final ModernSprites modernSprites = new ModernSprites();
+    /** The looks of the newer cache once they were read, also while they are switched off. */
+    private ModernModels modernModels;
+    /** Whether the newer models were wanted at the start and could not be read, which the chatbox still has to say. */
+    private boolean modernModelsFailed;
+    private static final String NO_MODERN_MODELS =
+            "Newer models need a newer cache in modernSpriteCache (client.properties).";
     /** The experience gained each tick, drawn rising in the top right corner of the game view. */
     final XpDrops xpDrops = newXpDrops(settings);
     /** The settings panel drawn in the options tab, built on first use, see {@link #optionsPanel()}. */
@@ -1178,6 +1184,13 @@ public class client extends JagApplet {
         if (lines.size() > MAX_GPU_NOTICE_LINES)
             lines = java.util.List.of("The GPU renderer is off. The GPU page of the settings says why.");
         for (String line : lines) pushMessage("", (byte) -123, line, 0);
+    }
+
+    /** Tells the player once after logging in that the newer models could not be read when the client started. */
+    private void showModernModelsNotice() {
+        if (!modernModelsFailed || anInt1191 != -1) return;
+        modernModelsFailed = false;
+        pushMessage("", (byte) -123, NO_MODERN_MODELS, 0);
     }
 
     /** Caps the frame rate at 1 to 1000 frames a second and saves it. The game still updates every 20 ms. */
@@ -2206,6 +2219,79 @@ public class client extends JagApplet {
         panelArtwork.clear();
         chatButtonsPixels = null;
         return failure;
+    }
+
+    /**
+     * Switches between the 377 models and those of the newer cache in {@code modernSpriteCache}, saves the choice and
+     * builds everything that is on screen again. Tells the player in the chatbox when the newer cache cannot be read.
+     *
+     * @return true when the requested models are now drawn
+     */
+    boolean setModernModels(boolean enabled) {
+        if (!applyModernModels(enabled)) {
+            pushMessage("", (byte) -123, NO_MODERN_MODELS, 0);
+            return false;
+        }
+        if (settings.modernModels != enabled) {
+            settings.modernModels = enabled;
+            settings.save();
+        }
+        ObjectDefinition.forgetDefinitions();
+        for (ItemDefinition item : ItemDefinition.cache) item.id = -1;
+        // the NPCs on screen still hold the old ones, whose numbers are needed below
+        Arrays.setAll(NpcDefinition.npcDefinitions_655, index -> new NpcDefinition());
+        method49(383);
+        JagInterface.lruModelTable.clear();
+        aBoolean1277 = true;
+        for (Npc npc : npcs) if (npc != null && npc.def != null) useDefinition(npc, npc.def.id);
+        for (Player player : players) if (player != null) useAnimationsAgain(player);
+        if (loadingStage == 2) {
+            // models of the scenery are placed when the region is built
+            method125(null, "Loading - please wait.");
+            loadingStage = 1;
+            aLong1229 = System.currentTimeMillis();
+        }
+        return true;
+    }
+
+    /** Swaps the models without saving or drawing anything, so it also works while the client starts. */
+    private boolean applyModernModels(boolean enabled) {
+        if (enabled && modernModels == null) {
+            try {
+                modernModels = ModernModels.open(ClientConfiguration.get().modernSpriteCache());
+            } catch (IOException | IllegalArgumentException exception) {
+                System.err.println("No newer models: " + exception.getMessage());
+                return false;
+            }
+        }
+        ModernModels.use(enabled ? modernModels : null);
+        return true;
+    }
+
+    private static void useDefinition(Npc npc, long id) {
+        npc.def = NpcDefinition.forId((int) id);
+        npc.anInt1619 = npc.def.anInt645;
+        npc.anInt1620 = npc.def.anInt643;
+        npc.anInt1621 = npc.def.anInt641;
+        npc.anInt1622 = npc.def.anInt633;
+        npc.anInt1634 = npc.def.anInt621;
+        standStill(npc);
+    }
+
+    private void useAnimationsAgain(Player player) {
+        if (player.npc != null) player.npc = NpcDefinition.forId((int) player.npc.id);
+        player.aLong1749 = -1L;
+        if (player.classicAnimations != null) player.useAnimations(player.classicAnimations);
+        standStill(player);
+    }
+
+    /** Ends what someone is doing, because the frames of another animation do not have the same numbers. */
+    private static void standStill(Actor actor) {
+        actor.currentAnimation = -1;
+        actor.anInt1614 = -1;
+        actor.anInt1588 = actor.anInt1634;
+        actor.anInt1589 = 0;
+        actor.anInt1590 = 0;
     }
 
     /**
@@ -6574,8 +6660,12 @@ public class client extends JagApplet {
                 int animationId = buf.getShort();
                 if (animationId == 65535)
                     animationId = -1;
+                int classicId = animationId;
+                animationId = ModernModels.npcAnimation(npc.def, classicId);
                 int animationDelay = buf.getByteSubtracted();
-                if (animationId == npc.currentAnimation && animationId != -1) {
+                if (animationId == -1 && classicId != -1) {
+                    // nothing that fits its newer look, so it goes on with what it does
+                } else if (animationId == npc.currentAnimation && animationId != -1) {
                     int animationType = Animation.animations[animationId].type;
                     if (animationType == 1) {
                         npc.animationFrame = 0;
@@ -6615,8 +6705,12 @@ public class client extends JagApplet {
             int i1 = vec.getShort();
             if (i1 == 65535)
                 i1 = -1;
+            int classicId = i1;
+            i1 = ModernModels.playerAnimation(plr.npc, classicId);
             int k2 = vec.getByteSubtracted();
-            if (i1 == ((Actor) (plr)).currentAnimation && i1 != -1) {
+            if (i1 == -1 && classicId != -1) {
+                // nothing that fits the newer NPC the player looks like
+            } else if (i1 == ((Actor) (plr)).currentAnimation && i1 != -1) {
                 int k3 = Animation.animations[i1].type;
                 if (k3 == 1) {
                     plr.animationFrame = 0;
@@ -7116,6 +7210,7 @@ public class client extends JagApplet {
                 String failure = applyModernSprites(true);
                 if (failure != null) System.err.println(failure);
             }
+            if (settings.modernModels) modernModelsFailed = !applyModernModels(true);
             startupLoaded = true;
             return;
         } catch (Exception exception) {
@@ -9609,7 +9704,7 @@ public class client extends JagApplet {
                 else
                     i1 = class13_1.anInt286;
                 if (i1 != -1) {
-                    Animation class14 = Animation.animations[i1];
+                    Animation class14 = Animation.animations[ModernModels.interfaceAnimation(class13_1, flag1, i1)];
                     for (class13_1.anInt227 += i; class13_1.anInt227 > class14.method205(0, class13_1.anInt235); ) {
                         class13_1.anInt227 -= class14.method205(0, class13_1.anInt235);
                         class13_1.anInt235++;
@@ -14230,7 +14325,7 @@ public class client extends JagApplet {
                     if (k7 == -1) {
                         class50_sub1_sub4_sub4 = class13_1.method203(-1, -1, flag2);
                     } else {
-                        Animation class14 = Animation.animations[k7];
+                        Animation class14 = Animation.animations[ModernModels.interfaceAnimation(class13_1, flag2, k7)];
                         class50_sub1_sub4_sub4 = class13_1.method203(class14.anIntArray295[class13_1.anInt235],
                                 class14.anIntArray296[class13_1.anInt235], flag2);
                     }
@@ -14798,6 +14893,7 @@ public class client extends JagApplet {
         sceneGraph.method255(anInt897);
         ClientPerformance.end(ClientPerformance.SCENE, sceneStarted);
         showGpuNotice();
+        showModernModelsNotice();
         long overlayStarted = ClientPerformance.begin(ClientPerformance.OVERLAYS);
         method121(false);
         method127(true);

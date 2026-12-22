@@ -99,7 +99,7 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('processResources') {
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('data') {
-        include 'soundbank.sf2', 'title/**'
+        include 'soundbank.sf2', 'title/**', 'newer-models.txt'
         into 'data'
     }
     from(preparedCache.flatMap { it.outputDirectory }) {

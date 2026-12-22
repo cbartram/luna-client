@@ -332,6 +332,7 @@ public class NpcDefinition {
 		bufData_657.position = npcDefIndices_650[id];
 		def.id = id;
 		def.init(bufData_657);
+		ModernModels.apply(def);
 		// The attack slot stays empty; the next slot sends Luna's ordinary npc2 interaction packet.
 		if (id == 1304 || id == 1385 || id == 2825 || id == 2826) {
 			if (def.aStringArray646 == null) {

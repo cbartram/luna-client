@@ -80,7 +80,7 @@ the fixed or resizable layout, and a button for each category:
 | Page | Settings |
 | --- | --- |
 | Display | Layout, Window mode (windowed, no border or fullscreen), UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads, GPU renderer |
-| Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, Transparent side panel, XP drops, XP drop setup, Skill XP tooltips, Newer sprites |
+| Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, Transparent side panel, XP drops, XP drop setup, Skill XP tooltips, Newer sprites, Newer models |
 | GPU (from GPU renderer on the Display page) | GPU renderer, Anti aliasing (off, 2x, 4x, 8x or 16x), Remove color banding, and which GPU draws the world or why none does |
 | XP drops (from XP drop setup) | Show XP drops, Group XP drops (one drop per tick), Position (right, centre or left of the game view), Text size, Speed, Colour, Skill icons |
 | Audio | Music volume, Sound effects, Title screen music |

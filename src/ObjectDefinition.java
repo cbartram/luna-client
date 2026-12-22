@@ -86,6 +86,7 @@ public class ObjectDefinition {
         def.id = id;
         def.reset();
         def.init(buf);
+        ModernModels.apply(def);
         cache[id] = def;
         return def;
     }
@@ -142,6 +143,12 @@ public class ObjectDefinition {
         } else {
             lruHashTable.clear();
         }
+        resetModelCache();
+    }
+
+    /** Lets the next {@link #forId} read every definition again. */
+    static void forgetDefinitions() {
+        Arrays.fill(cache, null);
         resetModelCache();
     }
 

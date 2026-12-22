@@ -37,6 +37,8 @@ public final class ClientSettings {
     public boolean transparentChatbox = ClientConfiguration.get().bool("transparentChatbox");
     /** Draws the interface with the art of the newer cache in modernSpriteCache. */
     public boolean modernSprites = ClientConfiguration.get().bool("modernSprites");
+    /** Draws items, NPCs, objects and players with the models of the newer cache in modernSpriteCache. */
+    public boolean modernModels = ClientConfiguration.get().bool("modernModels");
     /** Draws the experience gained each tick rising in the top right corner of the game view. */
     public boolean xpDrops = ClientConfiguration.get().bool("xpDrops");
     /** Draws the experience of all skills gained in one tick as one drop, instead of one drop per skill. */
@@ -118,6 +120,7 @@ public final class ClientSettings {
         settings.statusOrbs = configuration.bool("statusOrbs");
         settings.transparentChatbox = configuration.bool("transparentChatbox");
         settings.modernSprites = configuration.bool("modernSprites");
+        settings.modernModels = configuration.bool("modernModels");
         settings.xpDrops = configuration.bool("xpDrops");
         settings.groupXpDrops = configuration.bool("groupXpDrops");
         settings.escClosesInterface = configuration.bool("escClosesInterface");
@@ -159,6 +162,7 @@ public final class ClientSettings {
                     Map.entry("statusOrbs", String.valueOf(statusOrbs)),
                     Map.entry("transparentChatbox", String.valueOf(transparentChatbox)),
                     Map.entry("modernSprites", String.valueOf(modernSprites)),
+                    Map.entry("modernModels", String.valueOf(modernModels)),
                     Map.entry("xpDrops", String.valueOf(xpDrops)),
                     Map.entry("groupXpDrops", String.valueOf(groupXpDrops)),
                     Map.entry("escClosesInterface", String.valueOf(escClosesInterface)),

@@ -89,6 +89,7 @@ public class ItemDefinition {
 		def.id = id;
 		def.reset();
 		def.init(buf);
+		ModernModels.apply(def);
 		if (def.notedGraphicsId != -1)
 			def.toNote();
 		if (!memberServer && def.members) {

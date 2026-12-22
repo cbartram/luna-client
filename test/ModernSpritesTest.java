@@ -224,13 +224,13 @@ public final class ModernSpritesTest {
             }
             try (RandomAccessFile data = new RandomAccessFile(folder.resolve("main_file_cache.dat2").toFile(), "r");
                  RandomAccessFile index = new RandomAccessFile(folder.resolve("main_file_cache.idx8").toFile(), "r")) {
-                byte[] read = OsrsSpriteCache.unpack(OsrsSpriteCache.read(data, index, 8, 4));
+                byte[] read = OsrsCache.unpack(OsrsCache.read(data, index, 8, 4));
                 check(java.util.Arrays.equals(read, large), "a group spread over several sectors is read whole");
-                check(OsrsSpriteCache.read(data, index, 8, 2) == null, "an empty index entry has no group");
+                check(OsrsCache.read(data, index, 8, 2) == null, "an empty index entry has no group");
             }
 
             byte[] protocol6 = referenceTable(6, Map.of(5, "mapback"));
-            check(OsrsSpriteCache.groupNames(protocol6).get("mapback".hashCode()) == 5,
+            check(OsrsCache.readTable(protocol6).names().get("mapback".hashCode()) == 5,
                     "older reference tables with short group ids are read");
 
             boolean missing = false;
@@ -559,6 +559,9 @@ public final class ModernSpritesTest {
         for (int group : groups) writeInt(out, names.get(group).hashCode());
         for (int ignored : groups) writeInt(out, 0);
         for (int ignored : groups) writeInt(out, 0);
+        // one file with id 0 in every group
+        for (int ignored : groups) writeSmart(out, protocol, 1);
+        for (int ignored : groups) writeSmart(out, protocol, 0);
         return out.toByteArray();
     }
 

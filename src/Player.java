@@ -33,6 +33,8 @@ public class Player extends Actor {
 	public int anInt1770;
 	public int anInt1771;
 	public int anInt1772;
+	/** What {@link #useAnimations} was given last, or null for a player whose looks have not arrived. */
+	int[] classicAnimations;
 
 	public Player() {
 		prayerIcon = -1;
@@ -264,6 +266,26 @@ public class Player extends Actor {
 		return class50_sub1_sub4_sub4;
 	}
 
+	/** Takes the animations to stand, turn, walk, turn around, turn right, turn left and run with, by their 377 numbers. */
+	void useAnimations(int... numbers) {
+		classicAnimations = numbers;
+		super.anInt1634 = movement(numbers[0], true);
+		super.anInt1635 = movement(numbers[1], true);
+		super.anInt1619 = movement(numbers[2], false);
+		super.anInt1620 = movement(numbers[3], false);
+		super.anInt1621 = movement(numbers[4], false);
+		super.anInt1622 = movement(numbers[5], false);
+		super.anInt1629 = movement(numbers[6], false);
+	}
+
+	/** The server sends the animations of a human, and a player who looks like a newer NPC may have to move like that instead. */
+	private int movement(int classic, boolean still) {
+		int number = ModernModels.playerAnimation(npc, classic);
+		if (number != -1 || classic == -1 || npc == null)
+			return number;
+		return still ? npc.anInt621 : npc.anInt645;
+	}
+
 	public void updateAppearance(JagBuffer buf, int i) {
 		buf.position = 0;
 		gender = buf.getByte();
@@ -318,6 +340,8 @@ public class Player extends Actor {
 		super.anInt1629 = buf.getShort();
 		if (super.anInt1629 == 65535)
 			super.anInt1629 = -1;
+		useAnimations(super.anInt1634, super.anInt1635, super.anInt1619, super.anInt1620, super.anInt1621, super.anInt1622,
+				super.anInt1629);
 		username = StringUtils.formatPlayerName(StringUtils.decodeBase37(buf.getLong()));
 		anInt1753 = buf.getByte();
 		anInt1759 = buf.getShort();

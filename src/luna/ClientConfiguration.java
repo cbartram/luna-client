@@ -47,7 +47,8 @@ public final class ClientConfiguration {
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
-            "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth");
+            "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth",
+            "modernModels");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
@@ -75,6 +76,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("statusOrbs", "false");
         values.putIfAbsent("transparentChatbox", "false");
         values.putIfAbsent("modernSprites", "false");
+        values.putIfAbsent("modernModels", "false");
         values.putIfAbsent("xpDrops", "true");
         values.putIfAbsent("groupXpDrops", "true");
         values.putIfAbsent("escClosesInterface", "true");
@@ -365,7 +367,7 @@ public final class ClientConfiguration {
 
     /**
      * The folder of a newer game cache ({@code main_file_cache.dat2} and its {@code .idx} files) whose interface art
-     * the client can draw instead of its own. Only read, never written. A relative path is resolved against the
+     * and models the client can draw instead of its own. Only read, never written. A relative path is resolved against the
      * folder of this configuration file.
      */
     public Path modernSpriteCache() {
@@ -481,7 +483,7 @@ public final class ClientConfiguration {
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
-                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding"))
+                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "modernModels"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

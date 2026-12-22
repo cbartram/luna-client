@@ -29,7 +29,7 @@ public class GameObject extends Entity {
 		anInt1717 = j;
 		anInt1718 = k;
 		if (i != -1) {
-			aClass14_1724 = Animation.animations[i];
+			aClass14_1724 = Animation.animations[ModernModels.objectAnimation(objectId, i)];
 			frame = 0;
 			nextFrameTime = client.pulseCycle - 1;
 			if (flag && aClass14_1724.anInt298 != -1) {

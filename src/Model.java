@@ -996,17 +996,17 @@ public class Model extends Entity {
 	public static int[] priorityCounts = new int[12];
 	/**
 	 * 2D array storing face indices binned by their priority level (0-11).
-	 * Each priority level can contain up to 2000 faces.
+	 * A model has up to 4096 faces, which can all have the same priority.
 	 */
-	public static int[][] priorityBins = new int[12][2000];
+	public static int[][] priorityBins = new int[12][4096];
 	/**
 	 * Depth values for high-priority faces (priority level 10) used in interleaved rendering.
 	 */
-	public static int[] priorityDepthX = new int[2000];
+	public static int[] priorityDepthX = new int[4096];
 	/**
 	 * Depth values for highest-priority faces (priority level 11) used in interleaved rendering.
 	 */
-	public static int[] priorityDepthY = new int[2000];
+	public static int[] priorityDepthY = new int[4096];
 	/**
 	 * Accumulated depth values for priority levels 0-9 to calculate average depth thresholds.
 	 */
