@@ -47,6 +47,8 @@ public final class ClientSettings {
     public boolean escClosesInterface = ClientConfiguration.get().bool("escClosesInterface");
     /** Holding Shift makes Drop the left click option of inventory items. */
     public boolean shiftClickDrop = ClientConfiguration.get().bool("shiftClickDrop");
+    /** Holding Shift makes Walk here the left click over NPCs, objects and everything else in the game view. */
+    public boolean shiftClickWalk = ClientConfiguration.get().bool("shiftClickWalk");
     /** The side tab each F key opens. */
     public TabKeybinds tabKeybinds = ClientConfiguration.get().tabKeybinds();
     /** Always hides the roofs and floors above the player's plane, not only while the player is under a roof. */
@@ -125,6 +127,7 @@ public final class ClientSettings {
         settings.groupXpDrops = configuration.bool("groupXpDrops");
         settings.escClosesInterface = configuration.bool("escClosesInterface");
         settings.shiftClickDrop = configuration.bool("shiftClickDrop");
+        settings.shiftClickWalk = configuration.bool("shiftClickWalk");
         settings.tabKeybinds = configuration.tabKeybinds();
         settings.hideRoofs = configuration.bool("hideRoofs");
         settings.middleMouseCamera = configuration.bool("middleMouseCamera");
@@ -167,6 +170,7 @@ public final class ClientSettings {
                     Map.entry("groupXpDrops", String.valueOf(groupXpDrops)),
                     Map.entry("escClosesInterface", String.valueOf(escClosesInterface)),
                     Map.entry("shiftClickDrop", String.valueOf(shiftClickDrop)),
+                    Map.entry("shiftClickWalk", String.valueOf(shiftClickWalk)),
                     Map.entry("tabKeybinds", tabKeybinds.toString()),
                     Map.entry("hideRoofs", String.valueOf(hideRoofs)),
                     Map.entry("middleMouseCamera", String.valueOf(middleMouseCamera)),

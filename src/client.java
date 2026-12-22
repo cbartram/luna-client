@@ -101,7 +101,9 @@ public class client extends JagApplet {
     private static final int DROP_ITEM_ACTION = 891;
     /** The item container of the inventory tab, the only container whose items Shift click drops. */
     static final int INVENTORY_CONTAINER = 3214;
-    private static final int ESCAPE_KEY = 27;
+    private static final int ESCAPE_KEY = 27, CTRL_KEY = 5;
+    /** The menu action of Walk here. */
+    static final int WALK_ACTION = 14;
     private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
     private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
     /** 1 while the player is poisoned, which turns the hitpoints orb green. Unused by the 377 cache. */
@@ -1236,9 +1238,9 @@ public class client extends JagApplet {
         loginPreferences.loginMusicEnabled(enabled);
     }
 
-    /** Binds F{@code key + 1} to a side tab, or to none with {@link TabKeybinds#NONE}, and saves the bindings. */
-    void bindTabKey(int key, int tab) {
-        settings.tabKeybinds.bind(key, tab);
+    /** Gives a side tab a key, or none with {@link TabKeybinds#NONE}, and saves the bindings. */
+    void bindTabKey(int tab, int key) {
+        settings.tabKeybinds.bind(tab, key);
         settings.save();
     }
 
@@ -2032,6 +2034,12 @@ public class client extends JagApplet {
     void setShiftClickDrop(boolean enabled) {
         if (settings.shiftClickDrop == enabled) return;
         settings.shiftClickDrop = enabled;
+        settings.save();
+    }
+
+    void setShiftClickWalk(boolean enabled) {
+        if (settings.shiftClickWalk == enabled) return;
+        settings.shiftClickWalk = enabled;
         settings.save();
     }
 
@@ -2947,6 +2955,7 @@ public class client extends JagApplet {
             }
         }
         if (super.anInt28 != 0) {
+            cancelKeyCapture();
             long l = (super.aLong31 - aLong902) / 50L;
             if (l > 4095L)
                 l = 4095L;
@@ -3238,8 +3247,8 @@ public class client extends JagApplet {
      * The arrow keys always work; WASD only works while no text input is taking keystrokes.
      */
     public boolean cameraKeyHeld(int direction) {
-        // the open world map takes every key, so the camera behind it stays still
-        if (worldMapOpen())
+        // the open world map and a settings row waiting for its key take every key, so the camera stays still
+        if (worldMapOpen() || capturingKey())
             return false;
         if (super.keyStatus[direction] == 1)
             return true;
@@ -3361,6 +3370,57 @@ public class client extends JagApplet {
     }
 
     /**
+     * The arrow keys held at the last tick, one bit each. They only set {@code keyStatus} and never reach the chatbox.
+     */
+    private int heldArrows;
+
+    /** True while a row of the settings panel waits for a key and the panel is on screen. */
+    private boolean capturingKey() {
+        return optionsPanel != null && optionsPanel.capturing() && optionsPanelShown() && anInt1053 == -1;
+    }
+
+    private void cancelKeyCapture() {
+        if (optionsPanel == null || !optionsPanel.capturing())
+            return;
+        optionsPanel.endCapture();
+        aBoolean1181 = true;
+    }
+
+    /**
+     * Hands a key to the settings row that waits for one: Esc cancels, Backspace clears the binding, and a key that
+     * cannot open a tab is refused with a message while the row keeps waiting. Shift, Ctrl and the like are ignored, and
+     * so are the repeats of a held key.
+     */
+    private void pressCapturedKey(int key) {
+        if (key == CTRL_KEY || key == KeyEvent.CHAR_UNDEFINED || super.keyRepeated)
+            return;
+        if (key == ESCAPE_KEY) {
+            cancelKeyCapture();
+        } else if (key == 8 || TabKeybinds.isBindable(key)) {
+            optionsPanel.captureKey(key == 8 ? OptionsPanel.NONE : key);
+            aBoolean1181 = true;
+        } else {
+            refuseCapturedKey();
+        }
+    }
+
+    /** Refuses the arrow keys pressed since the last tick while a settings row waits for a key. */
+    private void refuseCapturedArrows() {
+        int held = 0;
+        for (int arrow = 1; arrow <= 4; arrow++) {
+            if (super.keyStatus[arrow] == 1)
+                held |= 1 << arrow;
+        }
+        if ((held & ~heldArrows) != 0 && capturingKey())
+            refuseCapturedKey();
+        heldArrows = held;
+    }
+
+    private void refuseCapturedKey() {
+        pushMessage("", (byte) -123, "That key cannot open a tab. Press another, or Esc to cancel.", 0);
+    }
+
+    /**
      * F1 to F12 open the side tab bound to them in {@code tabKeybinds}, also while text is typed, as in the newer game.
      * Like a click on the tabs, they do nothing while a fullscreen interface is open.
      *
@@ -3369,12 +3429,30 @@ public class client extends JagApplet {
     boolean pressTabKey(int key) {
         if (!TabKeybinds.isFunctionKey(key))
             return false;
-        if (anInt1053 == -1) {
-            int tab = settings.tabKeybinds.tabFor(key);
-            if (settings.sidePanelHotkeyCloses) clickTab(tab);
-            else openTab(tab);
-        }
+        useTabKey(key);
         return true;
+    }
+
+    /**
+     * A plain key such as Q opens the side tab bound to it like an F key does, but only while no text input takes the
+     * keys.
+     *
+     * @return true when the key is bound to a tab, which nothing else reads then
+     */
+    boolean pressPlainTabKey(int key) {
+        if (isTypingText() || settings.tabKeybinds.tabFor(key) == TabKeybinds.NONE)
+            return false;
+        useTabKey(key);
+        return true;
+    }
+
+    /** Opens the key's tab once per press, so holding a key that continued a dialogue or was just bound opens nothing. */
+    private void useTabKey(int key) {
+        if (anInt1053 != -1 || super.keyRepeated)
+            return;
+        int tab = settings.tabKeybinds.tabFor(key);
+        if (settings.sidePanelHotkeyCloses) clickTab(tab);
+        else openTab(tab);
     }
 
     /**
@@ -3420,6 +3498,7 @@ public class client extends JagApplet {
     public void updateChatbox() {
         if (heldOptionKey != 0 && super.keyStatus[heldOptionKey] == 0)
             heldOptionKey = 0;
+        refuseCapturedArrows();
         do {
             int key = readCharFromChatbox();
             if (key == -1)
@@ -3430,11 +3509,17 @@ public class client extends JagApplet {
                     closeWorldMap();
                 continue;
             }
+            if (capturingKey()) {
+                pressCapturedKey(key);
+                continue;
+            }
             if (pressTabKey(key))
                 continue;
             if (key == ESCAPE_KEY && settings.escClosesInterface && closeWithEscape())
                 continue;
             if (pressDialogueKey(key))
+                continue;
+            if (pressPlainTabKey(key))
                 continue;
             if (anInt1169 != -1 && anInt1169 == anInt1231) {
                 if (key == 8 && aString839.length() > 0)
@@ -3552,7 +3637,7 @@ public class client extends JagApplet {
                 }
                 if (!chatActive) {
                     // keys are free for the camera until enter opens the chat line
-                    if (key == 13 || key == 10) {
+                    if ((key == 13 || key == 10) && !super.keyRepeated) {
                         chatActive = true;
                         aBoolean1240 = true;
                     }
@@ -3560,6 +3645,9 @@ public class client extends JagApplet {
                 }
                 // escape closes the chat line and discards what was typed, enter on an empty line just closes it
                 if (key == 27 || (key == 13 || key == 10) && chatInput.length() == 0) {
+                    // the enter that opened the line may still be held
+                    if (key != 27 && super.keyRepeated)
+                        continue;
                     chatInput = "";
                     chatActive = false;
                     aBoolean1240 = true;
@@ -9830,6 +9918,7 @@ public class client extends JagApplet {
         method111(anInt1178);
         anInt915 = 0;
         anInt1315 = 0;
+        int worldRows = -1;
         prepareBank();
         if (layout.isInViewport(super.mouseX, super.mouseY, chatClickThrough())) {
             if (anInt1169 != -1) {
@@ -9842,6 +9931,7 @@ public class client extends JagApplet {
             } else {
                 if (passesThroughChat(super.mouseX, super.mouseY)) addChatLineOptions();
                 generateContextOptions43((byte) 7);
+                worldRows = anInt1183;
                 if (layout.resizable && ViewportHudLayout.supports(walkableInterfaceId)) {
                     method66(layout.viewport.y, JagInterface.forId(walkableInterfaceId), 0, 0,
                             layout.viewport.x, super.mouseX, 23658, super.mouseY);
@@ -9856,8 +9946,10 @@ public class client extends JagApplet {
         }
         anInt915 = 0;
         anInt1315 = 0;
-        if (optionsPanel != null && !optionsPanelShown())
+        if (optionsPanel != null && !optionsPanelShown()) {
             optionsPanel.endDrag();
+            optionsPanel.endCapture();
+        }
         if (optionsPanelShown()) {
             updateOptionsPanelInput();
         } else if (layout.isInInventory(super.mouseX, super.mouseY))
@@ -9914,6 +10006,9 @@ public class client extends JagApplet {
         sortMenuOptions();
         if (settings.shiftClickDrop && super.keyCodeHeld[KeyEvent.VK_SHIFT])
             promoteDropOption();
+        // rows added after the game view's belong to an interface or a button drawn over it
+        if (settings.shiftClickWalk && super.keyCodeHeld[KeyEvent.VK_SHIFT] && anInt1183 == worldRows)
+            promoteWalkOption();
     }
 
     /**
@@ -9960,6 +10055,19 @@ public class client extends JagApplet {
         for (int row = top - 1; row >= 1; row--) {
             if (anIntArray981[row] == DROP_ITEM_ACTION && anIntArray980[row] == INVENTORY_CONTAINER
                     && anIntArray979[row] == anIntArray979[top] && rightClickOptions[row].startsWith("Drop ")) {
+                moveMenuRowToTop(row);
+                return;
+            }
+        }
+    }
+
+    /**
+     * Makes Walk here the left click option over anything in the game view, keeping the other options in their order.
+     * The menu has no Walk here while an item or a spell is selected, and then stays as it is.
+     */
+    void promoteWalkOption() {
+        for (int row = anInt1183 - 2; row >= 1; row--) {
+            if (anIntArray981[row] == WALK_ACTION) {
                 moveMenuRowToTop(row);
                 return;
             }
@@ -14601,6 +14709,13 @@ public class client extends JagApplet {
         return s.equalsIgnoreCase(thisPlayer.username);
     }
 
+    /** Logs in with the typed name and password, and drops the keys pressed while the client waited for the server. */
+    private void submitLogin() {
+        anInt850 = 0;
+        login(thisPlayerName, thisPlayerPassword, false);
+        super.anInt34 = super.anInt35;
+    }
+
     public void method149(int i) {
         while (i >= 0) {
             opcode = buffer.getByte();
@@ -14627,6 +14742,7 @@ public class client extends JagApplet {
             }
         } else {
             if (loginScreenState == 2) {
+                boolean submit = false;
                 int k = super.height / 2 - 52 + ClientSettings.LOGIN_CONTROLS_OFFSET_Y;
                 k += 30;
                 k += 25;
@@ -14641,8 +14757,7 @@ public class client extends JagApplet {
                 l1 += 20;
                 if (super.anInt28 == 1 && super.anInt29 >= j1 - 75 && super.anInt29 <= j1 + 75
                         && super.anInt30 >= l1 - 20 && super.anInt30 <= l1 + 20) {
-                    anInt850 = 0;
-                    login(thisPlayerName, thisPlayerPassword, false);
+                    submitLogin();
                     if (isLoggedIn)
                         return;
                 }
@@ -14675,7 +14790,16 @@ public class client extends JagApplet {
                     } else if (anInt977 == 1) {
                         if (i2 == 8 && thisPlayerPassword.length() > 0)
                             thisPlayerPassword = thisPlayerPassword.substring(0, thisPlayerPassword.length() - 1);
-                        if (i2 == 9 || i2 == 10 || i2 == 13)
+                        if ((i2 == 10 || i2 == 13) && !super.keyRepeated) {
+                            // Enter logs in once both fields are filled in; holding it down tries once
+                            if (thisPlayerName.isEmpty())
+                                anInt977 = 0;
+                            else if (!thisPlayerPassword.isEmpty()) {
+                                submit = true;
+                                break;
+                            }
+                        }
+                        if (i2 == 9)
                             anInt977 = 0;
                         if (flag)
                             thisPlayerPassword += (char) i2;
@@ -14684,6 +14808,8 @@ public class client extends JagApplet {
                     }
                 } while (true);
                 loginPreferences.username(thisPlayerName);
+                if (submit)
+                    submitLogin();
                 return;
             }
             if (loginScreenState == 3) {

@@ -44,6 +44,7 @@ public final class InterfaceKeysTest {
                 dropOptionPromotion();
                 cacheDialogues();
                 shiftClickDropMenu();
+                shiftClickWalkMenu();
             } finally {
                 JagInterface.interfaces = previousInterfaces;
                 client.settings.escClosesInterface = previousEsc;
@@ -67,6 +68,12 @@ public final class InterfaceKeysTest {
         ClientSettings loaded = ClientSettings.load();
         check(!loaded.escClosesInterface && loaded.shiftClickDrop, "both settings are read back");
         check("true".equals(saved.getProperty("xpDrops")), "the other settings are still saved");
+        check(!loaded.shiftClickWalk, "Shift click walk here is off when the file has no setting");
+        loaded.shiftClickWalk = true;
+        loaded.save();
+        check("true".equals(ClientConfigurationFixture.read(fixture.path()).getProperty("shiftClickWalk"))
+                && ClientSettings.load().shiftClickWalk, "it is saved and read back");
+        loaded.shiftClickWalk = false;
         loaded.escClosesInterface = true;
         loaded.shiftClickDrop = false;
         loaded.save();
@@ -517,6 +524,62 @@ public final class InterfaceKeysTest {
         } finally {
             client.settings.shiftClickDrop = false;
         }
+    }
+
+    /** With the real menu over an NPC in the game view, Shift makes Walk here the left click and keeps the other rows. */
+    private static void shiftClickWalkMenu() throws Exception {
+        client game = newClient();
+        game.layout = ClientLayout.create(false, client.REGULAR_WIDTH, client.REGULAR_HEIGHT, false);
+        game.anIntArray1081 = new int[15];
+        java.util.Arrays.fill(game.anIntArray1081, -1);
+        game.tabId = 3;
+        game.walkableInterfaceId = -1;
+        Actor previousPlayer = client.thisPlayer;
+        int previousCount = Model.hoveredCount, previousModel = Model.hoveredModels[0];
+        try {
+            client.thisPlayer = new Player();
+            Npc npc = new Npc();
+            npc.def = new NpcDefinition();
+            npc.def.name = "Banker";
+            npc.def.aStringArray646 = new String[] {"Talk-to", null, "Bank", null, null};
+            game.npcs = new Npc[8];
+            game.npcs[5] = npc;
+            // the hovered model of NPC 5: its kind from bit 29, its index from bit 14
+            Model.hoveredModels[0] = 1 << 29 | 5 << 14;
+            Model.hoveredCount = 1;
+            int x = game.layout.viewport.x + 200, y = game.layout.viewport.y + 150;
+
+            hover(game, x, y, true);
+            String talk = leftClick(game);
+            int rows = game.anInt1183;
+            check(talk.startsWith("Talk-to "), "with the setting off Shift does not change the left click: " + talk);
+            client.settings.shiftClickWalk = true;
+            hover(game, x, y, false);
+            check(leftClick(game).equals(talk), "without Shift the left click is unchanged");
+            hover(game, x, y, true);
+            int top = game.anInt1183 - 1;
+            check(leftClick(game).equals("Walk here") && game.anIntArray981[top] == client.WALK_ACTION
+                            && game.anIntArray979[top] == x && game.anIntArray980[top] == y,
+                    "with Shift held the left click walks: " + leftClick(game));
+            check(game.anInt1183 == rows && game.rightClickOptions[top - 1].equals(talk)
+                    && game.rightClickOptions[0].equals("Cancel"), "the other options stay in their order");
+
+            game.anInt1146 = 1;
+            game.aString1150 = "Coins";
+            game.mouseX = x;
+            game.mouseY = y;
+            game.generateContextOptions(-521);
+            check(leftClick(game).startsWith("Use Coins with "), "a selected item is still used on the NPC");
+        } finally {
+            client.settings.shiftClickWalk = false;
+            client.thisPlayer = (Player) previousPlayer;
+            Model.hoveredCount = previousCount;
+            Model.hoveredModels[0] = previousModel;
+        }
+    }
+
+    private static String leftClick(client game) {
+        return game.rightClickOptions[game.anInt1183 - 1];
     }
 
     private static void hover(client game, int x, int y, boolean shift) {

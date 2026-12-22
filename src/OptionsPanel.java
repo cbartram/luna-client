@@ -10,8 +10,8 @@ import java.util.function.Supplier;
  * A settings panel the client draws in the side panel in place of the options tab interface, in the style of the newer
  * game's settings: a home page with quick controls and category buttons, and one page per category with a back button.
  * <p>
- * A page is a list of rows: check boxes, choices with arrows, sliders with steps, rows of buttons, and text that only
- * informs. Each row reads its value from the game and changes it through a callback, so the panel itself holds only the
+ * A page is a list of rows: check boxes, choices with arrows, sliders with steps, rows of buttons, keys to press, and
+ * text that only informs. Each row reads its value from the game and changes it through a callback, so the panel itself holds only the
  * open page, its scroll position and the lines its text was wrapped into. Everything under the mouse is an element: a row
  * index times {@link #PARTS} plus the part of the row, or {@link #BACK}. The client offers the element under the mouse as
  * a menu option and calls {@link #use} when it is chosen. Drawing uses {@link Drawable} and plain shapes, so the panel
@@ -31,7 +31,12 @@ final class OptionsPanel {
     /** The parts of a choice row: its two arrows, and from {@link #SELECT} on, one per value for the right click menu. */
     static final int PREVIOUS = 0, NEXT = 1, SELECT = 2;
 
-    static final int TOGGLE = 0, CHOICE = 1, SLIDER = 2, BUTTONS = 3, TEXT = 4;
+    /** The parts of a key row: changing its key, and for the right click menu, clearing it. */
+    static final int CAPTURE = 0, CLEAR = 1;
+
+    static final int TOGGLE = 0, CHOICE = 1, SLIDER = 2, BUTTONS = 3, TEXT = 4, KEY = 5;
+    /** What a key row shows while it waits for its key. */
+    static final String PRESS_A_KEY = "Press a key...";
 
     private static final int MARGIN = 6;
     static final int HEADER_HEIGHT = 25;
@@ -112,6 +117,16 @@ final class OptionsPanel {
             return add(new Row(TEXT, null, null, null, null, null, text));
         }
 
+        /**
+         * Adds a key that a click on the row changes to the next key pressed, see {@link #captureKey}.
+         *
+         * @param name  the name of the current key
+         * @param apply takes the new key, or {@link #NONE} to clear it
+         */
+        Page key(String label, Supplier<String> name, IntConsumer apply) {
+            return add(new Row(KEY, label, null, () -> 0, apply, null, name));
+        }
+
         private Page add(Row row) {
             if (rows.size() == MAX_ROWS) throw new IllegalStateException("a page holds at most " + MAX_ROWS + " rows");
             rows.add(row);
@@ -139,6 +154,7 @@ final class OptionsPanel {
         final IntSupplier value;
         final IntConsumer apply;
         final Button[] buttons;
+        /** What a text row says, or the name of a key row's key. */
         final Supplier<String> text;
         /** What {@link #text} said at the last {@link #refresh}, and the lines it was wrapped into. */
         private String shown;
@@ -158,7 +174,7 @@ final class OptionsPanel {
         int height() {
             return switch (kind) {
                 case TOGGLE -> TOGGLE_HEIGHT;
-                case CHOICE -> CHOICE_HEIGHT;
+                case CHOICE, KEY -> CHOICE_HEIGHT;
                 case SLIDER -> SLIDER_HEIGHT;
                 case TEXT -> lines.size() * LINE_HEIGHT + TEXT_PADDING * 2;
                 default -> BUTTONS_HEIGHT;
@@ -178,6 +194,8 @@ final class OptionsPanel {
     private int scroll;
     /** The slider row a left click started dragging, or -1. */
     private int dragRow = -1;
+    /** The key row that waits for its key, or -1. */
+    private int captureRow = -1;
     /** The font the rows were last drawn with, which the text rows are measured with, or null before that. */
     private JagFont font;
 
@@ -199,6 +217,7 @@ final class OptionsPanel {
         page = next;
         scroll = 0;
         dragRow = -1;
+        captureRow = -1;
         refresh();
     }
 
@@ -357,6 +376,8 @@ final class OptionsPanel {
                 // only the value box acts, so a stray click on the label cannot switch the layout or supersampling
                 int boxLeft = right() - CHOICE_WIDTH;
                 return x < boxLeft ? NONE : x < boxLeft + ARROW_WIDTH ? PREVIOUS : NEXT;
+            case KEY:
+                return x < right() - CHOICE_WIDTH ? NONE : CAPTURE;
             case SLIDER:
                 return y < SLIDER_HIT_TOP ? NONE : stepAt(row, x);
             case TEXT:
@@ -410,6 +431,8 @@ final class OptionsPanel {
                 return part < row.names.length ? "Set @gre@" + row.label + "@whi@: " + row.names[part] : null;
             case TEXT:
                 return null;
+            case KEY:
+                return part == CAPTURE ? "Set key @gre@" + row.label : part == CLEAR ? "Clear @gre@" + row.label : null;
             default:
                 return part < row.buttons.length ? row.buttons[part].option : null;
         }
@@ -425,10 +448,13 @@ final class OptionsPanel {
 
     /**
      * The elements to add to the menu for the element under the mouse, bottom row first, so that the element itself is
-     * the last one and the left click. Over a choice the menu also lists every other value.
+     * the last one and the left click. Over a choice the menu also lists every other value, and over a key it offers to
+     * clear it.
      */
     int[] menuElements(int element) {
         Row row = row(element);
+        if (row != null && row.kind == KEY)
+            return new int[] {element - element % PARTS + CLEAR, element - element % PARTS + CAPTURE};
         if (row == null || row.kind != CHOICE) return option(element) == null ? new int[0] : new int[] {element};
         int base = element - element % PARTS;
         int current = row.index(), left = choiceTarget(row, element % PARTS);
@@ -443,13 +469,14 @@ final class OptionsPanel {
     }
 
     /**
-     * Uses an element: flips a check box, picks a value or presses a button.
+     * Uses an element: flips a check box, picks a value, presses a button, or clears a key or waits for a new one.
      *
      * @param drag true for a left click, after which a slider follows the mouse while the button is held
      * @return true when anything was used
      */
     boolean use(int element, boolean drag) {
         dragRow = -1;
+        captureRow = -1;
         if (element == BACK) {
             if (page == home) return false;
             back();
@@ -474,6 +501,11 @@ final class OptionsPanel {
                 return true;
             case TEXT:
                 return false;
+            case KEY:
+                if (part == CAPTURE) captureRow = element / PARTS;
+                else if (part == CLEAR) row.apply.accept(NONE);
+                else return false;
+                return true;
             default:
                 if (part >= row.buttons.length) return false;
                 row.buttons[part].action.run();
@@ -504,9 +536,28 @@ final class OptionsPanel {
         return dragRow >= 0;
     }
 
+    /** True while a key row waits for its key. */
+    boolean capturing() {
+        return captureRow >= 0;
+    }
+
+    /** Gives the waiting row its key, or clears it with {@link #NONE}. */
+    void captureKey(int key) {
+        if (!capturing()) return;
+        Row row = page.rows.get(captureRow);
+        captureRow = -1;
+        row.apply.accept(key);
+    }
+
+    /** Stops waiting for a key and leaves the row as it was. */
+    void endCapture() {
+        captureRow = -1;
+    }
+
     /**
      * Finds text of the open page that does not fit its place: the title beside the back button, a label beside its
-     * check box, choice or slider value, a choice value between its arrows, a button's text, or a line of a text row.
+     * check box, choice, key or slider value, a choice value between its arrows, a key's name, a button's text, or a
+     * line of a text row.
      *
      * @return the first text that does not fit, or null when all of it does
      */
@@ -526,6 +577,12 @@ final class OptionsPanel {
                     if (label > width - CHOICE_WIDTH - 2) return row.label;
                     for (String name : row.names) {
                         if (font.method472((byte) 35, name) > CHOICE_WIDTH - ARROW_WIDTH * 2) return name;
+                    }
+                }
+                case KEY -> {
+                    if (label > width - CHOICE_WIDTH - 2) return row.label;
+                    for (String name : new String[] {row.text.get(), PRESS_A_KEY}) {
+                        if (font.method472((byte) 35, name) > CHOICE_WIDTH - 4) return name;
                     }
                 }
                 case SLIDER -> {
@@ -575,7 +632,7 @@ final class OptionsPanel {
                 Row row = page.rows.get(index);
                 if (top + row.height() > VIEW_TOP && top < VIEW_TOP + VIEW_HEIGHT) {
                     int part = hovered >= 0 && hovered != BACK && hovered / PARTS == index ? hovered % PARTS : NONE;
-                    drawRow(row, top, part, font);
+                    drawRow(row, top, part, index == captureRow, font);
                 }
                 top += row.height() + GAP;
             }
@@ -587,7 +644,7 @@ final class OptionsPanel {
         }
     }
 
-    private void drawRow(Row row, int top, int hoveredPart, JagFont font) {
+    private void drawRow(Row row, int top, int hoveredPart, boolean capturing, JagFont font) {
         int left = left(), right = right();
         boolean hovered = hoveredPart != NONE;
         switch (row.kind) {
@@ -609,6 +666,18 @@ final class OptionsPanel {
                     int textLeft = boxLeft + ARROW_WIDTH, textWidth = CHOICE_WIDTH - ARROW_WIDTH * 2;
                     font.drawString(value, VALUE_COLOUR, textLeft + (textWidth - font.method472((byte) 35, value)) / 2,
                             top + TEXT_BASELINE, true);
+                }
+            }
+            case KEY -> {
+                drawLabel(font, row.label, left + 2, top + TEXT_BASELINE, hovered);
+                int boxLeft = right - CHOICE_WIDTH;
+                Drawable.drawFullRect(boxLeft, top + 2, CHOICE_WIDTH, CHOICE_HEIGHT - 4, DARK);
+                Drawable.drawRect(boxLeft, top + 2, CHOICE_WIDTH, CHOICE_HEIGHT - 4,
+                        hovered || capturing ? HOVER_COLOUR : STONE);
+                if (font != null) {
+                    String name = capturing ? PRESS_A_KEY : row.text.get();
+                    font.drawString(name, capturing ? HOVER_COLOUR : VALUE_COLOUR,
+                            boxLeft + (CHOICE_WIDTH - font.method472((byte) 35, name)) / 2, top + TEXT_BASELINE, true);
                 }
             }
             case SLIDER -> {

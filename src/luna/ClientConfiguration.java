@@ -48,7 +48,7 @@ public final class ClientConfiguration {
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
             "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth",
-            "modernModels");
+            "modernModels", "shiftClickWalk");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     private static String selectedFile;
@@ -81,6 +81,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("groupXpDrops", "true");
         values.putIfAbsent("escClosesInterface", "true");
         values.putIfAbsent("shiftClickDrop", "false");
+        values.putIfAbsent("shiftClickWalk", "false");
         values.putIfAbsent("tabKeybinds", TabKeybinds.DEFAULT);
         values.putIfAbsent("hideRoofs", "false");
         values.putIfAbsent("middleMouseCamera", "true");
@@ -330,13 +331,13 @@ public final class ClientConfiguration {
     }
 
     /**
-     * The side tab each F key opens: twelve tab indices from F1, each 0 to 13 or -1 for no tab.
+     * The key that opens each side tab, see {@link TabKeybinds#parse}.
      */
     public TabKeybinds tabKeybinds() {
         try {
             return TabKeybinds.parse(string("tabKeybinds"));
         } catch (IllegalArgumentException exception) {
-            throw invalid("tabKeybinds", "must list twelve tab indices (0 to 13, or -1 for none), one per F key");
+            throw invalid("tabKeybinds", "must be none or list one key per tab (0 to 13), such as 0:F1,3:Q; W, A, S and D are taken");
         }
     }
 
@@ -483,7 +484,8 @@ public final class ClientConfiguration {
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
-                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "modernModels"))
+                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "modernModels",
+                "shiftClickWalk"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

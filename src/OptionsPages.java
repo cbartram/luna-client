@@ -28,8 +28,8 @@ final class OptionsPages {
     static final int[] FRAME_LIMITS = {20, 30, 50, 60, 75, 90, 120, 144, 165, 240, 1000};
     /** The original resizable draw distance, which the draw distance setting adds up to 27 tiles to. */
     static final int BASE_DRAW_DISTANCE = 25, MAX_EXTRA_DRAW_DISTANCE = 27;
-    /** The tabs a key can open, in tab order; tab 7 has no icon and is left out. */
-    static final int[] KEYBIND_TABS = {TabKeybinds.NONE, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13};
+    /** The tabs that can have a key, in tab order; tab 7 has no icon and is left out. */
+    static final int[] KEYBIND_TABS = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13};
     /** The title of the XP drops page, which the XP drops button's Setup option opens. */
     static final String XP_DROPS = "XP drops";
     /** The title of the page of the GPU renderer, which a button on the Display page opens. */
@@ -163,16 +163,13 @@ final class OptionsPages {
                         on -> game.clickOptionsButton(on ? ACCEPT_AID_ON : ACCEPT_AID_OFF, ACCEPT_AID_VARP,
                                 on ? 1 : 0, null));
 
-        String[] tabs = new String[KEYBIND_TABS.length];
-        for (int index = 0; index < tabs.length; index++) tabs[index] = TabKeybinds.tabName(KEYBIND_TABS[index]);
-        for (int key = 0; key < TabKeybinds.KEY_COUNT; key++) {
-            int bound = key;
-            keybinds.choice("F" + (key + 1), tabs,
-                    () -> indexOf(KEYBIND_TABS, client.settings.tabKeybinds.tabOfKey(bound)),
-                    index -> game.bindTabKey(bound, KEYBIND_TABS[index]));
+        for (int tab : KEYBIND_TABS) {
+            keybinds.key(TabKeybinds.tabName(tab), () -> TabKeybinds.keyName(client.settings.tabKeybinds.keyOf(tab)),
+                    key -> game.bindTabKey(tab, key));
         }
         keybinds.toggle("Keys close side panel", () -> client.settings.sidePanelHotkeyCloses,
                         game::setSidePanelHotkeyCloses)
+                .toggle("Shift click walk here", () -> client.settings.shiftClickWalk, game::setShiftClickWalk)
                 .buttons(new OptionsPanel.Button("Restore defaults", "Restore @gre@default keys", game::resetTabKeys));
         return panel;
     }

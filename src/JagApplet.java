@@ -109,7 +109,11 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	 */
 	private static final long ALT_ENTER_REPEAT_MILLIS = 1000L;
 	public int keyStatus[];
+	/** Set on a queued key that the keyboard repeats because it is held down. Key chars are all below it. */
+	static final int KEY_REPEAT = 1 << 16;
 	public int inputBuffer[];
+	/** Whether the key {@link #readCharFromChatbox} returned last is a repeat of a held key. */
+	boolean keyRepeated;
 	/** Held state indexed by AWT key code, so it is not affected by shift or caps lock. */
 	public boolean keyCodeHeld[];
 
@@ -1023,8 +1027,11 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 			keyevent.consume();
 			return;
 		}
-		if (keycode >= 0 && keycode < keyCodeHeld.length)
+		boolean repeated = false;
+		if (keycode >= 0 && keycode < keyCodeHeld.length) {
+			repeated = keyCodeHeld[keycode];
 			keyCodeHeld[keycode] = true;
+		}
 		int keychar = keyevent.getKeyChar();
 		if (keychar < 30)
 			keychar = 0;
@@ -1061,7 +1068,7 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		if (keychar > 0 && keychar < 128)
 			keyStatus[keychar] = 1;
 		if (keychar > 4) {
-			inputBuffer[anInt35] = keychar;
+			inputBuffer[anInt35] = repeated ? keychar | KEY_REPEAT : keychar;
 			anInt35 = anInt35 + 1 & 0x7f;
 		}
 	}
@@ -1108,6 +1115,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		if (anInt35 != anInt34) {
 			j = inputBuffer[anInt34];
 			anInt34 = anInt34 + 1 & 0x7f;
+			keyRepeated = (j & KEY_REPEAT) != 0;
+			j &= ~KEY_REPEAT;
 		}
 		return j;
 	}

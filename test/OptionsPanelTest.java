@@ -414,9 +414,10 @@ public final class OptionsPanelTest {
         for (String label : List.of("Layout", "Window mode", "UI scaling", "Brightness", "Hide roofs", "Draw distance", "Frame limit",
                 "Show FPS", "Supersampling", "Render threads", "Status orbs", "Transparent chatbox", "XP drops",
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
-                "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "F1",
-                "F12", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
-                "Skill icons", "Transparent side panel", "Keys close side panel", "GPU renderer", "Anti aliasing",
+                "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "Combat",
+                "Inventory", "Logout", "Music", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
+                "Skill icons", "Transparent side panel", "Keys close side panel",
+                "Shift click walk here", "GPU renderer", "Anti aliasing",
                 "Remove color banding", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
@@ -1092,17 +1093,23 @@ public final class OptionsPanelTest {
         game.tabId = client.OPTIONS_TAB;
 
         OptionsRows.open(panel, "Keybinds");
-        int f1 = OptionsRows.row(panel, "F1");
+        int combat = OptionsRows.row(panel, "Combat");
         game.mouseX = game.layout.inventory.x + 40;
-        game.mouseY = game.layout.inventory.y + panel.rowTop(f1) + 10;
+        game.mouseY = game.layout.inventory.y + panel.rowTop(combat) + 10;
         game.generateContextOptions(-521);
-        check(game.anInt1183 == 1, "the label of a choice offers nothing");
+        check(game.anInt1183 == 1, "the label of a key offers nothing");
         game.mouseX = game.layout.inventory.x + 150;
-        game.mouseY = game.layout.inventory.y + panel.rowTop(f1) + 10;
         game.generateContextOptions(-521);
-        check(game.anInt1183 == OptionsPages.KEYBIND_TABS.length
-                        && game.anIntArray981[game.anInt1183 - 1] == client.OPTIONS_ACTION + f1 * OptionsPanel.PARTS
-                        + OptionsPanel.NEXT, "a choice lists every tab, with the next one as the left click");
+        check(game.anInt1183 == 3 && "Set key @gre@Combat".equals(game.rightClickOptions[2])
+                        && "Clear @gre@Combat".equals(game.rightClickOptions[1])
+                        && game.anIntArray981[2] == client.OPTIONS_ACTION + combat * OptionsPanel.PARTS
+                        + OptionsPanel.CAPTURE, "a key offers to clear it, with setting it as the left click");
+        game.sendOutgoingPackets(2, 8);
+        check(panel.capturing(), "the left click waits for a key");
+        game.tabId = 3;
+        game.generateContextOptions(-521);
+        check(!panel.capturing(), "leaving the options tab stops waiting");
+        game.tabId = client.OPTIONS_TAB;
 
         game.aBoolean1181 = false;
         // on the stone frame between the chatbox and the side panel, where nothing offers an option
@@ -1117,7 +1124,7 @@ public final class OptionsPanelTest {
 
         game.tabId = 3;
         int position = game.outBuffer.position;
-        game.anIntArray981[1] = client.OPTIONS_ACTION + f1 * OptionsPanel.PARTS + OptionsPanel.NEXT;
+        game.anIntArray981[1] = client.OPTIONS_ACTION + combat * OptionsPanel.PARTS + OptionsPanel.CLEAR;
         game.sendOutgoingPackets(1, 8);
         check(game.outBuffer.position == position && client.settings.tabKeybinds.toString().equals(TabKeybinds.DEFAULT),
                 "a panel action does nothing once the options tab is closed");

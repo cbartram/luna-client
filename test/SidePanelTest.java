@@ -242,6 +242,12 @@ public final class SidePanelTest {
             check(!game.sidePanelClosed, "and opens it again");
             press(game, F6);
             check(!game.sidePanelClosed && game.tabId == 5, "another tab's key switches tabs");
+            client.settings.tabKeybinds.bind(5, 'q');
+            press(game, 'q');
+            check(game.sidePanelClosed && game.tabId == 5, "a plain key closes the panel of its open tab too");
+            press(game, 'Q');
+            check(!game.sidePanelClosed && game.tabId == 5, "and opens it again, with Shift as well");
+            client.settings.tabKeybinds = TabKeybinds.defaults();
             client fixed = newClient(false);
             press(fixed, F4);
             check(!fixed.sidePanelClosed && fixed.tabId == 3, "the fixed side panel stays open");

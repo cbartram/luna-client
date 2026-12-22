@@ -86,10 +86,11 @@ the fixed or resizable layout, and a button for each category:
 | Audio | Music volume, Sound effects, Title screen music |
 | Chat | Chat effects, Split private chat, Colored messages |
 | Controls | One mouse button, Player attack and NPC attack (whether Attack is the left click: by level, always right click, left click, or hidden), Middle mouse camera, Shift click drop, Esc closes interfaces, Accept aid |
-| Keybinds | The side tab each of F1 to F12 opens, Keys close side panel, and Restore defaults |
+| Keybinds | The key that opens each side tab, Keys close side panel, Shift click walk here (with Shift held, a left click on an NPC, object or anything else in the game view walks there), and Restore defaults |
 
 Click a check box to flip it, a slider to set it (or drag it), and the arrows of a choice to step through its values;
-right click a choice to pick any value. Every change applies at once. Client settings are saved in `client.properties`;
+right click a choice to pick any value. To change a key, click it and press the new one: Esc cancels, and Backspace, or
+Clear in its right click menu, leaves the tab with no key. Every change applies at once. Client settings are saved in `client.properties`;
 brightness, volumes, mouse buttons, chat effects, split private chat and accept aid belong to your account on the
 server, and all of them but accept aid are also saved as the defaults the login screen starts with.
 
@@ -123,13 +124,15 @@ again. Hovering a skill in the skills tab shows its experience, the experience o
 long as Skill XP tooltips is on (the default).
 
 F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Settings,
-Emotes and Music by default. Tab opens a
+Emotes and Music by default. The Keybinds page can give a tab a letter, a number or another plain key instead, such as Q
+for the inventory; W, A, S and D stay with the camera. A plain key opens its tab only while nothing you type goes into
+the chat line or a prompt, and Space and the number keys answer an open dialogue first. Tab opens a
 reply to the last player who sent you a private message; on a chat line that starts with `::`, or before anyone has
 messaged you, it brings back the last command instead.
 
 In the resizable layout, click the open side tab to close the side panel: only the two rows of tab stones stay, and the
 game view takes the rest. Click any tab to open it again; a tab the server opens, or an interface such as the bank,
-opens it too. With Keys close side panel on, the open tab's F key closes it as well. Transparent side panel draws the
+opens it too. With Keys close side panel on, the open tab's key closes it as well. Transparent side panel draws the
 side panel's contents over the game view, under a light tint, without the stone background.
 
 The globe button below the minimap opens the world map over the game; Ctrl+M and `::worldmap` open it too. Drag it to
