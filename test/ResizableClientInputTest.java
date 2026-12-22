@@ -346,11 +346,14 @@ public final class ResizableClientInputTest {
         Point logical = fixture.ui.toLogical(physical.x, physical.y, ClientLayout.AREA_INVENTORY);
         fixture.assertMapped(logical, logical, "game-thread sampling maps captured AWT movement");
         fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, physical, MouseEvent.BUTTON1));
-        check(fixture.game.anInt25 == physical.x && fixture.game.anInt26 == physical.y
-                        && fixture.game.anInt24 == 1 && fixture.game.anInt21 == 1,
+        fixture.game.sampleMouseButtons();
+        check(fixture.game.screenClickX == physical.x && fixture.game.screenClickY == physical.y
+                        && fixture.game.anInt28 == 1 && fixture.game.anInt21 == 1,
                 "AWT press retains the physical press for the game-thread click snapshot");
         fixture.game.mouseReleased(mouse(fixture.game, MouseEvent.MOUSE_RELEASED, physical, MouseEvent.BUTTON1));
+        fixture.game.sampleMouseButtons();
         check(fixture.game.anInt21 == 0, "AWT release clears held-button state");
+        fixture.game.sampleMouseButtons();
         fixture.game.mouseExited(mouse(fixture.game, MouseEvent.MOUSE_EXITED, physical, MouseEvent.NOBUTTON));
         fixture.game.updateMouseInput();
         check(fixture.game.screenMouseX == -1 && fixture.game.screenMouseY == -1
@@ -361,8 +364,8 @@ public final class ResizableClientInputTest {
         Point login = new Point(220, 180);
         Point centered = new Point(login.x + fixture.game.inputOffsetX(), login.y + fixture.game.inputOffsetY());
         fixture.game.mouseMoved(mouse(fixture.game, MouseEvent.MOUSE_MOVED, centered, MouseEvent.NOBUTTON));
-        fixture.game.screenClickX = login.x;
-        fixture.game.screenClickY = login.y;
+        fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, centered, MouseEvent.BUTTON1));
+        fixture.game.sampleMouseButtons();
         fixture.game.updateMouseInput();
         fixture.assertMapped(login, login, "AWT login offset is applied exactly once before sampling");
     }

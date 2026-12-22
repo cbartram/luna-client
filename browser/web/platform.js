@@ -481,7 +481,9 @@
                 send(1, ...point(event), event.button === 2 ? 2 : 1);
                 event.preventDefault();
             });
-            window.addEventListener('mouseup', () => send(2));
+            window.addEventListener('mouseup', event => {
+                if (event.button === 0 || event.button === 2) send(2, ...point(event), event.button === 2 ? 2 : 1);
+            });
             canvas.addEventListener('mouseleave', () => send(6, -1, -1));
             canvas.addEventListener('blur', () => send(3));
             canvas.addEventListener('focus', () => send(10));

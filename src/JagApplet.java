@@ -101,10 +101,9 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	public volatile boolean awtFocus;
 	public int anInt20;
 	public int anInt21;
-	public int anInt24;
-	public int anInt25;
-	public int anInt26;
-	public long aLong27;
+	private final MouseButtonQueue mouseButtons = new MouseButtonQueue();
+	private MouseButtonQueue.Transition sampledMouseButton;
+
 	public int anInt28;
 	public int anInt29;
 	public int anInt30;
@@ -649,15 +648,10 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 			int updates = scheduler.pendingUpdates(now);
 			long updateStarted = ClientPerformance.begin(ClientPerformance.UPDATE);
 			for (int update = 0; update < updates && gameState >= 0; update++) {
-				anInt28 = anInt24;
-				anInt29 = anInt25;
-				anInt30 = anInt26;
-				screenClickX = anInt29;
-				screenClickY = anInt30;
-				aLong31 = aLong27;
-				anInt24 = 0;
+				sampleMouseButtons();
 				updateMouseInput();
 				method7((byte) -111);
+				sampledMouseButton = null;
 				anInt34 = anInt35;
 			}
 			ClientPerformance.end(ClientPerformance.UPDATE, updateStarted);
@@ -814,28 +808,29 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	public void mousePressed(MouseEvent mouseevent) {
-		int i = mouseevent.getX();
-		int j = mouseevent.getY();
-		i -= insetLeft() + inputOffsetX();
-		j -= insetTop() + inputOffsetY();
+		int x = mouseevent.getX() - insetLeft() - inputOffsetX();
+		int y = mouseevent.getY() - insetTop() - inputOffsetY();
 		anInt20 = 0;
-		anInt25 = i;
-		anInt26 = j;
-		aLong27 = System.currentTimeMillis();
+		screenMouseX = x;
+		screenMouseY = y;
 		if (SwingUtilities.isRightMouseButton(mouseevent)) {
-			anInt24 = 2;
-			anInt21 = 2;
-			return;
-		} else if (SwingUtilities.isLeftMouseButton(mouseevent)){
-			anInt24 = 1;
-			anInt21 = 1;
-			return;
+			mouseButtons.press(2, x, y, System.currentTimeMillis());
+		} else if (SwingUtilities.isLeftMouseButton(mouseevent)) {
+			mouseButtons.press(1, x, y, System.currentTimeMillis());
 		}
 	}
 
 	public void mouseReleased(MouseEvent mouseevent) {
+		int x = mouseevent.getX() - insetLeft() - inputOffsetX();
+		int y = mouseevent.getY() - insetTop() - inputOffsetY();
 		anInt20 = 0;
-		anInt21 = 0;
+		screenMouseX = x;
+		screenMouseY = y;
+		if (SwingUtilities.isRightMouseButton(mouseevent)) {
+			mouseButtons.release(2, x, y, System.currentTimeMillis());
+		} else if (SwingUtilities.isLeftMouseButton(mouseevent)) {
+			mouseButtons.release(1, x, y, System.currentTimeMillis());
+		}
 	}
 
 	public void mouseClicked(MouseEvent mouseevent) {
@@ -871,11 +866,32 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	/**
+	 * Samples one button edge per game update, retaining every press and release coordinate.
+	 */
+	void sampleMouseButtons() {
+		sampledMouseButton = mouseButtons.poll();
+		anInt28 = 0;
+		if (sampledMouseButton == null) return;
+		if (sampledMouseButton.cancelled()) {
+			anInt21 = 0;
+			if (this instanceof client game) game.cancelMouseItemDrag();
+			return;
+		}
+		anInt21 = sampledMouseButton.button();
+		if (anInt21 != 0) {
+			anInt28 = anInt21;
+			screenClickX = sampledMouseButton.x();
+			screenClickY = sampledMouseButton.y();
+			aLong31 = sampledMouseButton.time();
+		}
+	}
+
+	/**
 	 * Samples physical input without changing the fixed-mode coordinate system.
 	 */
 	protected void updateMouseInput() {
-		mouseX = screenMouseX;
-		mouseY = screenMouseY;
+		mouseX = sampledMouseButton == null ? screenMouseX : sampledMouseButton.x();
+		mouseY = sampledMouseButton == null ? screenMouseY : sampledMouseButton.y();
 		anInt29 = screenClickX;
 		anInt30 = screenClickY;
 	}
@@ -977,6 +993,7 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	public void focusLost(FocusEvent focusevent) {
+		mouseButtons.cancel();
 		awtFocus = false;
 		for (int i = 0; i < 128; i++)
 			keyStatus[i] = 0;

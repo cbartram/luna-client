@@ -32,8 +32,9 @@ public class JagApplet extends Applet implements Runnable {
     public boolean aBoolean11;
     public JagImageProducer imageProducer;
     public boolean clearBackground = true, awtFocus = true;
-    public int anInt20, anInt21, anInt24, anInt25, anInt26;
-    public long aLong27;
+    public int anInt20, anInt21;
+    private final MouseButtonQueue mouseButtons = new MouseButtonQueue();
+    private MouseButtonQueue.Transition sampledMouseButton;
     public int anInt28, anInt29, anInt30;
     public long aLong31;
     public int anInt34, anInt35;
@@ -158,9 +159,9 @@ public class JagApplet extends Applet implements Runnable {
                 int updates = scheduler.pendingUpdates(now);
                 long updateStarted = ClientPerformance.begin(ClientPerformance.UPDATE);
                 for (int update = 0; update < updates; update++) {
-                    anInt28 = anInt24; anInt29 = anInt25; anInt30 = anInt26;
-                    screenClickX = anInt29; screenClickY = anInt30; aLong31 = aLong27; anInt24 = 0;
+                    sampleMouseButtons();
                     updateMouseInput(); method7((byte) -111); anInt34 = anInt35;
+                    sampledMouseButton = null;
                     statisticsUpdates++;
                     totalUpdates++;
                 }
@@ -347,8 +348,31 @@ public class JagApplet extends Applet implements Runnable {
     public Component getParentComponent() { return frame == null ? this : frame; }
     public void startThread(Runnable runnable, int priority) { new Thread(runnable).start(); }
 
+    /**
+     * Samples one button edge per game update, retaining every press and release coordinate.
+     */
+    void sampleMouseButtons() {
+        sampledMouseButton = mouseButtons.poll();
+        anInt28 = 0;
+        if (sampledMouseButton == null) return;
+        if (sampledMouseButton.cancelled()) {
+            anInt21 = 0;
+            if (this instanceof client game) game.cancelMouseItemDrag();
+            return;
+        }
+        anInt21 = sampledMouseButton.button();
+        if (anInt21 != 0) {
+            anInt28 = anInt21;
+            screenClickX = sampledMouseButton.x();
+            screenClickY = sampledMouseButton.y();
+            aLong31 = sampledMouseButton.time();
+        }
+    }
+
     protected void updateMouseInput() {
-        mouseX = screenMouseX; mouseY = screenMouseY; anInt29 = screenClickX; anInt30 = screenClickY;
+        mouseX = sampledMouseButton == null ? screenMouseX : sampledMouseButton.x();
+        mouseY = sampledMouseButton == null ? screenMouseY : sampledMouseButton.y();
+        anInt29 = screenClickX; anInt30 = screenClickY;
     }
 
     public int readCharFromChatbox() {
@@ -374,12 +398,19 @@ public class JagApplet extends Applet implements Runnable {
         } else if (type == 0 || type == 6) {
             screenMouseX = x - inputOffsetX(); screenMouseY = y - inputOffsetY(); anInt20 = 0;
         } else if (type == 1) {
-            anInt25 = x - inputOffsetX(); anInt26 = y - inputOffsetY();
-            aLong27 = System.currentTimeMillis(); anInt24 = anInt21 = keyCode; anInt20 = 0;
-        } else if (type == 2) { anInt21 = 0; anInt20 = 0; }
+            screenMouseX = x - inputOffsetX();
+            screenMouseY = y - inputOffsetY();
+            mouseButtons.press(keyCode, screenMouseX, screenMouseY, System.currentTimeMillis());
+            anInt20 = 0;
+        } else if (type == 2) {
+            screenMouseX = x - inputOffsetX();
+            screenMouseY = y - inputOffsetY();
+            mouseButtons.release(keyCode, screenMouseX, screenMouseY, System.currentTimeMillis());
+            anInt20 = 0;
+        }
         else if (type == 3) {
             awtFocus = false;
-            anInt21 = anInt24 = 0;
+            mouseButtons.cancel();
             java.util.Arrays.fill(keyStatus, 0); java.util.Arrays.fill(keyCodeHeld, false);
         } else if (type == 4 || type == 5) {
             awtFocus = true; anInt20 = 0;

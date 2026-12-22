@@ -387,6 +387,17 @@ public class client extends JagApplet {
     public IndexedSprite aClass50_Sub1_Sub1_Sub3Array1153[];
     public int anInt1154;
     public boolean aBoolean1155;
+    private static final int ITEM_DRAG_CELL_TOLERANCE = 8;
+    private java.awt.Rectangle hoveredItemBounds;
+    private ItemPress pendingItemPress;
+
+    /**
+     * The inventory selection and its source cell, including the mouse movement tolerance.
+     *
+     * @author lare96
+     */
+    private record ItemPress(JagInterface widget, int slot, int itemId, int action,
+                             int menuIndex, int root, java.awt.Rectangle dragBoundary) { }
 
     public JagImageProducer gameViewportImage;
     public JagImageProducer inventoryImage;
@@ -750,6 +761,7 @@ public class client extends JagApplet {
         isContextMenuActive = false;
         contextMenuImage = null;
         anInt1113 = 0;
+        pendingItemPress = null;
         aBoolean1155 = false;
         aBoolean1127 = false;
         anInt1303 = 0;
@@ -989,7 +1001,7 @@ public class client extends JagApplet {
         } else if (dragArea == ResizableUi.NONE && aBoolean1127) {
             dragArea = scrollbarDragArea;
         }
-        java.awt.Point mouse = resizableUi.mapInput(super.screenMouseX, super.screenMouseY,
+        java.awt.Point mouse = resizableUi.mapInput(super.mouseX, super.mouseY,
                 dragArea, isContextMenuActive, anInt1304);
         java.awt.Point click = resizableUi.mapInput(super.screenClickX, super.screenClickY,
                 dragArea, isContextMenuActive, anInt1304);
@@ -1700,63 +1712,7 @@ public class client extends JagApplet {
                 anInt1332 = 0;
             }
         }
-        if (anInt1113 != 0) {
-            anInt1269++;
-            if (super.mouseX > anInt1114 + 5 || super.mouseX < anInt1114 - 5 || super.mouseY > anInt1115 + 5
-                    || super.mouseY < anInt1115 - 5)
-                aBoolean1155 = true;
-            if (super.anInt21 == 0) {
-                if (anInt1113 == 2)
-                    aBoolean1181 = true;
-                if (anInt1113 == 3)
-                    aBoolean1240 = true;
-                anInt1113 = 0;
-                if (aBoolean1155 && anInt1269 >= 5) {
-                    anInt1064 = -1;
-                    generateContextOptions(-521);
-                    if (anInt1064 == anInt1111 && anInt1063 != anInt1112) {
-                        JagInterface class13 = JagInterface.forId(anInt1111);
-                        int i1 = 0;
-                        if (anInt955 == 1 && class13.anInt242 == 206)
-                            i1 = 1;
-                        if (class13.itemIds[anInt1063] <= 0)
-                            i1 = 0;
-                        if (class13.aBoolean217) {
-                            int k2 = anInt1112;
-                            int k3 = anInt1063;
-                            class13.itemIds[k3] = class13.itemIds[k2];
-                            class13.itemAmounts[k3] = class13.itemAmounts[k2];
-                            class13.itemIds[k2] = -1;
-                            class13.itemAmounts[k2] = 0;
-                        } else if (i1 == 1) {
-                            int l2 = anInt1112;
-                            for (int l3 = anInt1063; l2 != l3; )
-                                if (l2 > l3) {
-                                    class13.swapItems(l2 - 1, l2);
-                                    l2--;
-                                } else if (l2 < l3) {
-                                    class13.swapItems(l2 + 1, l2);
-                                    l2++;
-                                }
-
-                        } else {
-                            class13.swapItems(anInt1063, anInt1112);
-                        }
-                        System.out.println("123, " + anInt1063 + ", " + i1 + ", " + anInt1111 + ", " + anInt1112);
-                        outBuffer.putOpcode(123);
-                        outBuffer.putLEShortAdded(anInt1063);
-                        outBuffer.putByteAdded(i1);
-                        outBuffer.putShortAdded(anInt1111);
-                        outBuffer.putLEShortDup(anInt1112);
-                    }
-                } else if ((anInt1300 == 1 || method126(anInt1183 - 1, aByte1161)) && anInt1183 > 2)
-                    method108(811);
-                else if (anInt1183 > 0)
-                    sendOutgoingPackets(anInt1183 - 1, 8);
-                anInt1329 = 10;
-                super.anInt28 = 0;
-            }
-        }
+        updateMouseItemDrag();
         if (SceneGraph.anInt485 != -1) {
             int dstX = SceneGraph.anInt485;
             int dstY = SceneGraph.anInt486;
@@ -4576,10 +4532,88 @@ public class client extends JagApplet {
         throw new RuntimeException();
     }
 
+    private int itemDragRoot() {
+        if (anInt1113 == 1) return anInt1053 != -1 ? anInt1053 : anInt1169;
+        if (anInt1113 == 3) return anInt988 != -1 ? anInt988 : anInt1191;
+        return anInt1089 != -1 ? anInt1089 : anIntArray1081[tabId];
+    }
+
+    void cancelMouseItemDrag() {
+        if (anInt1113 == 2) aBoolean1181 = true;
+        if (anInt1113 == 3) aBoolean1240 = true;
+        anInt1113 = 0;
+        pendingItemPress = null;
+        aBoolean1155 = false;
+    }
+
+    /**
+     * Completes a mouse inventory gesture against the captured source and release location.
+     */
+    void updateMouseItemDrag() {
+        if (anInt1113 == 0) return;
+        ItemPress press = pendingItemPress;
+        if (press == null || itemDragRoot() != press.root()
+                || JagInterface.forId(press.widget().id) != press.widget()
+                || press.slot() >= press.widget().itemIds.length
+                || press.widget().itemIds[press.slot()] != press.itemId()) {
+            cancelMouseItemDrag();
+            return;
+        }
+        anInt1269++;
+        if (!press.dragBoundary().contains(super.mouseX, super.mouseY)) {
+            aBoolean1155 = true;
+        }
+        if (super.anInt21 != 0) return;
+
+        boolean drag = aBoolean1155;
+        cancelMouseItemDrag();
+        if (drag) {
+            generateContextOptions(-521);
+            if (anInt1064 == press.widget().id && anInt1063 != press.slot()) {
+                arrangeDraggedItem( press.widget(), press.slot(), anInt1063);
+            }
+        } else if (press.menuIndex() < anInt1183
+                && anIntArray981[press.menuIndex()] == press.action()
+                && anIntArray980[press.menuIndex()] == press.widget().id
+                && anIntArray979[press.menuIndex()] == press.slot()
+                && anIntArray982[press.menuIndex()] == press.itemId() - 1) {
+            if ((anInt1300 == 1 || method126(press.menuIndex(), aByte1161)) && anInt1183 > 2) {
+                method108(811);
+            } else {
+                sendOutgoingPackets(press.menuIndex(), 8);
+            }
+        }
+        anInt1329 = 10;
+    }
+
+    private void arrangeDraggedItem( JagInterface widget, int from, int to) {
+        int insertionMode = anInt955 == 1 && widget.anInt242 == 206 && widget.itemIds[to] > 0 ? 1 : 0;
+        if (widget.aBoolean217) {
+            widget.itemIds[to] = widget.itemIds[from];
+            widget.itemAmounts[to] = widget.itemAmounts[from];
+            widget.itemIds[from] = -1;
+            widget.itemAmounts[from] = 0;
+        } else if (insertionMode == 1) {
+            for (int slot = from; slot != to; ) {
+                int next = slot + Integer.signum(to - slot);
+                widget.swapItems(slot, next);
+                slot = next;
+            }
+        } else {
+            widget.swapItems(to, from);
+        }
+        outBuffer.putOpcode(123);
+        outBuffer.putLEShortAdded(to);
+        outBuffer.putByteAdded(insertionMode);
+        outBuffer.putShortAdded(widget.id);
+        outBuffer.putLEShortDup(from);
+    }
+
     public void updateMouseClicks() {
         if (anInt1113 != 0) {
             return;
         }
+        refreshInterfaceClickOptions();
         int j = super.anInt28;
         if (!isContextMenuActive && anInt1171 == 1 && super.anInt29 >= layout.tabIconsTop.x && super.anInt30 >= layout.tabIconsTop.y
                 && super.anInt29 <= layout.tabIconsTop.x + layout.tabIconsTop.width
@@ -4634,6 +4668,8 @@ public class client extends JagApplet {
                     int j2 = anIntArray980[anInt1183 - 1];
                     JagInterface class13 = JagInterface.forId(j2);
                     if (class13.aBoolean274 || class13.aBoolean217) {
+                        if (hoveredItemBounds == null || anInt1064 != j2 || anInt1063 != l1
+                                || !hoveredItemBounds.contains(super.anInt29, super.anInt30)) return;
                         aBoolean1155 = false;
                         anInt1269 = 0;
                         anInt1111 = j2;
@@ -4645,6 +4681,12 @@ public class client extends JagApplet {
                             anInt1113 = 1;
                         if (JagInterface.forId(j2).anInt248 == anInt988)
                             anInt1113 = 3;
+                        int tolerance = ITEM_DRAG_CELL_TOLERANCE;
+                        java.awt.Rectangle dragBoundary = new java.awt.Rectangle(
+                                hoveredItemBounds.x - tolerance, hoveredItemBounds.y - tolerance,
+                                hoveredItemBounds.width + tolerance * 2, hoveredItemBounds.height + tolerance * 2);
+                        pendingItemPress = new ItemPress(class13, l1, class13.itemIds[l1], i1,
+                                anInt1183 - 1, itemDragRoot(), dragBoundary);
                         return;
                     }
                 }
@@ -4659,6 +4701,31 @@ public class client extends JagApplet {
                 addGameMessageColorOption();
                 method108(811);
             }
+        }
+    }
+
+    /**
+     * Picks interface actions at the actual press, independently of the last rendered hover.
+     */
+    private void refreshInterfaceClickOptions() {
+        if (super.anInt28 == 0 || isContextMenuActive || JagInterface.interfaces == null) return;
+        int x = super.anInt29, y = super.anInt30;
+        if (hoveredItemBounds != null || anInt1053 != -1 || layout.inventoryBlock.contains(x, y)
+                || anInt1169 != -1 && layout.isInViewport(x, y)
+                || (anInt988 != -1 || anInt1191 != -1) && layout.isInChatbox(x, y)) {
+            generateContextOptionsAtClick();
+        }
+    }
+
+    private void generateContextOptionsAtClick() {
+        int mouseX = super.mouseX, mouseY = super.mouseY;
+        super.mouseX = super.anInt29;
+        super.mouseY = super.anInt30;
+        try {
+            generateContextOptions(-521);
+        } finally {
+            super.mouseX = mouseX;
+            super.mouseY = mouseY;
         }
     }
 
@@ -5759,6 +5826,7 @@ public class client extends JagApplet {
                             if (i1 >= k3 && k1 >= l3 && i1 < k3 + 32 && k1 < l3 + 32) {
                                 anInt1063 = l2;
                                 anInt1064 = class13_1.id;
+                                hoveredItemBounds = new java.awt.Rectangle(k3, l3, 32, 32);
                                 if (class13_1.itemIds[l2] > 0) {
                                     ItemDefinition def = ItemDefinition.forId(class13_1.itemIds[l2] - 1);
                                     if (anInt1146 == 1 && class13_1.aBoolean229) {
@@ -7817,6 +7885,8 @@ public class client extends JagApplet {
         if (anInt1113 != 0) {
             return;
         }
+        anInt1064 = -1;
+        hoveredItemBounds = null;
         rightClickOptions[0] = "Cancel";
         anIntArray981[0] = 1016;
         anInt1183 = 1;
@@ -11801,7 +11871,7 @@ public class client extends JagApplet {
                                                 i7 = 0;
                                             if (j8 < 5 && j8 > -5)
                                                 j8 = 0;
-                                            if (anInt1269 < 5) {
+                                            if (!aBoolean1155) {
                                                 i7 = 0;
                                                 j8 = 0;
                                             }
