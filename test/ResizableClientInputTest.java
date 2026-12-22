@@ -311,9 +311,17 @@ public final class ResizableClientInputTest {
                     int margin = component == 2 ? 24 : 3;
                     for (int y = margin; y < area.height - margin; y += 8) {
                         for (int x = margin; x < area.width - margin; x += 8) {
+                            if (component == 2 && !minimapInterior(x, y)) continue;
                             Point shown = fixture.ui.toScreen(area.x + x, area.y + y, owners[component]);
                             check((screen.getRGB(shown.x, shown.y) & 0xffffff) == original[y * area.width + x],
                                     "actual resizable drawPanel retains the original pixel size and position");
+                        }
+                    }
+                    if (component == 2) {
+                        for (Point outside : new Point[] {new Point(0, 80), new Point(171, 0), new Point(171, 155)}) {
+                            Point shown = fixture.ui.toScreen(area.x + outside.x, area.y + outside.y, owners[component]);
+                            check((screen.getRGB(shown.x, shown.y) & 0xffffff) == background,
+                                    "the circular minimap leaves the world visible outside its outline");
                         }
                     }
                     check((screen.getRGB(400, 250) & 0xffffff) == background,
@@ -368,6 +376,11 @@ public final class ResizableClientInputTest {
         fixture.game.sampleMouseButtons();
         fixture.game.updateMouseInput();
         fixture.assertMapped(login, login, "AWT login offset is applied exactly once before sampling");
+    }
+
+    private static boolean minimapInterior(int x, int y) {
+        return ResizableMinimap.containsMap(x - 4, y) && ResizableMinimap.containsMap(x + 4, y)
+                && ResizableMinimap.containsMap(x, y - 4) && ResizableMinimap.containsMap(x, y + 4);
     }
 
     private static MouseEvent mouse(client game, int id, Point point, int button) {
