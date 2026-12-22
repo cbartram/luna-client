@@ -3,6 +3,7 @@ import java.io.PrintStream;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import luna.ClientConfigurationFixture;
@@ -273,6 +274,7 @@ public final class FarRingLifecycleTest {
         check(backend.fogDepth == 7 && backend.skyColour == 0x123456 && backend.baseX == game.topLeftTileX,
                 "the camera has the fog, the sky and the scene");
         sky(game);
+        clicks(game);
         load(cache, LUMBRIDGE_X + 4, LUMBRIDGE_Y);
         check(builds.size() == 2 && lastWasGone, "the ring of the last region is freed before the next is built");
 
@@ -368,6 +370,72 @@ public final class FarRingLifecycleTest {
         builds.remove(builds.size() - 1);
         client.settings.fogDepth = 7;
         client.settings.skyColour = 0x123456;
+    }
+
+    /**
+     * A click finds the same tile and the same models with a ring as without one, although the scene draws only 25 tiles
+     * beside a ring, and the picture of that frame has the same triangles as any other.
+     */
+    private static void clicks(client game) {
+        int[] camera = {game.anInt1216, game.anInt1217, game.anInt1218, game.anInt1219, game.anInt1220};
+        SceneGraph.setResizableDrawDistanceIncrease(27);
+        game.anInt1216 = game.anInt1218 = 52 * 128 + 64;
+        game.anInt1217 = game.intGroundArray[0][52][52] - 1500;
+        int furthest = 0;
+        int models = 0;
+        int compared = 0;
+        for (int yaw = 0; yaw < 2048; yaw += 512) {
+            game.anInt1220 = yaw;
+            game.anInt1219 = 150 + yaw / 16;
+            int farX = -1;
+            int farY = -1;
+            for (int x = 0; x < 1200; x += 171) {
+                for (int y = 3; y < 800; y += 79) {
+                    client.settings.farDrawDistance = 0;
+                    String expected = click(game, x, y);
+                    client.settings.farDrawDistance = 60;
+                    check(click(game, x, y).equals(expected), "a click on " + x + "," + y + " with yaw " + yaw
+                            + " finds " + expected + " beside a ring too");
+                    if (Model.hoveredCount > 0) models++;
+                    if (SceneGraph.anInt485 == -1) continue;
+                    int away = Math.max(Math.abs(SceneGraph.anInt485 - 52), Math.abs(SceneGraph.anInt486 - 52));
+                    furthest = Math.max(furthest, away);
+                    if (away <= 25) continue;
+                    farX = x;
+                    farY = y;
+                }
+            }
+            if (farX == -1) continue;
+            compared++;
+            click(game, farX, farY);
+            int clicked = GpuRenderer.trianglesDrawn();
+            byte[] tiles = SceneGraph.admittedTiles().clone();
+            Model.hoveredCount = 0;
+            game.drawWorldScene(3);
+            check(GpuRenderer.trianglesDrawn() == clicked && Arrays.equals(SceneGraph.admittedTiles(), tiles),
+                    "a click far away changes nothing in the picture");
+        }
+        check(furthest > 40 && models > 10 && compared > 2, "the clicks reach far and hit things: " + furthest + ", "
+                + models + ", " + compared);
+        SceneGraph.anInt485 = -1;
+        game.anInt1216 = camera[0];
+        game.anInt1217 = camera[1];
+        game.anInt1218 = camera[2];
+        game.anInt1219 = camera[3];
+        game.anInt1220 = camera[4];
+    }
+
+    /** Draws a frame for a click on this point of the view and gives the tile and the models it finds. */
+    private static String click(client game, int x, int y) {
+        Model.isPickingEnabled = true;
+        Model.hoveredCount = 0;
+        Model.mouseX = x;
+        Model.mouseY = y;
+        game.sceneGraph.method279(0, x, y);
+        game.drawWorldScene(3);
+        check(!SceneGraph.aBoolean482, "the click is dealt with");
+        return SceneGraph.anInt485 + "," + SceneGraph.anInt486 + " and the models "
+                + Arrays.toString(Arrays.copyOf(Model.hoveredModels, Model.hoveredCount));
     }
 
     /** The client's own builder. A ring of 150 tiles around Falador is larger than the memory a fixture gets. */

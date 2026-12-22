@@ -14827,8 +14827,7 @@ public class client extends JagApplet {
         GpuCamera camera = gpuCamera(renderPlane);
         SceneGraph.setFarRingDrawn(camera.ringDistance > 0);
         if (settings.gpuRenderer && GpuRenderer.render(gameViewportImage.pixels, Drawable.width, Drawable.height,
-                settings.antiAliasing, settings.removeColorBanding, camera,
-                () -> sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219)))
+                settings.antiAliasing, settings.removeColorBanding, camera, () -> renderGpuScene(renderPlane)))
             return;
         SceneGraph.setFarRingDrawn(false);
         int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
@@ -14837,6 +14836,34 @@ public class client extends JagApplet {
             renderWorldScene(renderPlane);
         } else
             SceneSupersampler.render(gameViewportImage, supersample, () -> renderWorldScene(renderPlane));
+    }
+
+    /**
+     * The scene of a frame that the GPU draws. A far ring makes the scene stop at its classic range, and the ring cannot be
+     * clicked. So a click that finds no tile there looks for one as far out as the scene is drawn without a ring, in a
+     * second pass that draws nothing.
+     */
+    private void renderGpuScene(int renderPlane) {
+        boolean clicked = SceneGraph.aBoolean482;
+        sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219);
+        byte[] drawn = SceneGraph.admittedTiles();
+        if (!clicked || drawn == null || SceneGraph.anInt485 != -1)
+            return;
+        boolean picking = Model.isPickingEnabled;
+        // The first pass has found the models under the mouse already.
+        Model.isPickingEnabled = false;
+        SceneGraph.aBoolean482 = true;
+        SceneGraph.setFarRingDrawn(false);
+        GpuRenderer.leaveOut(true);
+        try {
+            sceneGraph.method280(anInt1216, renderPlane, 0, anInt1217, anInt1218, anInt1220, anInt1219);
+        } finally {
+            Model.isPickingEnabled = picking;
+        }
+        GpuRenderer.leaveOut(false);
+        SceneGraph.setFarRingDrawn(true);
+        // The ring still needs to know what the first pass drew.
+        System.arraycopy(drawn, 0, SceneGraph.admittedTiles(), 0, drawn.length);
     }
 
     /** The camera of this frame, with the ring, the fog and the sky. */
