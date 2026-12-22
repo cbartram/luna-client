@@ -24,6 +24,7 @@ public final class ModernSpritesTest {
     public static void main(String[] args) throws Exception {
         decodesRowAndColumnFrames();
         decodesEmptyFrames();
+        ignoresUnusedAlpha();
         movesTheChat();
         replacesTheSidebarOutline();
         reducesManyColoursToAPalette();
@@ -144,6 +145,25 @@ public final class ModernSpritesTest {
         check(sprite.frames[1].width == 0 && sprite.frames[1].argb.length == 0, "an empty frame has no pixels");
         check(sprite.frames[0].argb[0] == 0xffff0000 && sprite.frames[2].argb[0] == 0xff0000ff,
                 "the frame after an empty one is read from the right place: " + Integer.toHexString(sprite.frames[2].argb[0]));
+    }
+
+    /** A frame whose alpha bytes are all 0 is opaque, and the frame after it starts behind those bytes. */
+    private static void ignoresUnusedAlpha() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[] {2, 1, 0, 0, 0});
+        out.writeBytes(new byte[] {2, 1, 1, 0, 0x40});
+        out.writeBytes(new byte[] {(byte) 0xff, 0, 0});
+        writeShort(out, 2);
+        writeShort(out, 1);
+        out.write(1);
+        for (int i = 0; i < 4; i++) writeShort(out, 0);
+        for (int size : new int[] {2, 2, 1, 1}) writeShort(out, size);
+        writeShort(out, 2);
+        OsrsSprite sprite = OsrsSprite.decode(out.toByteArray());
+        check(sprite.frames[0].argb[0] == 0xffff0000 && sprite.frames[0].argb[1] == 0,
+                "only palette index 0 is see-through when no alpha byte is set");
+        check(sprite.frames[1].argb[0] == 0x00ff0000 && sprite.frames[1].argb[1] == 0x40ff0000,
+                "a frame with some alpha keeps all of it");
     }
 
     /**
@@ -401,6 +421,17 @@ public final class ModernSpritesTest {
         return green > red && green > blue;
     }
 
+    /** True when a sprite's drawn pixels are on average more than twice as red as green or blue. */
+    private static boolean reddest(RgbSprite sprite) {
+        long red = 0, green = 0, blue = 0;
+        for (int pixel : sprite.pixels_1489) {
+            red += pixel >> 16 & 0xff;
+            green += pixel >> 8 & 0xff;
+            blue += pixel & 0xff;
+        }
+        return red > 2 * green && red > 2 * blue;
+    }
+
     /** Checks a real newer cache when one is given, and saves the painted frame for a look. */
     /**
      * The world map orb is the newer game's ring with its globe drawn over the middle: the globe's see-through pixels
@@ -511,6 +542,10 @@ public final class ModernSpritesTest {
             }
             for (int tab = 0; tab < ModernSprites.TABS; tab++) {
                 check(tab == 7 || cache.contains("side_icons," + tab), "the cache has the icon of tab " + tab);
+            }
+            for (int stone = 0; stone < 5; stone++) {
+                OsrsSprite highlight = cache.sprite("side_stone_highlights," + stone);
+                check(highlight != null && reddest(highlight.toRgbSprite(0)), "tab stone highlight " + stone + " is red");
             }
             int[] resizable = ModernSprites.paintResizableSidebar(cache, frame);
             Rectangle block = fixed.inventoryBlock;

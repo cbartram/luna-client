@@ -4,7 +4,8 @@
  * The group ends in a footer: the frame count in its last two bytes, then (read backwards) each frame's offset and
  * size, the largest frame size, and the palette. Pixel data starts at the beginning of the group. Each frame stores
  * palette indices row by row or column by column, and optionally one alpha byte per pixel in the same order. Index 0
- * is see-through. Frames are kept as ARGB pixels with alpha 0 where nothing is drawn.
+ * is see-through. A frame whose alpha bytes are all 0 does not use them: its pixels are opaque. Frames are kept as
+ * ARGB pixels with alpha 0 where nothing is drawn.
  */
 final class OsrsSprite {
 
@@ -84,11 +85,14 @@ final class OsrsSprite {
                     argb[target] = index == 0 ? 0 : 0xff000000 | palette[index];
                 }
                 if (alpha) {
-                    for (int i = 0; i < pixels; i++) {
-                        int target = columns ? i / h + i % h * w : i;
-                        int value = data[position++] & 0xff;
-                        if (argb[target] != 0) argb[target] = value << 24 | argb[target] & 0xffffff;
+                    if (anyNonZero(data, position, pixels)) {
+                        for (int i = 0; i < pixels; i++) {
+                            int target = columns ? i / h + i % h * w : i;
+                            int value = data[position + i] & 0xff;
+                            if (argb[target] != 0) argb[target] = value << 24 | argb[target] & 0xffffff;
+                        }
                     }
+                    position += pixels;
                 }
             }
             frames[frame] = new Frame(offsetX[frame], offsetY[frame], w, h, argb);
@@ -127,6 +131,13 @@ final class OsrsSprite {
     static int visibleRgb(int argb) {
         int rgb = argb & 0xffffff;
         return rgb == 0 ? 1 : rgb;
+    }
+
+    private static boolean anyNonZero(byte[] data, int offset, int length) {
+        for (int i = offset; i < offset + length; i++) {
+            if (data[i] != 0) return true;
+        }
+        return false;
     }
 
     private static int unsignedShort(byte[] data, int offset) {
