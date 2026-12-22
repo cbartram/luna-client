@@ -94,6 +94,10 @@ Clear in its right click menu, leaves the tab with no key. Every change applies 
 brightness, volumes, mouse buttons, chat effects, split private chat and accept aid belong to your account on the
 server, and all of them but accept aid are also saved as the defaults the login screen starts with.
 
+Newer sprites and Newer models read an Old School cache of revision 243, which you have to bring yourself. Put its
+`main_file_cache.dat2` and `.idx` files in `luna/osrs-cache` in your home folder, or name another folder in
+`modernSpriteCache`. The client only reads it.
+
 Supersampling is the most demanding option. If the game feels slow, set it to Off.
 
 The GPU renderer draws the world with OpenGL on the graphics card instead of the processor. It is off by default and

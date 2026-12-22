@@ -722,10 +722,8 @@ public class client extends JagApplet {
     private final ModernSprites modernSprites = new ModernSprites();
     /** The looks of the newer cache once they were read, also while they are switched off. */
     private ModernModels modernModels;
-    /** Whether the newer models were wanted at the start and could not be read, which the chatbox still has to say. */
-    private boolean modernModelsFailed;
-    private static final String NO_MODERN_MODELS =
-            "Newer models need a newer cache in modernSpriteCache (client.properties).";
+    /** What was wanted from the newer cache at the start and could not be read, which the chatbox still has to say, or null. */
+    private String newerCacheFailure;
     /** The experience gained each tick, drawn rising in the top right corner of the game view. */
     final XpDrops xpDrops = newXpDrops(settings);
     /** The settings panel drawn in the options tab, built on first use, see {@link #optionsPanel()}. */
@@ -1188,11 +1186,23 @@ public class client extends JagApplet {
         for (String line : lines) pushMessage("", (byte) -123, line, 0);
     }
 
-    /** Tells the player once after logging in that the newer models could not be read when the client started. */
-    private void showModernModelsNotice() {
-        if (!modernModelsFailed || anInt1191 != -1) return;
-        modernModelsFailed = false;
-        pushMessage("", (byte) -123, NO_MODERN_MODELS, 0);
+    /** Tells the player once after logging in that the newer cache could not be read when the client started. */
+    private void showNewerCacheNotice() {
+        if (newerCacheFailure == null || anInt1191 != -1) return;
+        String wanted = newerCacheFailure;
+        newerCacheFailure = null;
+        tellNoNewerCache(wanted);
+    }
+
+    private void tellNoNewerCache(String wanted) {
+        String folder;
+        try {
+            folder = "in " + ClientConfiguration.get().modernSpriteCache();
+        } catch (IllegalArgumentException exception) {
+            folder = "because modernSpriteCache in client.properties is not a folder";
+        }
+        String notice = wanted + " are off. No newer game cache could be read " + folder + ".";
+        for (String line : OptionsPanel.wrap(notice, fontChatboxButtons, CHAT_TEXT_WIDTH)) pushMessage("", (byte) -123, line, 0);
     }
 
     /** Caps the frame rate at 1 to 1000 frames a second and saves it. The game still updates every 20 ms. */
@@ -2180,7 +2190,7 @@ public class client extends JagApplet {
         String failure = applyModernSprites(enabled);
         if (failure != null) {
             System.err.println(failure);
-            pushMessage("", (byte) -123, "Newer sprites need a newer cache in modernSpriteCache (client.properties).", 0);
+            tellNoNewerCache("Newer sprites");
             return false;
         }
         if (settings.modernSprites != enabled) {
@@ -2237,7 +2247,7 @@ public class client extends JagApplet {
      */
     boolean setModernModels(boolean enabled) {
         if (!applyModernModels(enabled)) {
-            pushMessage("", (byte) -123, NO_MODERN_MODELS, 0);
+            tellNoNewerCache("Newer models");
             return false;
         }
         if (settings.modernModels != enabled) {
@@ -7294,11 +7304,15 @@ public class client extends JagApplet {
             GameObject.aClient1723 = this;
             ObjectDefinition.aClient770 = this;
             NpcDefinition.aClient629 = this;
+            boolean noSprites = false;
             if (settings.modernSprites) {
                 String failure = applyModernSprites(true);
-                if (failure != null) System.err.println(failure);
+                noSprites = failure != null;
+                if (noSprites) System.err.println(failure);
             }
-            if (settings.modernModels) modernModelsFailed = !applyModernModels(true);
+            boolean noModels = settings.modernModels && !applyModernModels(true);
+            if (noSprites || noModels)
+                newerCacheFailure = !noModels ? "Newer sprites" : !noSprites ? "Newer models" : "Newer sprites and models";
             startupLoaded = true;
             return;
         } catch (Exception exception) {
@@ -15019,7 +15033,7 @@ public class client extends JagApplet {
         sceneGraph.method255(anInt897);
         ClientPerformance.end(ClientPerformance.SCENE, sceneStarted);
         showGpuNotice();
-        showModernModelsNotice();
+        showNewerCacheNotice();
         long overlayStarted = ClientPerformance.begin(ClientPerformance.OVERLAYS);
         method121(false);
         method127(true);

@@ -19,8 +19,8 @@ import luna.ClientResources;
  * <p>
  * The client asks for a look at the end of each {@code forId}. Items, objects, spot animations and body parts kept their
  * number, so they are matched by number and name. NPCs were numbered anew, so {@code data/newer-models.txt} says which is
- * which. It also lists items that were renamed, and animations that got another number. What has no match, or needs
- * something the client cannot draw, keeps its 377 look.
+ * which, and which of their models to replace. It also lists items and objects that were renamed, and animations that got
+ * another number. What has no match, or needs something the client cannot draw, keeps its 377 look.
  * <p>
  * Models get numbers after the last 377 one, and are read when a definition first names them. Only for the game thread.
  */
@@ -44,7 +44,10 @@ final class ModernModels {
 
     private final OsrsCache cache;
     private final ModernAnimations animations;
-    private final Map<Integer, Integer> npcNumbers = new HashMap<>(), renamedItems = new HashMap<>();
+    private final Map<Integer, Integer> npcNumbers = new HashMap<>(), renamedItems = new HashMap<>(),
+            renamedObjects = new HashMap<>();
+    /** The newer model to show, or 0 for none, for a 377 NPC and a model that its newer definition names. */
+    private final Map<Long, Integer> npcModels = new HashMap<>();
     /** The newer animation for a newer NPC's stand animation and a 377 animation. */
     private final Map<Long, Integer> npcAnimations = new HashMap<>();
     private final Map<Integer, Map<Integer, byte[]>> definitions = new HashMap<>();
@@ -104,7 +107,9 @@ final class ModernModels {
                 int first = Integer.parseInt(words[1]), second = Integer.parseInt(words[2]);
                 switch (words[0]) {
                     case "npc" -> npcNumbers.put(first, second);
+                    case "model" -> npcModels.put(key(first, second), Integer.parseInt(words[3]));
                     case "item" -> renamedItems.put(first, second);
+                    case "object" -> renamedObjects.put(first, second);
                     case "animation" -> npcAnimations.put(key(first, second), Integer.parseInt(words[3]));
                     default -> throw new IOException("unknown line in " + TABLE + ": " + line);
                 }
@@ -112,8 +117,8 @@ final class ModernModels {
         }
     }
 
-    private static long key(int stand, int animation) {
-        return (long) stand << 32 | animation;
+    private static long key(int first, int second) {
+        return (long) first << 32 | second;
     }
 
     static boolean active() {
@@ -242,9 +247,11 @@ final class ModernModels {
         if (objects.containsKey(object.id)) return objects.get(object.id);
         ObjectDefinition look = null;
         try {
-            byte[] data = object.anIntArray763 == null ? null : definition(OBJECTS, object.id);
+            Integer renamed = renamedObjects.get(object.id);
+            byte[] data = object.anIntArray763 == null ? null : definition(OBJECTS, renamed == null ? object.id : renamed);
             look = data == null ? null : ModernDefinitions.object(data);
-            if (look != null && sameName(object.name, look.name) && sameShapes(object, look) && animate(object, look)) {
+            if (look != null && (renamed != null || sameName(object.name, look.name)) && takeShapes(object, look)
+                    && animate(object, look)) {
                 look.anIntArray763 = models(look.anIntArray763);
             } else {
                 look = null;
@@ -257,10 +264,27 @@ final class ModernModels {
         return look;
     }
 
-    /** The model an object shows depends on the shape the map asks for, and its place on the map on its size. */
-    private static boolean sameShapes(ObjectDefinition object, ObjectDefinition look) {
-        return look.anIntArray763 != null && Arrays.equals(object.anIntArray789, look.anIntArray789)
-                && object.anInt801 == look.anInt801 && object.anInt775 == look.anInt775;
+    /**
+     * The model an object shows depends on the shape the map asks for, and its place on the map on its size. A newer object
+     * can have more shapes, which are left out so that its models are in the order of the 377 shapes.
+     *
+     * @return false if the size is another one or a shape is missing.
+     */
+    private static boolean takeShapes(ObjectDefinition object, ObjectDefinition look) {
+        if (look.anIntArray763 == null || object.anInt801 != look.anInt801 || object.anInt775 != look.anInt775) return false;
+        int[] wanted = object.anIntArray789, shapes = look.anIntArray789;
+        if (Arrays.equals(wanted, shapes)) return true;
+        if (wanted == null || shapes == null) return false;
+        int[] models = new int[wanted.length];
+        for (int i = 0; i < wanted.length; i++) {
+            int at = 0;
+            while (at < shapes.length && shapes[at] != wanted[i]) at++;
+            if (at == shapes.length) return false;
+            models[i] = look.anIntArray763[at];
+        }
+        look.anIntArray763 = models;
+        look.anIntArray789 = wanted;
+        return true;
     }
 
     /** Whether the object can move as it did. One that stands still in the 377 cache does so with its newer look. */
@@ -328,14 +352,20 @@ final class ModernModels {
         boolean head = newer.anIntArray625 != null;
         // The head and the body share their colours, so a 377 head only fits a newer body with the same ones.
         if (rig == NONE || !head && npc.anIntArray625 != null && !sameColours(npc, newer)) return null;
-        newer.anIntArray626 = models(newer.anIntArray626);
-        if (head) newer.anIntArray625 = models(newer.anIntArray625);
+        newer.anIntArray626 = models(replace((int) npc.id, newer.anIntArray626));
+        if (head) newer.anIntArray625 = models(replace((int) npc.id, newer.anIntArray625));
         newer.anInt621 = animations.play(stand, NONE);
         newer.anInt645 = animations.play(newer.anInt645, NONE);
         newer.anInt643 = animations.play(newer.anInt643, NONE);
         newer.anInt641 = animations.play(newer.anInt641, NONE);
         newer.anInt633 = animations.play(newer.anInt633, NONE);
         return new NpcLook(newer, stand, rig, head);
+    }
+
+    /** The models of a newer NPC with the replacements that the table has for the 377 one. */
+    private int[] replace(int npc, int[] newer) {
+        return Arrays.stream(newer).map(model -> npcModels.getOrDefault(key(npc, model), model)).filter(model -> model != 0)
+                .toArray();
     }
 
     private static boolean sameColours(NpcDefinition npc, NpcDefinition newer) {

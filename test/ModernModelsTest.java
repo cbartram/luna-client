@@ -234,6 +234,32 @@ public final class ModernModelsTest {
         check(read.modelId == 0x1234 && read.name.equals("Raw shark") && read.modelOffsetX == -2 && read.anInt353 == 700
                 && read.aByte378 == -8 && read.srcColors[0] == 5 && read.destColors[0] == 6, "an item is read");
 
+        // the same in the attributes for 32 bit numbers, with flags and a list that are skipped
+        item.reset();
+        item.writeBytes(new byte[] {(byte) 160, 15, (byte) 251, 44, 0, 1, 2, 3, 45, 0, 1, 0, 0, -8, 48, 0, 1, 0, 1, 4});
+        item.writeBytes(new byte[] {46, 0, 1, 0, 2, 49, 0, 1, 0, 3, 47, 0, 1, 0, 4, 50, 0, 1, 0, 5});
+        item.writeBytes(new byte[] {51, 0, 1, 0, 6, 52, 0, 1, 0, 7, 53, 0, 1, 0, 8, 54, 0, 1, 0, 9});
+        item.writeBytes(new byte[] {(byte) 161, 0, 2, 59, 14, 59, 15, 0});
+        read = ModernDefinitions.item(item.toByteArray());
+        checkEquals(new int[] {0x10203, 0x10000, -8, 0x10001, 4}, new int[] {read.modelId, read.anInt353, read.aByte378,
+                read.anInt326, read.aByte330}, "the models of an item with 32 bit numbers");
+        checkEquals(new int[] {0x10002, 0x10003, 0x10004, 0x10005, 0x10006, 0x10007, 0x10008, 0x10009}, new int[] {
+                read.anInt331, read.anInt355, read.anInt370, read.anInt367, read.anInt334, read.anInt361, read.anInt375,
+                read.anInt362}, "the other worn models of an item with 32 bit numbers");
+        NpcDefinition npc = ModernDefinitions.npc(new byte[] {61, 2, 0, 1, 0, 0, 0, 0, 0, 7, 62, 1, 0, 1, 0, 1,
+                (byte) 251, 0, 1, 'a', 0, (byte) 252, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 'b', 0, 0});
+        checkEquals(new int[] {0x10000, 7}, npc.anIntArray626, "the models of an NPC with 32 bit numbers");
+        checkEquals(new int[] {0x10001}, npc.anIntArray625, "the head of an NPC with 32 bit numbers");
+        ObjectDefinition wide = ModernDefinitions.object(new byte[] {6, 1, 0, 1, 0, 0, 10, 95, 1, 96, 1,
+                98, 0, 1, 0, 2, 0, 0, 3, 1, 0, 0, 4, 0, 0, 5, 100, 0, 1, 'a', 0, 0});
+        check(wide.anIntArray763[0] == 0x10000 && wide.anIntArray789[0] == 10, "an object with 32 bit numbers is read");
+        checkEquals(new int[] {0x10000}, ModernDefinitions.object(new byte[] {7, 1, 0, 1, 0, 0, 0}).anIntArray763,
+                "the models of an object without shapes");
+        IdentityKit kit = ModernDefinitions.bodyPart(new byte[] {1, 4, 5, 1, 0, 1, 0, 0, 71, 0, 1, 0, 1, 0});
+        check(kit.part == 4 && kit.bodyModelIds[0] == 0x10000 && kit.headModelIds[1] == 0x10001, "a body part is read");
+        SpotAnimation spot = ModernDefinitions.spotAnimation(new byte[] {3, 0, 1, 0, 0, 2, 0, 9, 10, 0});
+        check(spot.modelId == 0x10000 && spot.animId == 9, "a spot animation is read");
+
         // an ambient sound with and without the byte that newer caches add
         for (int extra = 0; extra < 2; extra++) {
             ByteArrayOutputStream object = new ByteArrayOutputStream();
@@ -273,7 +299,7 @@ public final class ModernModelsTest {
                 new InputStreamReader(ClientResources.openBundled("data/newer-models.txt"), StandardCharsets.UTF_8))) {
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
                 if (line.startsWith("#")) continue;
-                check(line.matches("(npc|item) \\d+ \\d+|animation \\d+ \\d+ \\d+"), "the table has a line it should not: " + line);
+                check(line.matches("(npc|item|object) \\d+ \\d+|(animation|model) \\d+ \\d+ \\d+"), "the table has a line it should not: " + line);
                 check(seen.add(line.substring(0, line.lastIndexOf(' '))), "the table says something else twice: " + line);
             }
         }
@@ -324,6 +350,9 @@ public final class ModernModelsTest {
                 check(definition.anIntArray626[0] >= classicModels && definition.anInt621 >= classicAnimations
                         && definition.anInt645 >= classicAnimations, definition.name + " is newer and moves like it");
             }
+            check(NpcDefinition.forId(547).anIntArray626.length == 9, "Baraek does not wear the hat of the Christmas event");
+            check(ObjectDefinition.forId(652).anIntArray763.length == 1 && ObjectDefinition.forId(652).anIntArray763[0]
+                    >= classicModels, "an object with more shapes in the newer cache keeps its own ones");
             // the attack, defence and death that the server sends for these
             int[][] fights = {{41, 55, 56, 57}, {81, 59, 60, 62}, {55, 80, 89, 92}, {83, 64, 65, 67}, {50, 80, 89, 92}};
             for (int[] fight : fights)

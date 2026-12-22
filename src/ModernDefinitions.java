@@ -2,7 +2,8 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Reads the definitions of a newer game cache into the client's own definition classes. Only what decides how something
- * looks is kept, everything else is skipped. The numbers of models and animations are those of the newer cache.
+ * looks is kept, everything else is skipped. The numbers of models and animations are those of the newer cache. Recent
+ * revisions have attributes of their own for model numbers of 32 bits, older ones only those of 16 bits. Both are read.
  * <p>
  * Every method throws an {@link IllegalArgumentException} for a definition it does not understand, because the length of
  * an unknown attribute is not known either.
@@ -45,7 +46,7 @@ final class ModernDefinitions {
                 case 6 -> item.modelRotationY = buffer.getShort();
                 case 7 -> item.modelOffsetX = (short) buffer.getShort();
                 case 8 -> item.modelOffsetY = (short) buffer.getShort();
-                case 11, 16, 65 -> { }
+                case 11, 15, 16, 65, 160, 251 -> { }
                 case 23 -> {
                     item.anInt353 = buffer.getShort();
                     item.aByte378 = buffer.getSignedByte();
@@ -69,6 +70,23 @@ final class ModernDefinitions {
                     buffer.position++;
                     while (buffer.getByte() != 0) string(buffer);
                 }
+                case 44 -> item.modelId = buffer.getInt();
+                case 45 -> {
+                    item.anInt353 = buffer.getInt();
+                    item.aByte378 = buffer.getSignedByte();
+                }
+                case 46 -> item.anInt331 = buffer.getInt();
+                case 47 -> item.anInt370 = buffer.getInt();
+                case 48 -> {
+                    item.anInt326 = buffer.getInt();
+                    item.aByte330 = buffer.getSignedByte();
+                }
+                case 49 -> item.anInt355 = buffer.getInt();
+                case 50 -> item.anInt367 = buffer.getInt();
+                case 51 -> item.anInt334 = buffer.getInt();
+                case 52 -> item.anInt361 = buffer.getInt();
+                case 53 -> item.anInt375 = buffer.getInt();
+                case 54 -> item.anInt362 = buffer.getInt();
                 case 78 -> item.anInt370 = buffer.getShort();
                 case 79 -> item.anInt367 = buffer.getShort();
                 case 90 -> item.anInt334 = buffer.getShort();
@@ -85,6 +103,7 @@ final class ModernDefinitions {
                 case 13, 14, 27, 42, 115 -> buffer.position++;
                 case 10, 75, 94, 97, 98, 139, 140, 148, 149 -> buffer.position += 2;
                 case 12, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109 -> buffer.position += 4;
+                case 161 -> skip(buffer, 2 * buffer.getShort());
                 case 249 -> parameters(buffer);
                 default -> throw unknown(attribute);
             }
@@ -118,6 +137,8 @@ final class ModernDefinitions {
                     retextured[0] = true;
                 }
                 case 60 -> npc.anIntArray625 = shorts(buffer);
+                case 61 -> npc.anIntArray626 = ints(buffer);
+                case 62 -> npc.anIntArray625 = ints(buffer);
                 case 93, 99, 107, 109, 111, 122, 123, 129, 130, 145, 147 -> { }
                 case 97 -> npc.anInt632 = buffer.getShort();
                 case 98 -> npc.anInt630 = buffer.getShort();
@@ -132,6 +153,8 @@ final class ModernDefinitions {
                         buffer.position += 2;
                 case 115, 117 -> buffer.position += 8;
                 case 249 -> parameters(buffer);
+                case 251 -> option(buffer, 2);
+                case 252 -> option(buffer, 13);
                 default -> throw unknown(attribute);
             }
         });
@@ -154,11 +177,11 @@ final class ModernDefinitions {
         boolean[] retextured = {false};
         read(data, (attribute, buffer) -> {
             switch (attribute) {
-                case 1 -> {
+                case 1, 6 -> {
                     int count = buffer.getByte();
                     int[] models = new int[count], types = new int[count];
                     for (int i = 0; i < count; i++) {
-                        models[i] = buffer.getShort();
+                        models[i] = attribute == 1 ? buffer.getShort() : buffer.getInt();
                         types[i] = buffer.getByte();
                     }
                     if (count > 0 && object.anIntArray763 == null) {
@@ -167,8 +190,8 @@ final class ModernDefinitions {
                     }
                 }
                 case 2 -> object.name = string(buffer);
-                case 5 -> {
-                    int[] models = shorts(buffer);
+                case 5, 7 -> {
+                    int[] models = attribute == 5 ? shorts(buffer) : ints(buffer);
                     if (models.length > 0 && object.anIntArray763 == null) object.anIntArray763 = models;
                 }
                 case 14 -> object.anInt801 = buffer.getByte();
@@ -196,6 +219,8 @@ final class ModernDefinitions {
                 case 72 -> object.anInt766 = buffer.getSignedShort();
                 case 77 -> shapes(buffer, false);
                 case 92 -> shapes(buffer, true);
+                case 97 -> wideShapes(buffer, false);
+                case 98 -> wideShapes(buffer, true);
                 case 78 -> buffer.position += 3 + soundBytes;
                 case 79 -> {
                     buffer.position += 5 + soundBytes;
@@ -203,9 +228,13 @@ final class ModernDefinitions {
                 }
                 case 17, 18, 21, 23, 27, 73, 74, 89, 90 -> { }
                 case 3, 30, 31, 32, 33, 34, 35, 36, 37, 38 -> string(buffer);
-                case 19, 28, 69, 75, 81 -> buffer.position++;
+                case 19, 28, 69, 75, 81, 95, 96 -> buffer.position++;
                 case 42 -> skip(buffer, buffer.getByte());
                 case 60, 61, 68, 82 -> buffer.position += 2;
+                case 93 -> buffer.position += 6;
+                case 100 -> option(buffer, 2);
+                case 101 -> option(buffer, 13);
+                case 102 -> option(buffer, 15);
                 case 249 -> parameters(buffer);
                 default -> throw unknown(attribute);
             }
@@ -222,6 +251,7 @@ final class ModernDefinitions {
                 case 1 -> kit.part = buffer.getByte();
                 case 2 -> kit.bodyModelIds = shorts(buffer);
                 case 3 -> kit.notSelectable = true;
+                case 5 -> kit.bodyModelIds = ints(buffer);
                 case 40 -> {
                     int[][] colours = pairs(buffer);
                     unusable[0] |= colours[0].length > SMALL_RECOLOURS;
@@ -232,6 +262,7 @@ final class ModernDefinitions {
                     unusable[0] = true;
                 }
                 case 60, 61, 62, 63, 64 -> kit.headModelIds[attribute - 60] = buffer.getShort();
+                case 70, 71, 72, 73, 74 -> kit.headModelIds[attribute - 70] = buffer.getInt();
                 default -> throw unknown(attribute);
             }
         });
@@ -246,12 +277,14 @@ final class ModernDefinitions {
             switch (attribute) {
                 case 1 -> spot.modelId = buffer.getShort();
                 case 2 -> spot.animId = shortOrNone(buffer);
+                case 3 -> spot.modelId = buffer.getInt();
                 case 4 -> spot.anInt561 = buffer.getShort();
                 case 5 -> spot.anInt562 = buffer.getShort();
                 case 6 -> spot.anInt563 = buffer.getShort();
                 case 7 -> spot.anInt564 = buffer.getByte();
                 case 8 -> spot.anInt565 = buffer.getByte();
                 case 9 -> string(buffer);
+                case 10 -> { }
                 case 40 -> {
                     int[][] colours = pairs(buffer);
                     unusable[0] |= colours[0].length > SMALL_RECOLOURS;
@@ -332,6 +365,12 @@ final class ModernDefinitions {
         return values;
     }
 
+    private static int[] ints(JagBuffer buffer) {
+        int[] values = new int[buffer.getByte()];
+        for (int i = 0; i < values.length; i++) values[i] = buffer.getInt();
+        return values;
+    }
+
     private static int shortOrNone(JagBuffer buffer) {
         int value = buffer.getShort();
         return value == 65535 ? -1 : value;
@@ -358,6 +397,18 @@ final class ModernDefinitions {
     private static void shapes(JagBuffer buffer, boolean withDefault) {
         buffer.position += withDefault ? 6 : 4;
         skip(buffer, 2 * (buffer.getByte() + 1));
+    }
+
+    /** Like {@link #shapes}, with 24 bits for each number. */
+    private static void wideShapes(JagBuffer buffer, boolean withDefault) {
+        buffer.position += withDefault ? 7 : 4;
+        skip(buffer, 3 * (buffer.getByte() + 1));
+    }
+
+    /** An option that is shown under a condition or in a menu of its own: some numbers and its text. */
+    private static void option(JagBuffer buffer, int numbers) {
+        buffer.position += numbers;
+        string(buffer);
     }
 
     private static void headIcons(JagBuffer buffer) {
