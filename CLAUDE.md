@@ -44,7 +44,7 @@ Rendering: `SceneGraph` and `Model` feed `SpanRasterizer`, which `ParallelRaster
 
 ### Configuration
 
-`client.properties` at the repo root is the only configuration source. When run from the repo, `ClientConfiguration.rootDirectory()` resolves to the repo root, and `savePreferences` writes every key in its `PREFERENCES` set back into that tracked file. The same file is bundled into the jar, so a committed preference value (e.g. `supersample=4`) becomes every user's default. Always review `git diff client.properties` and stage only intended lines. The committed file must keep `connectHost=127.0.0.1`.
+`client.properties` at the repo root is the only configuration source. When run from the repo, `ClientConfiguration.rootDirectory()` resolves to the repo root, and `savePreferences` writes every key in its `PREFERENCES` set back into that tracked file. The same file is bundled into the jar, so a committed preference value (e.g. `supersample=4`) becomes every user's default. Always review `git diff client.properties` and stage only intended lines.
 
 In some checkouts `client.properties` is marked `skip-worktree` to hold a local server host and saved preferences (`git ls-files -v client.properties` shows `S`). Git then hides local edits and may refuse branch switches, and the working copy is not what users get, so read `git show HEAD:client.properties` for the committed defaults. To commit an intended change, run `git update-index --no-skip-worktree client.properties`, stage only the intended lines, then set the flag again.
 
