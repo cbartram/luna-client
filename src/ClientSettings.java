@@ -67,7 +67,7 @@ public final class ClientSettings {
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
     /** The resizable side panel shows the game view behind its contents instead of its stone background. */
     public boolean transparentSidePanel = ClientConfiguration.get().bool("transparentSidePanel");
-    /** A tab's key closes the resizable side panel when that tab is already open, as a click on its stone does. */
+    /** A tab's key closes the resizable side panel when that tab is already open. */
     public boolean sidePanelHotkeyCloses = ClientConfiguration.get().bool("sidePanelHotkeyCloses");
     /** Draws the world with OpenGL on the GPU where that is supported. */
     public boolean gpuRenderer = ClientConfiguration.get().bool("gpuRenderer");

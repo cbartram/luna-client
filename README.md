@@ -134,10 +134,10 @@ the chat line or a prompt, and Space and the number keys answer an open dialogue
 reply to the last player who sent you a private message; on a chat line that starts with `::`, or before anyone has
 messaged you, it brings back the last command instead.
 
-In the resizable layout, click the open side tab to close the side panel: only the two rows of tab stones stay, and the
-game view takes the rest. Click any tab to open it again; a tab the server opens, or an interface such as the bank,
-opens it too. With Keys close side panel on, the open tab's key closes it as well. Transparent side panel draws the
-side panel's contents over the game view, under a light tint, without the stone background.
+Clicking the open side tab leaves the side panel open. In the resizable layout, turn on Keys close side panel to have
+the open tab's key close it: only the two rows of tab stones stay, and the game view takes the rest. Click any tab, or
+press its key, to open it again; a tab the server opens, or an interface such as the bank, opens it too. Transparent
+side panel draws the side panel's contents over the game view, under a light tint, without the stone background.
 
 The globe button below the minimap opens the world map over the game; Ctrl+M and `::worldmap` open it too. Drag it to
 look around, zoom with the mouse wheel or the + and - buttons, and switch between the surface, underground and special

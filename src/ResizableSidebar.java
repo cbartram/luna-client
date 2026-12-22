@@ -193,7 +193,7 @@ public final class ResizableSidebar {
 
     /**
      * Leaves out the rows between the two tab rows ({@link #CONTENT_TOP} to {@link #CONTENT_BOTTOM}), for a resizable side
-     * panel closed by a click on its open tab: nothing is drawn there, so the game view shows and takes the input. The
+     * panel closed by its open tab's key: nothing is drawn there, so the game view shows and takes the input. The
      * {@link #outline()} keeps those rows, since the panel mask only cuts what is drawn.
      */
     public static void hideContent(boolean hidden) {

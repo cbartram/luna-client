@@ -430,7 +430,7 @@ public class client extends JagApplet {
      */
     boolean chatCollapsed;
     /**
-     * Whether the player closed the side panel by clicking its open tab, leaving only the tab rows. Only the resizable
+     * Whether the player closed the side panel with its open tab's key, leaving only the tab rows. Only the resizable
      * layout leaves the panel out, see {@link #sidePanelHidden()}.
      */
     boolean sidePanelClosed;
@@ -2720,7 +2720,7 @@ public class client extends JagApplet {
                         && anIntArray1081[tab] != -1) clicked = tab;
             }
         }
-        if (clicked != -1) clickTab(clicked);
+        if (clicked != -1) openTab(clicked);
     }
 
     public void loadPlayer22() {
@@ -3461,7 +3461,7 @@ public class client extends JagApplet {
         if (anInt1053 != -1 || super.keyRepeated)
             return;
         int tab = settings.tabKeybinds.tabFor(key);
-        if (settings.sidePanelHotkeyCloses) clickTab(tab);
+        if (settings.sidePanelHotkeyCloses) toggleTab(tab);
         else openTab(tab);
     }
 
@@ -3479,11 +3479,11 @@ public class client extends JagApplet {
     }
 
     /**
-     * Acts on a click on a tab's stone. In the resizable layout a click on the open tab closes the side panel, as in the
-     * newer game, unless an interface such as the bank's inventory fills the panel; any other click opens the clicked
+     * Acts on a tab's key while the "Keys close side panel" setting is on. In the resizable layout the open tab's key
+     * closes the side panel, unless an interface such as the bank's inventory fills the panel; any other key opens its
      * tab, and the panel with it, see {@link #openTab(int)}.
      */
-    void clickTab(int tab) {
+    void toggleTab(int tab) {
         if (tab < 0 || tab >= anIntArray1081.length || anIntArray1081[tab] == -1)
             return;
         if (layout.resizable && tab == tabId && !sidePanelClosed && anInt1089 == -1) {

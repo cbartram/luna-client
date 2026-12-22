@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.Properties;
 
 /**
- * Checks the resizable side panel's two newer game settings: a click on the open tab closes the panel, leaving the tab
+ * Checks the resizable side panel's two newer game settings: the open tab's key closes the panel, leaving the tab
  * rows and giving the rest to the game view (luna-client #20), and a transparent side panel draws its contents over the
  * game view without the stone background (luna-client #21). Packets go through the real {@code parseIncomingPacket},
  * keys through the real {@code updateChatbox}, and drawing through the real {@code method134} and
@@ -38,6 +38,7 @@ public final class SidePanelTest {
                 client.settings.sidePanelHotkeyCloses = false;
                 closedRows();
                 tabClicks();
+                toggling();
                 reopening();
                 serverTabs();
                 hotkeys();
@@ -127,66 +128,78 @@ public final class SidePanelTest {
         }
     }
 
-    /**
-     * In the resizable layout a click on the open tab's stone closes the panel and a click on any stone opens it again.
-     * An interface filling the panel keeps it open, and the fixed layout never closes it.
-     */
+    /** A click on the open tab's stone leaves the panel open in both layouts, and a click on any stone opens a closed one. */
     private static void tabClicks() throws Exception {
+        for (boolean resizable : new boolean[] {true, false}) {
+            client game = newClient(resizable);
+            click(game, 3);
+            click(game, 3);
+            check(!game.sidePanelClosed && game.tabId == 3 && !ResizableSidebar.contentHidden(),
+                    "clicks on the open inventory tab leave the side panel open");
+            click(game, 5);
+            check(!game.sidePanelClosed && game.tabId == 5, "a click on another tab switches tabs");
+        }
+
         client game = newClient(true);
-        click(game, 3);
-        check(game.sidePanelClosed && game.sidePanelHidden() && game.tabId == 3 && ResizableSidebar.contentHidden()
-                        && game.aBoolean1181 && game.aBoolean950,
-                "a click on the open inventory tab closes the side panel and redraws it");
+        game.setSidePanelClosed(true);
         click(game, 3);
         check(!game.sidePanelClosed && game.tabId == 3 && !ResizableSidebar.contentHidden(),
-                "a click on the same tab opens it again");
-        click(game, 3);
+                "a click on the open tab opens a closed panel");
+        game.setSidePanelClosed(true);
         click(game, 5);
-        check(!game.sidePanelClosed && game.tabId == 5, "a click on another tab opens the panel at that tab");
-        click(game, 3);
-        check(!game.sidePanelClosed && game.tabId == 3, "a click on another tab while open only switches tabs");
-
+        check(!game.sidePanelClosed && game.tabId == 5, "a click on another tab opens a closed panel at that tab");
+        game.setSidePanelClosed(true);
         game.anIntArray1081[4] = -1;
-        click(game, 3);
         click(game, 4);
-        check(game.sidePanelClosed && game.tabId == 3, "a click on a tab the server left empty does nothing");
-        game.anIntArray1081[4] = 104;
-        click(game, 3);
+        check(game.sidePanelClosed && game.tabId == 5, "a click on a tab the server left empty does nothing");
+        game.setSidePanelClosed(false);
+    }
+
+    /** The toggle behind the closing keys: what it closes, redraws and leaves alone. */
+    private static void toggling() throws Exception {
+        client game = newClient(true);
+        game.aBoolean1181 = false;
+        game.aBoolean950 = false;
+        game.toggleTab(3);
+        check(game.sidePanelClosed && game.sidePanelHidden() && game.tabId == 3 && ResizableSidebar.contentHidden()
+                        && game.aBoolean1181 && game.aBoolean950,
+                "the open tab closes the side panel and redraws it");
+        game.toggleTab(3);
+        check(!game.sidePanelClosed && game.tabId == 3 && !ResizableSidebar.contentHidden(), "and opens it again");
 
         game.anInt1089 = OVERLAY;
-        click(game, 3);
+        game.toggleTab(3);
         check(!game.sidePanelClosed && game.tabId == 3, "the open tab stays open while an interface fills the panel");
         game.anInt1089 = -1;
 
         game.isContextMenuActive = true;
         game.anInt1304 = ClientLayout.AREA_INVENTORY;
-        click(game, 3);
+        game.toggleTab(3);
         check(game.sidePanelClosed && !game.isContextMenuActive, "closing the panel closes a menu opened over it");
         game.setSidePanelClosed(false);
         game.isContextMenuActive = true;
         game.anInt1304 = ClientLayout.AREA_VIEWPORT;
-        click(game, 3);
+        game.toggleTab(3);
         check(game.sidePanelClosed && game.isContextMenuActive, "a menu over the game view stays open");
         game.isContextMenuActive = false;
         game.setSidePanelClosed(false);
 
         game.loadingStage = 1;
         setField(game, "shouldRenderUI", false);
-        click(game, 3);
+        game.toggleTab(3);
         check(game.sidePanelClosed && (boolean) getField(game, "shouldRenderUI"),
                 "closing the panel while the map loads draws the whole screen again");
         game.loadingStage = 2;
+        game.setSidePanelClosed(false);
         setField(game, "shouldRenderUI", false);
-        click(game, 3);
-        click(game, 3);
+        game.toggleTab(3);
         check(game.sidePanelClosed && !(boolean) getField(game, "shouldRenderUI"),
                 "closing it on a loaded map redraws only the panels");
         game.setSidePanelClosed(false);
 
         client fixed = newClient(false);
-        click(fixed, 3);
-        check(!fixed.sidePanelClosed && !fixed.sidePanelHidden() && fixed.tabId == 3,
-                "a click on the open tab leaves the fixed side panel open");
+        fixed.toggleTab(3);
+        check(!fixed.sidePanelClosed && !fixed.sidePanelHidden() && fixed.tabId == 3, "the fixed side panel stays open");
         fixed.setSidePanelClosed(true);
         check(!fixed.sidePanelHidden(), "the fixed layout ignores a closed panel");
         click(fixed, 3);
