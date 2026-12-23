@@ -53,8 +53,8 @@ if (cacheUrl.isPresent() != cacheSha256.isPresent()) {
 def downloadedCache = tasks.register('downloadCache', DownloadCache) {
     group = 'build setup'
     description = 'Downloads the recommended revision 377 cache for builds without -PcacheZip.'
-    url = cacheUrl.orElse('https://seaweed.kraken-plugins.com/luna-static/cache/aed39a03c03e/luna-cache.zip')
-    sha256 = cacheSha256.orElse('aed39a03c03e448833cd4cd969f039c8104799ad3c9bdf4c864963f6cb7e3058')
+    url = cacheUrl.orElse('https://seaweed.kraken-plugins.com/luna-static/cache/edfccd497277/luna-cache.zip')
+    sha256 = cacheSha256.orElse('edfccd497277a67e32688fc87f0ac5450694eacf5401e4720ca85949ff97a040')
     archive = layout.buildDirectory.file('cache-download/luna-cache.zip')
 }
 

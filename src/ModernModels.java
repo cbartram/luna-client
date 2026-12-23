@@ -33,6 +33,8 @@ final class ModernModels {
     private static final int MODEL_LIMIT = 0xffff;
     /** Objects from here on were added to the cache with new map squares and have no number in a newer cache. */
     private static final int CLASSIC_OBJECTS = 14974;
+    /** Spot animations from here on were added to the cache, and a newer cache has others under their numbers. */
+    private static final int CLASSIC_SPOTS = 666;
     private static final int NONE = ModernAnimations.NONE;
     /** How a player stands with nothing in hand. Its newer version has the rig of all newer players. */
     private static final int PLAYER_STAND = 808;
@@ -79,7 +81,7 @@ final class ModernModels {
         read(OBJECTS, id -> id < CLASSIC_OBJECTS);
         read(NPCS, usedNpcs::contains);
         read(BODY_PARTS, id -> id < IdentityKit.count);
-        read(SPOT_ANIMATIONS, id -> id < SpotAnimation.count);
+        read(SPOT_ANIMATIONS, id -> id < CLASSIC_SPOTS);
         if (animations.rig(PLAYER_STAND) == NONE) throw new IOException("the cache has no player animations");
     }
 
@@ -473,7 +475,7 @@ final class ModernModels {
 
     private SpotAnimation[] spotAnimations() {
         SpotAnimation[] looks = classicSpots.clone();
-        for (int id = 0; id < looks.length; id++) {
+        for (int id = 0; id < Math.min(CLASSIC_SPOTS, looks.length); id++) {
             try {
                 byte[] data = definition(SPOT_ANIMATIONS, id);
                 SpotAnimation look = data == null ? null : ModernDefinitions.spotAnimation(data);

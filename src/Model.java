@@ -950,37 +950,42 @@ public class Model extends Entity {
 	 */
 	public static ModelProvider modelProvider;
 	/**
+	 * The most faces or vertices that are drawn as one model, twice the limit of a model in the cache: a character and the
+	 * graphic it shows are joined into one, and a model with more than this is not drawn at all.
+	 */
+	private static final int MOST_DRAWN = 8192;
+	/**
 	 * Flags indicating which faces are completely off-screen (outside viewport).
 	 */
-	public static boolean[] faceIsOffScreen = new boolean[4096];
+	public static boolean[] faceIsOffScreen = new boolean[MOST_DRAWN];
 	/**
 	 * Flags indicating which faces need near-plane clipping (cross the near-plane boundary).
 	 */
-	public static boolean[] faceNeedsClipping = new boolean[4096];
+	public static boolean[] faceNeedsClipping = new boolean[MOST_DRAWN];
 	/**
 	 * Projected screen X-coordinates for all vertices after viewport transformation.
 	 */
-	public static int[] projectedX = new int[4096];
+	public static int[] projectedX = new int[MOST_DRAWN];
 	/**
 	 * Projected screen Y-coordinates for all vertices after viewport transformation.
 	 */
-	public static int[] projectedY = new int[4096];
+	public static int[] projectedY = new int[MOST_DRAWN];
 	/**
 	 * Projected screen Z-coordinates (depth) for all vertices after viewport transformation.
 	 */
-	public static int[] projectedZ = new int[4096];
+	public static int[] projectedZ = new int[MOST_DRAWN];
 	/**
 	 * Camera-space X-coordinates for all vertices. Used for texture mapping and clipping.
 	 */
-	public static int[] cameraX = new int[4096];
+	public static int[] cameraX = new int[MOST_DRAWN];
 	/**
 	 * Camera-space Y-coordinates for all vertices. Used for texture mapping and clipping.
 	 */
-	public static int[] cameraY = new int[4096];
+	public static int[] cameraY = new int[MOST_DRAWN];
 	/**
 	 * Camera-space Z-coordinates (depth) for all vertices. Used for texture mapping and clipping.
 	 */
-	public static int[] cameraZ = new int[4096];
+	public static int[] cameraZ = new int[MOST_DRAWN];
 	/**
 	 * Counter tracking the number of faces at each depth level in the Painter's Algorithm.
 	 */
@@ -996,17 +1001,17 @@ public class Model extends Entity {
 	public static int[] priorityCounts = new int[12];
 	/**
 	 * 2D array storing face indices binned by their priority level (0-11).
-	 * A model has up to 4096 faces, which can all have the same priority.
+	 * All faces of a model can have the same priority.
 	 */
-	public static int[][] priorityBins = new int[12][4096];
+	public static int[][] priorityBins = new int[12][MOST_DRAWN];
 	/**
 	 * Depth values for high-priority faces (priority level 10) used in interleaved rendering.
 	 */
-	public static int[] priorityDepthX = new int[4096];
+	public static int[] priorityDepthX = new int[MOST_DRAWN];
 	/**
 	 * Depth values for highest-priority faces (priority level 11) used in interleaved rendering.
 	 */
-	public static int[] priorityDepthY = new int[4096];
+	public static int[] priorityDepthY = new int[MOST_DRAWN];
 	/**
 	 * Accumulated depth values for priority levels 0-9 to calculate average depth thresholds.
 	 */
