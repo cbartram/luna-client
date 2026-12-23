@@ -55,7 +55,7 @@ A published client takes its defaults from `release/client.properties` instead, 
 
 ### Cache
 
-The default download is the 377 cache with the newer map areas that `data/tools/maps` in the server repo adds, from the bucket `luna-static` on the homelab's SeaweedFS. The same URL and SHA-256 are pinned in the server's `Dockerfile` and `gradle/cache.gradle.kts`; change all three together. Upstream PRs keep upstream's pin.
+The default download is the 377 cache with the newer map areas that `data/tools/maps` in the server repo adds, from the bucket `luna-static` on the homelab's SeaweedFS. `cache.properties` names its version, SHA-256 and URL. The server repo has the same file, and both have to name the same version: copy the file over whenever it changes there, and CI warns while the two differ. Numbering and publishing are in `docs/CACHE.md` of the server repo. Upstream PRs keep upstream's pin, which is in `build.gradle` there.
 
 `buildSrc/` (`DownloadCache`, `PrepareReleaseCache`) downloads or takes the cache ZIP, validates the six core stores, and writes the ignored `data/bootstrap/` seed (`cache.zip` plus `cache.sha256`). The jar bundles that seed and `luna.CacheBootstrap` extracts it at runtime into `cacheDirectory` (default `~/luna/cache`). The mutable cache must never be packaged inside the jar; `verifyClientJar` enforces this. To change assets, supply a new cache ZIP rather than editing the generated seed.
 
@@ -65,7 +65,7 @@ The default download is the 377 cache with the newer map areas that `data/tools/
 
 The desktop client has one third party dependency, LWJGL 3 for the GPU renderer: `lwjgl`, `lwjgl-opengl` and `lwjgl-glfw` in the root `build.gradle`, with natives for Windows and Linux x64. `./gradlew run` and the distribution zip take it from the runtime classpath. Players get only `luna-dev.jar`, so the `jar` task merges the runtime classpath into it, and LWJGL unpacks its natives from there when it is first used.
 
-* `verifyClientJar` checks that the jar holds the classes, all six natives, the licence texts from `data/licenses/` and the manifest values `Multi-Release` and `Enable-Native-Access`. A new library needs its licence text there too, since LWJGL's jars have none.
+* `verifyClientJar` checks that the jar holds the classes, all six natives, the licence texts from `release/THIRD_PARTY_LICENSES.txt` and the manifest values `Multi-Release` and `Enable-Native-Access`. A new library needs its licence text there too, since LWJGL's jars have none. The libraries may only be passed on together with these texts, so the file cannot go.
 * `DuplicatesStrategy.FAIL` applies to everything except LWJGL's `.sha1` files, so a file that two libraries share stops the build until the `jar` task says what to do with it.
 * Only `src/Gl*.java` files import `org.lwjgl`, and only `src/GpuRenderer.java` refers to them. Their fixtures need a GPU and run only with `LUNA_GPU_TEST=1` (`test/GpuTests.java`).
 * `LwjglNativesTest` loads the native library. Run it against the packed jar with `java -cp "build/libs/luna-dev.jar;build/classes/java/test" LwjglNativesTest`.
@@ -76,21 +76,23 @@ Upstream builds a browser client from the same `src/` with TeaVM. Christian remo
 
 * Do not bring `browser/` back, and do not add browser stubs or copies for new features. Older issues on the project board still list `:browser:compileJava`, a browser copy of `ClientSettings` or browser checks as steps; skip those parts.
 * A few small browser hooks stay in `src/` on purpose, such as `resizeBrowserCanvas` and `setBrowserLayoutSize` in `client.java`, and the `web*` and `websocketUrl` keys stay in `client.properties`. They come from upstream and do nothing on the desktop. Do not clean them up: that is what would cause conflicts in the next merge.
-* `docs/UPSTREAM.md`, `docs/DEPLOYMENT.md` and `deploy/` are upstream's and still describe the browser client.
+* Removed with it: `docs/UPSTREAM.md`, `docs/DEPLOYMENT.md` and `deploy/`, which are about hosting the browser client, and the holiday title screens (`data/title/`, `SeasonalTitleTheme`, `SeasonalTitleMusic`) with the high resolution title scene that only they could load (`TitleScene`, `TitleFlameRenderer`).
 
 ## Syncing with upstream
 
-When Christian asks to sync with, pull from or merge upstream, always remove the browser client again as part of the merge:
+When Christian asks to sync with, pull from or merge upstream, always remove the browser client, and what else this fork trimmed, again as part of the merge:
 
 ```bash
 git fetch upstream
 git merge --no-ff --no-commit upstream/master
-git rm -rf --ignore-unmatch browser      # always, also when the merge had no conflicts
+# always, also when the merge had no conflicts
+git rm -rf --ignore-unmatch browser deploy docs data/title data/licenses \
+    src/luna/SeasonalTitleTheme.java src/luna/SeasonalTitleMusic.java src/luna/TitleScene.java src/luna/TitleFlameRenderer.java
 ```
 
 * Run the `git rm` on every sync. A browser file that upstream changed shows up as a modify/delete conflict, but one that upstream added comes back silently. The `-f` is needed for those, and `--ignore-unmatch` makes the command safe when there is nothing to remove.
 * Then resolve what is left by hand. `settings.gradle` must not include `browser` again, and `build.gradle` must not get its `browserSite` task back. When a change touches both a browser file and `src/`, keep the `src/` part.
-* Verify with `./gradlew compileJava compileTestJava`, `clientTest` and `jar verifyClientJar`. `git ls-files browser` must print nothing.
+* Verify with `./gradlew compileJava compileTestJava`, `clientTest` and `jar verifyClientJar`. `git ls-files browser deploy docs data/title` must print nothing.
 * The server repo `luna` is synced at the same time unless Christian names only one. Do not push luna `master` unless asked, because that deploys to the homelab.
 * Play the merged client against the merged server before calling the sync done: open the bank, use its tabs and deposit buttons, and click the orbs. Upstream changes can make the server ignore the fork's own buttons without any conflict or failing test.
 * Pull requests to upstream are the exception. Base them on `upstream/master`, where the browser client still exists and CI compiles it, so a change to `src/` has to compile with `./gradlew compileJava :browser:compileJava` there.
@@ -101,7 +103,7 @@ git rm -rf --ignore-unmatch browser      # always, also when the merge had no co
 
 ### Releases
 
-1. Make sure the server that players join runs a build with the same cache, see `luna#47`.
+1. Make sure the server that players join runs a build with the same `cache.properties`, see `luna#47`.
 2. `git tag v1.2.0 && git push origin v1.2.0`. The version has to be higher than the last one, or the MSI does not replace it.
 3. The workflow publishes the MSI, the Linux archive and `SHA256SUMS` as a GitHub release. The text above the list of changes is `release/NOTES.md`.
 

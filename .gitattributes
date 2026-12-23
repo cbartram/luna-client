@@ -1,3 +1,5 @@
 # The wrapper is a shell script, which needs LF line endings to run under WSL and in containers.
 /gradlew text eol=lf
 *.sh text eol=lf
+# The same bytes as in the server's repository, on every system.
+/cache.properties text eol=lf

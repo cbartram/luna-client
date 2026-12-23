@@ -1,9 +1,7 @@
 package luna;
 
-import javax.imageio.ImageIO;
 import javax.sound.midi.MidiSystem;
 import javax.sound.midi.Soundbank;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -27,16 +25,6 @@ public final class ClientResourcesTest {
             Soundbank soundbank = MidiSystem.getSoundbank(stream);
             check(soundbank != null && soundbank.getInstruments().length > 0,
                     "the bundled soundbank parses without external files or audio devices");
-        }
-        for (SeasonalTitleTheme theme : new SeasonalTitleTheme[] {
-                SeasonalTitleTheme.EASTER, SeasonalTitleTheme.HALLOWEEN, SeasonalTitleTheme.CHRISTMAS}) {
-            for (String image : new String[] {"background.png", "logo.png"}) {
-                try (InputStream stream = ClientResources.openBundled("data/title/" + theme.directory() + "/" + image)) {
-                    BufferedImage decoded = ImageIO.read(stream);
-                    check(decoded != null && decoded.getWidth() > 0 && decoded.getHeight() > 0,
-                            "every seasonal image decodes from the classpath");
-                }
-            }
         }
         try {
             ClientResources.open("missing-luna-resource.bin");

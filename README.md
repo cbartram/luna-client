@@ -159,8 +159,9 @@ server side.
 
 # Use your own cache
 
-Builds download the cache that the Luna server tests against and check its SHA-256. It is the revision 377 cache with
-newer map areas added, such as Prifddinas and Darkmeyer. To use another one, pass a ZIP
+Builds download the cache that [`cache.properties`](cache.properties) names and check its SHA-256. It is the revision 377
+cache with newer map areas added, such as Prifddinas and Darkmeyer, and the server needs the same version. See
+[The game cache](https://github.com/cbartram/luna/blob/master/docs/CACHE.md). To use another one, pass a ZIP
 of the same cache your server uses. It must contain `main_file_cache.dat` and `main_file_cache.idx0` through
 `main_file_cache.idx4`.
 
@@ -188,10 +189,8 @@ points at. In IntelliJ, open the folder as a Gradle project. If the import compl
 | `src/` | The Java client: game logic, packets, rendering, and interfaces |
 | `buildSrc/` | Cache download, validation, and preparation used by the build |
 | `test/` | Regression fixtures, run with `./gradlew clientTest` |
+| `cache.properties` | The version and download of the game cache |
 | `data/bootstrap/` | The generated, ignored cache seed and its integrity manifest |
-
-`docs/UPSTREAM.md`, `docs/DEPLOYMENT.md` and `deploy/` describe upstream's setup. What they say about the browser client
-does not apply to this fork.
 
 # Compatibility
 

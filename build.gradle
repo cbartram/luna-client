@@ -42,8 +42,10 @@ application {
 
 def clientProperties = ['client.properties']
 
-// Builds without -PcacheZip download the cache that the Luna server's CI and Docker image use. Another download
-// needs both -PcacheUrl and -PcacheSha256.
+// Builds without -PcacheZip download the cache that cache.properties names, which is the one of the Luna server. Another
+// download needs both -PcacheUrl and -PcacheSha256.
+def gameCache = new Properties()
+file('cache.properties').withReader('UTF-8') { gameCache.load(it) }
 def cacheUrl = providers.gradleProperty('cacheUrl')
 def cacheSha256 = providers.gradleProperty('cacheSha256')
 if (cacheUrl.isPresent() != cacheSha256.isPresent()) {
@@ -52,9 +54,9 @@ if (cacheUrl.isPresent() != cacheSha256.isPresent()) {
 
 def downloadedCache = tasks.register('downloadCache', DownloadCache) {
     group = 'build setup'
-    description = 'Downloads the recommended revision 377 cache for builds without -PcacheZip.'
-    url = cacheUrl.orElse('https://seaweed.kraken-plugins.com/luna-static/cache/24127e0afcc7/luna-cache.zip')
-    sha256 = cacheSha256.orElse('24127e0afcc79435ccf3b685c6871e4fd22dc84bb896f8539ba9c24675a4a880')
+    description = 'Downloads the game cache in cache.properties for builds without -PcacheZip.'
+    url = cacheUrl.orElse(gameCache.getProperty('url'))
+    sha256 = cacheSha256.orElse(gameCache.getProperty('sha256'))
     archive = layout.buildDirectory.file('cache-download/luna-cache.zip')
 }
 
@@ -99,7 +101,7 @@ tasks.withType(JavaCompile).configureEach {
 tasks.named('processResources') {
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('data') {
-        include 'soundbank.sf2', 'title/**', 'newer-models.txt'
+        include 'soundbank.sf2', 'newer-models.txt'
         into 'data'
     }
     from(preparedCache.flatMap { it.outputDirectory }) {
@@ -128,8 +130,8 @@ tasks.named('jar') {
     archiveFileName = 'luna-dev.jar'
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('client.properties')
-    from('data/licenses') {
-        into 'META-INF/licenses'
+    from('release/THIRD_PARTY_LICENSES.txt') {
+        into 'META-INF'
     }
     // Players get this one file, so it holds the libraries too.
     from(configurations.runtimeClasspath.elements.map { libraries -> libraries.collect { zipTree(it) } }) {
@@ -214,20 +216,13 @@ tasks.register('verifyClientJar') {
                 }
                 def required = ['client.class', 'ClientLauncher.class', 'luna/ClientConfiguration.class', 'luna/CacheBootstrap.class',
                         'luna/ClientStartup.class', 'client.properties',
-                        'data/soundbank.sf2', 'bootstrap/cache.zip', 'bootstrap/cache.sha256']
-                ['christmas', 'easter', 'halloween'].each { season ->
-                    ['background.png', 'logo.png'].each { image ->
-                        required.add("data/title/${season}/${image}")
-                    }
-                }
+                        'data/soundbank.sf2', 'bootstrap/cache.zip', 'bootstrap/cache.sha256',
+                        'META-INF/THIRD_PARTY_LICENSES.txt']
                 required.addAll(['org/lwjgl/opengl/GL.class',
                         'windows/x64/org/lwjgl/lwjgl.dll', 'windows/x64/org/lwjgl/opengl/lwjgl_opengl.dll',
                         'windows/x64/org/lwjgl/glfw/glfw.dll',
                         'linux/x64/org/lwjgl/liblwjgl.so', 'linux/x64/org/lwjgl/opengl/liblwjgl_opengl.so',
                         'linux/x64/org/lwjgl/glfw/libglfw.so'])
-                ['lwjgl', 'glfw', 'libffi', 'khronos'].each { library ->
-                    required.add("META-INF/licenses/${library}.txt")
-                }
                 required.each { path ->
                     if (jar.getJarEntry(path.toString()) == null) {
                         throw new GradleException("Missing packaged runtime resource: ${path}")

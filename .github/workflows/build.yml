@@ -7,7 +7,6 @@ on:
     branches: [master]
     paths-ignore:
       - "**.md"
-      - "docs/**"
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -35,7 +34,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      # A client and a server with different caches run without an error and show different maps. This only warns,
+      # because a new cache reaches the two repositories one after the other.
+      - name: Compare the game cache with the server's
+        run: |
+          if ! curl -fsSL -o server.properties https://raw.githubusercontent.com/cbartram/luna/master/cache.properties; then
+            echo "::warning::The cache.properties of the luna repository could not be read."
+          elif ! diff server.properties cache.properties; then
+            echo "::warning file=cache.properties::The luna repository uses another game cache."
+          fi
 
       # Four fixtures construct the real client, which needs a display.
       - name: Install a virtual display

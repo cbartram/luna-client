@@ -21,7 +21,6 @@ import java.net.Socket;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.Arrays;
 import java.util.Date;
@@ -33,8 +32,6 @@ import luna.ClientPaths;
 import luna.CacheBootstrap;
 import luna.LoginPreferences;
 import luna.TitleFlamePalette;
-import luna.SeasonalTitleMusic;
-import luna.SeasonalTitleTheme;
 import luna.TabKeybinds;
 import sign.signlink;
 import sign.MusicController;
@@ -140,16 +137,12 @@ public class client extends JagApplet {
     }, (data, loop, started) -> signlink.musicPlayer.play(data, loop, started),
             () -> signlink.musicPlayer.stop(), () -> signlink.musicPlayer.prepareTransition());
 
-    private final SeasonalTitleMusic titleMusic = new SeasonalTitleMusic(music);
+    private static final int TITLE_SONG = 0;
+    private boolean titleSongSelected;
     private final LoginPreferences loginPreferences = new LoginPreferences();
     private LoginMusicButton loginMusicButton;
     private final Object titleArtworkLock = new Object();
     private TitleArtwork titleArtwork;
-    private SeasonalTitleTheme appliedTitleTheme;
-    private java.awt.image.BufferedImage loginFlameOverlayLeft;
-    private java.awt.image.BufferedImage loginFlameOverlayRight;
-    private int[] loginFlameOverlayPixelsLeft;
-    private int[] loginFlameOverlayPixelsRight;
     private boolean startupLoaded;
     private boolean startupLoginFrameDrawn;
     private static boolean startupReadyReported;
@@ -2588,8 +2581,17 @@ public class client extends JagApplet {
     }
 
     private void stopMidi() {
-        titleMusic.reset();
+        titleSongSelected = false;
         music.reset();
+    }
+
+    /**
+     * Asks for the title song once after each return to the login screen, so a song that failed is not requested again.
+     */
+    private void selectTitleSong() {
+        if (titleSongSelected) return;
+        titleSongSelected = true;
+        music.setSong(TITLE_SONG);
     }
 
     public void processGameObjectSpawnRequests() {
@@ -6196,8 +6198,7 @@ public class client extends JagApplet {
         anIntArray1311 = new int[256];
         anIntArray1312 = new int[256];
         anIntArray1313 = new int[256];
-        TitleFlamePalette.fill(false,
-                anIntArray1311, anIntArray1312, anIntArray1313);
+        TitleFlamePalette.fill(anIntArray1311, anIntArray1312, anIntArray1313);
 
         anIntArray1310 = new int[256];
         anIntArray1176 = new int[32768];
@@ -7115,7 +7116,7 @@ public class client extends JagApplet {
             Model.init(fileFetcher.method340(0), fileFetcher);
             if (!lowMemory) {
                 music.setEnabled(musicEnabled && loginPreferences.loginMusicEnabled());
-                titleMusic.update();
+                selectTitleSong();
                 while (fileFetcher.method333() > 0) {
                     method77(false);
                     try {
@@ -9975,7 +9976,7 @@ public class client extends JagApplet {
         checkSize();
         if (!isLoggedIn) {
             music.setEnabled(musicEnabled && loginPreferences.loginMusicEnabled() && !lowMemory);
-            titleMusic.update();
+            selectTitleSong();
             music.tick(20);
             method149(-724);
         } else {
@@ -10539,16 +10540,8 @@ public class client extends JagApplet {
     }
 
     private void renderLoginFlamesLocked() {
-        boolean highDefinition = hasHighResolutionTitle();
         int[] leftPixels = loginFlameLeft.pixels;
         int[] rightPixels = loginFlameRight.pixels;
-        if (highDefinition) {
-            prepareLoginFlameOverlays();
-            leftPixels = loginFlameOverlayPixelsLeft;
-            rightPixels = loginFlameOverlayPixelsRight;
-            Arrays.fill(leftPixels, 0);
-            Arrays.fill(rightPixels, 0);
-        }
         char c = '\u0100';
         if (anInt1047 > 0) {
             for (int j = 0; j < 256; j++) {
@@ -10577,7 +10570,7 @@ public class client extends JagApplet {
             }
 
         }
-        if (!highDefinition) for (int i1 = 0; i1 < 33920; i1++) {
+        for (int i1 = 0; i1 < 33920; i1++) {
             leftPixels[i1] = sprite_1017.pixels_1489[i1];
         }
 
@@ -10596,9 +10589,7 @@ public class client extends JagApplet {
                     int k4 = 256 - k3;
                     k3 = anIntArray1310[k3];
                     int i5 = leftPixels[k1];
-                    int leftIndex = k1++;
-                    leftPixels[leftIndex] = highDefinition ? titleFlameAlpha(i4, leftIndex) << 24 | k3
-                            : ((k3 & 0xff00ff) * i4 + (i5 & 0xff00ff) * k4 & 0xff00ff00)
+                    leftPixels[k1++] = ((k3 & 0xff00ff) * i4 + (i5 & 0xff00ff) * k4 & 0xff00ff00)
                             + ((k3 & 0xff00) * i4 + (i5 & 0xff00) * k4 & 0xff0000) >> 8;
                 } else {
                     k1++;
@@ -10608,8 +10599,8 @@ public class client extends JagApplet {
             k1 += k2;
         }
 
-        if (!highDefinition) loginFlameLeft.drawImage(0, 0, super.graphics);
-        if (!highDefinition) for (int j2 = 0; j2 < 33920; j2++)
+        loginFlameLeft.drawImage(0, 0, super.graphics);
+        for (int j2 = 0; j2 < 33920; j2++)
             rightPixels[j2] = sprite_1018.pixels_1489[j2];
 
         j1 = 0;
@@ -10625,9 +10616,7 @@ public class client extends JagApplet {
                     int k5 = 256 - l4;
                     l4 = anIntArray1310[l4];
                     int l5 = rightPixels[k1];
-                    int rightIndex = k1++;
-                    rightPixels[rightIndex] = highDefinition ? titleFlameAlpha(j5, rightIndex) << 24 | l4
-                            : ((l4 & 0xff00ff) * j5 + (l5 & 0xff00ff) * k5 & 0xff00ff00)
+                    rightPixels[k1++] = ((l4 & 0xff00ff) * j5 + (l5 & 0xff00ff) * k5 & 0xff00ff00)
                             + ((l4 & 0xff00) * j5 + (l5 & 0xff00) * k5 & 0xff0000) >> 8;
                 } else {
                     k1++;
@@ -10638,40 +10627,7 @@ public class client extends JagApplet {
             k1 += 128 - l3 - j3;
         }
 
-        if (highDefinition) {
-            Graphics2D canvas = (Graphics2D) super.graphics.create();
-            try {
-                canvas.setTransform(new AffineTransform());
-                titleArtwork.drawDefaultFlames(canvas, loginFlameOverlayLeft, loginFlameOverlayRight,
-                        clientWidth, clientHeight, loginScreenOffsetX(), loginScreenOffsetY());
-            } finally {
-                canvas.dispose();
-            }
-        } else {
-            loginFlameRight.drawImage(637, 0, super.graphics);
-        }
-    }
-
-    /**
-     * Reuses transparent fire buffers so high-resolution artwork remains sharp beneath the animated flames.
-     */
-    private void prepareLoginFlameOverlays() {
-        if (loginFlameOverlayLeft != null) return;
-        loginFlameOverlayLeft = new java.awt.image.BufferedImage(128, 265, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        loginFlameOverlayRight = new java.awt.image.BufferedImage(128, 265, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        loginFlameOverlayPixelsLeft = ((java.awt.image.DataBufferInt) loginFlameOverlayLeft.getRaster().getDataBuffer()).getData();
-        loginFlameOverlayPixelsRight = ((java.awt.image.DataBufferInt) loginFlameOverlayRight.getRaster().getDataBuffer()).getData();
-    }
-
-    /**
-     * Feathers the original heat-map edges so scaled torch fire never exposes the rectangular simulation boundary.
-     */
-    private static int titleFlameAlpha(int intensity, int index) {
-        int x = index % 128, y = index / 128;
-        int sides = Math.min(255, Math.min(x, 127 - x) * 255 / 16);
-        int top = Math.min(255, Math.max(0, y - 7) * 255 / 16);
-        int base = Math.min(255, Math.max(0, 264 - y) * 255 / 3);
-        return ((intensity * sides / 255) * top / 255) * base / 255;
+        loginFlameRight.drawImage(637, 0, super.graphics);
     }
 
     public void adjustVolume(boolean flag, byte byte0, int i) {
@@ -13202,24 +13158,10 @@ public class client extends JagApplet {
     }
 
     /**
-     * Paints default artwork at window resolution while keeping the original login controls centered and unscaled.
-     * Seasonal and missing-artwork fallbacks retain the classic title layout.
+     * Clears the window around the login screen when needed and centers the login screen in it.
      */
     private void prepareLoginScreenGraphics() {
         Graphics2D g = (Graphics2D) super.graphics;
-        if (hasHighResolutionTitle()) {
-            if (shouldRenderUI || !loginScreenCleared) {
-                synchronized (titleArtworkLock) {
-                    g.setTransform(new AffineTransform());
-                    titleArtwork.drawDefaultScene(g, clientWidth, clientHeight,
-                            loginScreenOffsetX(), loginScreenOffsetY());
-                    loginScreenCleared = true;
-                    shouldRenderUI = true;
-                }
-            }
-            g.setTransform(AffineTransform.getTranslateInstance(loginScreenOffsetX(), loginScreenOffsetY()));
-            return;
-        }
         // also clear when coming from the game (logging out), which leaves its last frame in the back buffer
         if (clientSize == 1 && (shouldRenderUI || !loginScreenCleared)) {
             g.setTransform(new AffineTransform());
@@ -13230,26 +13172,6 @@ public class client extends JagApplet {
             shouldRenderUI = true;
         }
         g.setTransform(AffineTransform.getTranslateInstance(loginScreenOffsetX(), loginScreenOffsetY()));
-    }
-
-    /**
-     * Reports when the bundled full-resolution default scene can replace the legacy opaque title panels.
-     */
-    private boolean hasHighResolutionTitle() {
-        return !isLoggedIn && appliedTitleTheme == SeasonalTitleTheme.DEFAULT
-                && titleArtwork != null && titleArtwork.hasDefaultScene();
-    }
-
-    /**
-     * Samples the physical HD scene beneath the native login panel, including its rounded transparent corners.
-     */
-    private void prepareLoginBoxBackground() {
-        if (!hasHighResolutionTitle()) return;
-        synchronized (titleArtworkLock) {
-            titleArtwork.copyDefaultRegion(loginboxElement.pixels, loginboxElement.width, loginboxElement.height,
-                    loginScreenOffsetX() + 202, loginScreenOffsetY() + 171,
-                    clientWidth, clientHeight, loginScreenOffsetX(), loginScreenOffsetY());
-        }
     }
 
     /**
@@ -13561,8 +13483,6 @@ public class client extends JagApplet {
 
     public void drawLoginScreen(boolean flag) {
         prepareLoginUI();
-        updateTitleArtwork();
-        prepareLoginBoxBackground();
         loginboxElement.pushPixels();
         titlebox_1292.drawSprite(0, 0);
         //char c = '\u0168';
@@ -13629,14 +13549,12 @@ public class client extends JagApplet {
         loginboxElement.drawImage(202, 171, super.graphics);
         if (shouldRenderUI) {
             shouldRenderUI = false;
-            if (!hasHighResolutionTitle()) {
-                loginBackground_1.drawImage(128, 0, super.graphics);
-                loginBackground_2.drawImage(202, 371, super.graphics);
-                loginBackground_3.drawImage(0, 265, super.graphics);
-                loginBackground_4.drawImage(562, 265, super.graphics);
-                loginBackground_5.drawImage(128, 171, super.graphics);
-                loginBackground_6.drawImage(562, 171, super.graphics);
-            }
+            loginBackground_1.drawImage(128, 0, super.graphics);
+            loginBackground_2.drawImage(202, 371, super.graphics);
+            loginBackground_3.drawImage(0, 265, super.graphics);
+            loginBackground_4.drawImage(562, 265, super.graphics);
+            loginBackground_5.drawImage(128, 171, super.graphics);
+            loginBackground_6.drawImage(562, 171, super.graphics);
         }
         drawLoginMusicButton();
         presentBackBuffer();
@@ -14144,7 +14062,6 @@ public class client extends JagApplet {
             return;
         }
         if (!isLoggedIn) prepareLoginScreenGraphics();
-        prepareLoginBoxBackground();
         loginboxElement.pushPixels();
         char c = '\u0168';
         char c1 = '\310';
@@ -14160,33 +14077,21 @@ public class client extends JagApplet {
         loginboxElement.drawImage(202, 171, super.graphics);
         if (shouldRenderUI) {
             shouldRenderUI = false;
-            if (!hasHighResolutionTitle()) {
-                loginFlameLeft.drawImage(0, 0, super.graphics);
-                loginFlameRight.drawImage(637, 0, super.graphics);
-                loginBackground_1.drawImage(128, 0, super.graphics);
-                loginBackground_2.drawImage(202, 371, super.graphics);
-                loginBackground_3.drawImage(0, 265, super.graphics);
-                loginBackground_4.drawImage(562, 265, super.graphics);
-                loginBackground_5.drawImage(128, 171, super.graphics);
-                loginBackground_6.drawImage(562, 171, super.graphics);
-            }
+            loginFlameLeft.drawImage(0, 0, super.graphics);
+            loginFlameRight.drawImage(637, 0, super.graphics);
+            loginBackground_1.drawImage(128, 0, super.graphics);
+            loginBackground_2.drawImage(202, 371, super.graphics);
+            loginBackground_3.drawImage(0, 265, super.graphics);
+            loginBackground_4.drawImage(562, 265, super.graphics);
+            loginBackground_5.drawImage(128, 171, super.graphics);
+            loginBackground_6.drawImage(562, 171, super.graphics);
         }
         presentBackBuffer();
     }
 
     public void loadPixelsLoginScreen_139() {
         if (titleArtwork == null) titleArtwork = new TitleArtwork(titleArchive);
-        applyTitleArtwork(SeasonalTitleTheme.forDate(LocalDate.now()));
-    }
-
-    private void updateTitleArtwork() {
-        if (titleArtwork == null || loginBackground_1 == null) return;
-        SeasonalTitleTheme theme = SeasonalTitleTheme.forDate(LocalDate.now());
-        if (theme != appliedTitleTheme) applyTitleArtwork(theme);
-    }
-
-    private void applyTitleArtwork(SeasonalTitleTheme theme) {
-        java.awt.image.BufferedImage image = titleArtwork.imageFor(theme);
+        java.awt.image.BufferedImage image = titleArtwork.image();
         synchronized (titleArtworkLock) {
             copyTitleRegion(image, loginFlameLeft, 0, 0);
             copyTitleRegion(image, loginFlameRight, 637, 0);
@@ -14201,10 +14106,8 @@ public class client extends JagApplet {
                 System.arraycopy(loginFlameLeft.pixels, 0, sprite_1017.pixels_1489, 0, loginFlameLeft.pixels.length);
                 System.arraycopy(loginFlameRight.pixels, 0, sprite_1018.pixels_1489, 0, loginFlameRight.pixels.length);
             }
-            appliedTitleTheme = theme;
             if (anIntArray1311 != null && anIntArray1312 != null && anIntArray1313 != null) {
-                TitleFlamePalette.fill(false,
-                        anIntArray1311, anIntArray1312, anIntArray1313);
+                TitleFlamePalette.fill(anIntArray1311, anIntArray1312, anIntArray1313);
                 anInt1047 = anInt1048 = 0;
             }
             loginScreenCleared = false;
@@ -14245,10 +14148,6 @@ public class client extends JagApplet {
 
     public void resetWhenBoolTrue() {
         loginFlamesReady = false;
-        loginFlameOverlayLeft = null;
-        loginFlameOverlayRight = null;
-        loginFlameOverlayPixelsLeft = null;
-        loginFlameOverlayPixelsRight = null;
         titlebox_1292 = null;
         titlebutton_1293 = null;
         runes_array1117 = null;
