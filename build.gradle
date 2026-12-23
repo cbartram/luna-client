@@ -180,7 +180,8 @@ fileTree('test').matching { include '**/*Test.java' }.files.sort().each { source
         javaLauncher = javaToolchains.launcherFor {
             languageVersion = JavaLanguageVersion.of(21)
         }
-        maxHeapSize = '512m'
+        // The far view of Varrock with all of its triangles, and what the client draws of them, do not fit in 512 MB.
+        maxHeapSize = className == 'FarSceneExtractorTest' ? '1g' : '512m'
         jvmArgs '-Djava.awt.headless=' + !appletFixtures.contains(className)
         workingDir = layout.buildDirectory.dir('client-test-work').get().asFile
         doFirst {
