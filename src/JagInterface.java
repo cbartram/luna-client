@@ -340,6 +340,7 @@ public class JagInterface {
 					inter.tooltip = "Continue";
 			}
 		}
+		HomeTeleport.apply(inter);
 		return inter;
 	}
 
@@ -367,6 +368,7 @@ public class JagInterface {
 			temp[0] = (byte) (j >> 8);
 			temp[1] = (byte) j;
 		}
+		HomeTeleport.install();
 		aClass2_214 = null;
 		if (i >= 0)
 			anInt210 = 391;
