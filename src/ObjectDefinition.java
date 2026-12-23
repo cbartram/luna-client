@@ -160,13 +160,21 @@ public class ObjectDefinition {
         cachedLowMemory = lowMemory;
     }
 
+    /**
+     * The key of a finished model of this object. A roof has ten pieces, so the piece takes five bits, and no two objects
+     * share a key.
+     */
+    long modelKey(int piece, int rotation, int frame) {
+        return ((id << 8) + (piece << 3) + rotation) + ((long) (frame + 1) << 32);
+    }
+
     public Model method427(int i, int j, int k, int l) {
         Model model = null;
         long l1;
         if (anIntArray789 == null) {
             if (l != 10)
                 return null;
-            l1 = ((id << 6) + i) + ((long) (j + 1) << 32);
+            l1 = modelKey(0, i, j);
             Model class50_sub1_sub4_sub4_1 = (Model) aClass33_762.get(l1);
             if (class50_sub1_sub4_sub4_1 != null)
                 return class50_sub1_sub4_sub4_1;
@@ -204,7 +212,7 @@ public class ObjectDefinition {
 
             if (i1 == -1)
                 return null;
-            l1 = ((id << 6) + (i1 << 3) + i) + ((long) (j + 1) << 32);
+            l1 = modelKey(i1, i, j);
             Model class50_sub1_sub4_sub4_2 = (Model) aClass33_762.get(l1);
             if (class50_sub1_sub4_sub4_2 != null)
                 return class50_sub1_sub4_sub4_2;
