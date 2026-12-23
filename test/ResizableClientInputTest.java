@@ -39,6 +39,7 @@ public final class ResizableClientInputTest {
                 bankButtonInput();
                 bankTabInput();
                 equipmentButtonInput();
+                combatPanelInput();
                 optionsPanelInput();
                 loginAndFullscreenInput();
                 dragOwnership();
@@ -616,6 +617,114 @@ public final class ResizableClientInputTest {
         } finally {
             JagInterface.interfaces = previous;
         }
+    }
+
+    /**
+     * The combat options offer each button's option in both layouts: a style and the special attack click the attack
+     * style tab's own widgets, and auto retaliate clicks the controls tab's button for the other setting. The options
+     * are gone on any other tab or under a side interface, and another interface on the combat tab keeps its own.
+     */
+    private static void combatPanelInput() throws Exception {
+        JagInterface[] previous = JagInterface.interfaces;
+        Varp[] previousVarps = Varp.varpTable;
+        try {
+            Varp.varpTable = new Varp[725];
+            Varp.varpTable[CombatPanel.STYLE_VARP] = new Varp();
+            Varp.varpTable[300] = new Varp();
+            JagInterface.interfaces = new JagInterface[4000];
+            JagInterface tab = layer(900, new int[] {901, 902, 903}, new int[] {9, 9, 17}, new int[] {65, 111, 212});
+            for (int style = 0; style < 2; style++) {
+                JagInterface button = fakeInterface(901 + style, 5);
+                button.width = 72;
+                button.height = 36;
+                button.anInt289 = 5;
+                button.tooltip = "Select";
+                button.anIntArrayArray234 = new int[][] {{5, CombatPanel.STYLE_VARP, 0}};
+                button.anIntArray273 = new int[] {1};
+                button.anIntArray256 = new int[] {style};
+            }
+            JagInterface bar = layer(903, new int[] {904}, new int[] {0}, new int[] {0});
+            JagInterface special = fakeInterface(904, 3);
+            special.width = 156;
+            special.height = 23;
+            special.anInt289 = 1;
+            special.tooltip = "Use @gre@Special Attack";
+            layer(1, new int[0], new int[0], new int[0]);
+            layer(3213, new int[0], new int[0], new int[0]);
+
+            for (boolean resizable : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, true);
+                String mode = resizable ? "resizable" : "fixed";
+                client game = fixture.game;
+                game.tabId = CombatPanel.TAB;
+                game.anIntArray1081[CombatPanel.TAB] = tab.id;
+                game.anInt1089 = -1;
+                CombatPanel panel = game.combatPanel();
+                check(panel != null && panel.styles().size() == 2, "the combat tab shows the panel in " + mode);
+
+                hover(fixture, inside(game, panel, 1));
+                check(game.anInt1183 == 2, "a style is one option in " + mode);
+                checkButtonClick(fixture, 902, "the second style in " + mode);
+                check(game.localVarps[CombatPanel.STYLE_VARP] == 1, "a style is chosen at once in " + mode);
+
+                bar.aBoolean219 = false;
+                game.receiveVarp(300, 750);
+                check(game.combatPanelState(panel).specialEnergy == 75 && game.combatPanelState(panel).style == 1
+                        && game.combatPanelState(panel).autoRetaliate,
+                        "the panel has the energy the server sent, before any status orb is drawn, in " + mode);
+                hover(fixture, inside(game, panel, CombatPanel.SPECIAL_ATTACK));
+                checkButtonClick(fixture, 904, "the special attack in " + mode);
+                Point barPoint = inside(game, panel, CombatPanel.SPECIAL_ATTACK);
+                bar.aBoolean219 = true;
+                hover(fixture, barPoint);
+                check(game.anInt1183 == 1, "a hidden special bar offers nothing in " + mode);
+
+                Point retaliate = inside(game, panel, CombatPanel.AUTO_RETALIATE);
+                for (int setting : new int[] {1, 0}) {
+                    hover(fixture, retaliate);
+                    check(rows(game).get(game.anInt1183 - 1).equals("Auto retaliate"), "auto retaliate in " + mode);
+                    game.anInt1146 = 1;
+                    game.aBoolean1181 = false;
+                    checkButtonClick(fixture, setting == 1 ? CombatPanel.AUTO_RETALIATE_OFF_BUTTON
+                            : CombatPanel.AUTO_RETALIATE_ON_BUTTON, "auto retaliate in " + mode);
+                    check(game.localVarps[CombatPanel.AUTO_RETALIATE_VARP] == setting && game.aBoolean1181
+                            && game.anInt1146 == 0, "auto retaliate changes at once and redraws the panel in " + mode);
+                }
+
+                game.tabId = 3;
+                hover(fixture, retaliate);
+                check(game.anInt1183 == 1 && game.combatPanel() == null, "another tab has no combat options in " + mode);
+                game.tabId = CombatPanel.TAB;
+                game.anInt1089 = 3213;
+                hover(fixture, retaliate);
+                check(game.anInt1183 == 1, "nor does an interface over the side panel in " + mode);
+                game.anInt1089 = -1;
+                game.anIntArray1081[CombatPanel.TAB] = 1;
+                hover(fixture, retaliate);
+                check(game.anInt1183 == 1, "nor a spell list on the combat tab in " + mode);
+            }
+        } finally {
+            JagInterface.interfaces = previous;
+            Varp.varpTable = previousVarps;
+        }
+    }
+
+    /** The middle of an element of the combat options on the screen. */
+    private static Point inside(client game, CombatPanel panel, int element) {
+        Rectangle bounds = panel.bounds(element);
+        return new Point(game.layout.inventory.x + bounds.x + bounds.width / 2,
+                game.layout.inventory.y + bounds.y + bounds.height / 2);
+    }
+
+    /** An interface layer of the side panel's size with children at the given places. */
+    private static JagInterface layer(int id, int[] children, int[] x, int[] y) {
+        JagInterface layer = fakeInterface(id, 0);
+        layer.width = 190;
+        layer.height = 261;
+        layer.anIntArray258 = children;
+        layer.anIntArray232 = x;
+        layer.anIntArray276 = y;
+        return layer;
     }
 
     /** Left clicks the menu built for the current mouse position and checks the button click it sends. */

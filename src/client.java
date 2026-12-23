@@ -72,11 +72,16 @@ public class client extends JagApplet {
     private static final int BANK_BUTTON_ACTION = 10040;
     /** Menu actions of the equipment tab's buttons: this value plus an {@link EquipmentButtons} button. */
     private static final int EQUIPMENT_BUTTON_ACTION = 10060;
+    /** Menu action of the auto retaliate button of the combat options, see {@link CombatPanel}. */
+    private static final int AUTO_RETALIATE_ACTION = 10062;
     /** Menu actions of the bank's search button, its quantity buttons and the X button's "Set custom quantity". */
     private static final int BANK_SEARCH_ACTION = 10044, BANK_QUANTITY_ACTION = 10050,
             BANK_CUSTOM_QUANTITY_ACTION = 10051;
-    /** The menu action of the bank's own Select buttons, which click the widget and set its varp at once. */
+    /** The menu action of the cache's Select buttons, which click the widget and set its varp at once. */
     private static final int SELECT_ACTION = 518;
+    /** The menu action of the cache's plain buttons, which only click the widget. */
+    private static final int BUTTON_ACTION = 352;
+    private static final int MAGIC_TAB = 6;
     /** Menu actions of the bank tab row and the placeholder button, see {@link BankTabs} and {@link BankButtons}. */
     private static final int BANK_TAB_ACTION = 10045, BANK_TAB_COLLAPSE_ACTION = 10046,
             PLACEHOLDER_SWITCH_ACTION = 10047, PLACEHOLDER_RELEASE_ACTION = 10048;
@@ -1447,9 +1452,7 @@ public class client extends JagApplet {
     private void drawBankButtons(java.awt.Point origin) {
         int hovered = isContextMenuActive ? -1 : bankButtonOver(origin);
         for (int button = 0; button < bankButtonIcons.length; button++) {
-            int tab = BankButtons.DEPOSIT_TAB_ICONS[button];
-            IndexedSprite modern = modernSprites.active() ? modernSprites.tabIcon(tab) : null;
-            bankButtonIcons[button] = modern != null ? modern : aClass50_Sub1_Sub1_Sub3Array976[tab];
+            bankButtonIcons[button] = tabIcon(BankButtons.DEPOSIT_TAB_ICONS[button]);
         }
         BankButtons.draw(origin.x, origin.y, bankRowState(), hovered, font_p11_full, bankButtonIcons,
                 modernSprites.bankButtonArtwork());
@@ -1486,6 +1489,87 @@ public class client extends JagApplet {
             int deposit = button - BankButtons.DEPOSIT_INVENTORY;
             addClientOption(BankButtons.DEPOSIT_OPTIONS[deposit], BANK_BUTTON_ACTION + deposit);
         }
+    }
+
+    /** The combat options while the combat tab shows an attack style tab, or null, see {@link CombatPanel}. */
+    CombatPanel combatPanel() {
+        if (tabId != CombatPanel.TAB || anInt1089 != -1 || anIntArray1081 == null
+                || anIntArray1081[CombatPanel.TAB] == -1) return null;
+        return CombatPanel.of(JagInterface.forId(anIntArray1081[CombatPanel.TAB]));
+    }
+
+    /** The element of the combat options under the mouse, or {@link CombatPanel#NONE}. */
+    private int combatElementOver(CombatPanel panel) {
+        if (panel == null || !layout.isInInventory(super.mouseX, super.mouseY)) return CombatPanel.NONE;
+        return panel.elementAt(super.mouseX - layout.inventory.x, super.mouseY - layout.inventory.y);
+    }
+
+    /**
+     * Offers the element of the combat options under the mouse as the menu. All but auto retaliate click the widget
+     * of the attack style tab they stand for.
+     */
+    private void addCombatPanelOptions(CombatPanel panel) {
+        int element = combatElementOver(panel);
+        if (element == CombatPanel.NONE || anInt1183 >= rightClickOptions.length) return;
+        anIntArray980[anInt1183] = panel.widget(element);
+        addClientOption(panel.option(element), element == CombatPanel.AUTO_RETALIATE ? AUTO_RETALIATE_ACTION
+                : element == CombatPanel.SPECIAL_ATTACK || element == CombatPanel.CHOOSE_SPELL ? BUTTON_ACTION
+                : SELECT_ACTION);
+    }
+
+    /** What the combat options show now. The special energy is read here too, as the status orbs may be off. */
+    CombatPanel.State combatPanelState(CombatPanel panel) {
+        updateSpecialAttackBar();
+        CombatPanel.State state = new CombatPanel.State();
+        state.combatLevel = thisPlayer.anInt1753;
+        state.style = localVarps[CombatPanel.STYLE_VARP];
+        state.autoRetaliate = localVarps[CombatPanel.AUTO_RETALIATE_VARP] == 0;
+        state.autocast = (localVarps[CombatPanel.AUTOCAST_VARP] & 1) != 0;
+        state.spellIcon = spellIcon(panel.spellName(localVarps[CombatPanel.AUTOCAST_VARP]));
+        state.specialEnergy = specialEnergy;
+        state.specialActive = localVarps[SPECIAL_ATTACK_VARP] == 1;
+        return state;
+    }
+
+    /** Draws the combat options into the side panel image, in place of the attack style tab. */
+    private void drawCombatPanel(CombatPanel panel) {
+        CombatPanel.Look look = new CombatPanel.Look();
+        look.small = font_p11_full;
+        look.medium = fontChatboxButtons;
+        look.title = font_q9_full;
+        look.art = modernSprites::interfaceSprite;
+        look.retaliateIcons = modernSprites.autoRetaliateArtwork();
+        look.combatIcon = tabIcon(CombatPanel.TAB);
+        look.spellbookIcon = tabIcon(MAGIC_TAB);
+        panel.draw(combatPanelState(panel), look);
+    }
+
+    /** The icon of a side tab in the 377 or newer art. */
+    private IndexedSprite tabIcon(int tab) {
+        IndexedSprite modern = modernSprites.active() ? modernSprites.tabIcon(tab) : null;
+        return modern != null ? modern : aClass50_Sub1_Sub1_Sub3Array976[tab];
+    }
+
+    /**
+     * The icon of a spell in the open spellbook, lit while the player can cast it, or null when the book has no spell
+     * with that name.
+     */
+    private RgbSprite spellIcon(String name) {
+        if (name == null || anIntArray1081[MAGIC_TAB] == -1) return null;
+        JagInterface spell = CombatPanel.findSpell(JagInterface.forId(anIntArray1081[MAGIC_TAB]), name);
+        if (spell == null) return null;
+        return method95(spell, -693) ? spell.aClass50_Sub1_Sub1_Sub1_245 : spell.aClass50_Sub1_Sub1_Sub1_212;
+    }
+
+    /**
+     * Turns auto retaliate on or off by clicking the player controls tab's button for it. Like the button itself, the
+     * setting changes at once and the server's varp follows.
+     */
+    void toggleAutoRetaliate() {
+        boolean on = localVarps[CombatPanel.AUTO_RETALIATE_VARP] == 0;
+        sendButtonClick(on ? CombatPanel.AUTO_RETALIATE_OFF_BUTTON : CombatPanel.AUTO_RETALIATE_ON_BUTTON);
+        localVarps[CombatPanel.AUTO_RETALIATE_VARP] = on ? 1 : 0;
+        finishClientAction();
     }
 
     /** The equipment tab button under the mouse while the equipment tab is shown, or -1. */
@@ -4299,6 +4383,7 @@ public class client extends JagApplet {
                 int interfaceId = ((payload[offset + 1] & 0xff) << 8) | (payload[offset + 2] & 0xff);
                 buffer.position = offset + 3;
                 JagInterface.forId(interfaceId).aBoolean219 = flag;
+                aBoolean1181 = true;
                 opcode = -1;
                 return true;
             }
@@ -8553,7 +8638,7 @@ public class client extends JagApplet {
         int segments = 0, filled = 0;
         for (int index = bar.anIntArray258.length - 1; index >= 0; index--) {
             JagInterface child = JagInterface.forId(bar.anIntArray258[index]);
-            if (isSpecialAttackButton(child)) {
+            if (CombatPanel.isSpecialAttackButton(child)) {
                 specialAttackButton = child.id;
             } else if (child.type == 6 && segments < SPECIAL_SEGMENTS) {
                 // the meter segments are the last ten models of the bar
@@ -8574,17 +8659,13 @@ public class client extends JagApplet {
         if (container.type != 0 || container.anIntArray258 == null || depth > 3) return -1;
         for (int childId : container.anIntArray258) {
             JagInterface child = JagInterface.forId(childId);
-            if (isSpecialAttackButton(child)) return id;
+            if (CombatPanel.isSpecialAttackButton(child)) return id;
             if (child.type == 0) {
                 int bar = findSpecialAttackBar(childId, depth + 1);
                 if (bar != -1) return bar;
             }
         }
         return -1;
-    }
-
-    private static boolean isSpecialAttackButton(JagInterface inter) {
-        return inter.anInt289 == 1 && inter.tooltip != null && inter.tooltip.endsWith("Special Attack");
     }
 
     private void drawInterfaceImage(JagImageProducer image, int x, int y, Graphics graphics) {
@@ -9966,6 +10047,8 @@ public class client extends JagApplet {
         }
         if (optionsPanelShown()) {
             updateOptionsPanelInput();
+        } else if (combatPanel() != null) {
+            addCombatPanelOptions(combatPanel());
         } else if (layout.isInInventory(super.mouseX, super.mouseY))
             if (anInt1089 != -1) {
                 method66(layout.inventory.y, JagInterface.forId(anInt1089), 1, 0, layout.inventory.x, super.mouseX, 23658, super.mouseY);
@@ -11756,6 +11839,10 @@ public class client extends JagApplet {
             useEquipmentButton(i1 - EQUIPMENT_BUTTON_ACTION);
             return;
         }
+        if (i1 == AUTO_RETALIATE_ACTION) {
+            toggleAutoRetaliate();
+            return;
+        }
         if (i1 == BANK_QUANTITY_ACTION) {
             chooseBankQuantity(slot);
             return;
@@ -13181,15 +13268,20 @@ public class client extends JagApplet {
     }
 
     /**
-     * The skill under the mouse in the skills tab while its tooltip may show, or -1: the setting is on, the map is
-     * loaded (in the resizable layout the game view under the tooltip is only drawn again then), and no menu or
-     * interface covers the tab.
+     * True while the mouse is over the side tab and a tooltip may show: the map is loaded (in the resizable layout the
+     * game view under the tooltip is only drawn again then), and no menu or interface covers the tab.
      */
-    private int hoveredSkill() {
-        if (!settings.skillTooltips || !isLoggedIn || loadingStage != 2 || isContextMenuActive || anInt1053 != -1
-                || anInt1089 != -1 || optionsPanelShown()) return -1;
+    private boolean tabTooltipAllowed() {
+        if (!isLoggedIn || loadingStage != 2 || isContextMenuActive || anInt1053 != -1 || anInt1089 != -1
+                || optionsPanelShown()) return false;
         int x = super.mouseX, y = super.mouseY;
-        if (!layout.isInInventory(x, y) || (layout.resizable && !layout.isOverPanel(x, y))) return -1;
+        return layout.isInInventory(x, y) && (!layout.resizable || layout.isOverPanel(x, y));
+    }
+
+    /** The skill under the mouse in the skills tab while its tooltip is on and may show, or -1. */
+    private int hoveredSkill() {
+        if (!settings.skillTooltips || !tabTooltipAllowed()) return -1;
+        int x = super.mouseX, y = super.mouseY;
         int root = anIntArray1081[tabId];
         if (root < 0 || JagInterface.interfaces == null || root >= JagInterface.interfaces.length) return -1;
         return SkillTooltip.skillAt(JagInterface.forId(root), x - layout.inventory.x, y - layout.inventory.y);
@@ -13201,15 +13293,23 @@ public class client extends JagApplet {
         if (SkillTooltip.isPopup(JagInterface.forId(anIntArray1081[tabId]), anInt915)) anInt915 = 0;
     }
 
+    /** The tooltip lines of the skill or the combat option under the mouse, or null when it has none. */
+    private String[] tabTooltipLines() {
+        int skill = hoveredSkill();
+        if (skill != -1) return SkillTooltip.lines(skill, anIntArray843[skill], anIntArray1054[skill]);
+        CombatPanel panel = combatPanel();
+        if (panel == null || !tabTooltipAllowed()) return null;
+        return panel.tooltip(combatElementOver(panel), localVarps[CombatPanel.AUTOCAST_VARP]);
+    }
+
     /**
-     * Where the skill tooltip goes this frame (x, y, width, height), or null when none shows.
+     * Where the skill or combat option tooltip goes this frame (x, y, width, height), or null when none shows.
      *
      * @param lines receives the tooltip's lines in its first element
      */
     private int[] skillTooltipBox(String[][] lines) {
-        int skill = hoveredSkill();
-        if (skill == -1) return null;
-        lines[0] = SkillTooltip.lines(skill, anIntArray843[skill], anIntArray1054[skill]);
+        lines[0] = tabTooltipLines();
+        if (lines[0] == null) return null;
         JagFont font = fontChatboxButtons;
         int width = 0;
         for (String line : lines[0]) width = Math.max(width, font.method472((byte) 35, line));
@@ -13938,6 +14038,8 @@ public class client extends JagApplet {
             drawInterface(0, 0, JagInterface.forId(anInt1089), 0, 8);
         else if (optionsPanelShown())
             drawOptionsPanel();
+        else if (combatPanel() != null)
+            drawCombatPanel(combatPanel());
         else if (anIntArray1081[tabId] != -1)
             drawInterface(0, 0, JagInterface.forId(anIntArray1081[tabId]), 0, 8);
         if (EquipmentButtons.shown(tabId, anInt1089, anIntArray1081))

@@ -92,6 +92,8 @@ final class ModernSprites {
     private RgbSprite[] bankButtons;
     /** The equipment tab buttons' art, see {@link EquipmentButtons#ART_COUNT}, or null when the cache lacks one. */
     private RgbSprite[] equipmentButtons;
+    /** The auto retaliate icon while it is off and on, see {@link CombatPanel}, or null when the cache lacks one. */
+    private RgbSprite[] autoRetaliate;
     /** The newer interface sprites read so far by sheet and index, null for those the newer cache lacks. */
     private final Map<String, RgbSprite> interfaceSprites = new HashMap<>();
     /** What each 377 interface sprite seen so far is drawn as. */
@@ -232,6 +234,11 @@ final class ModernSprites {
         return active ? equipmentButtons : null;
     }
 
+    /** The newer auto retaliate icons (off, on), or null when the 377 art is drawn or the cache lacks them. */
+    RgbSprite[] autoRetaliateArtwork() {
+        return active ? autoRetaliate : null;
+    }
+
     /** The stone highlight of a selected tab. */
     IndexedSprite tabStone(int tab) {
         return tabStones[tab];
@@ -359,6 +366,7 @@ final class ModernSprites {
         RgbSprite[] worldMapButtonArt = readWorldMapButton(cache);
         RgbSprite[] bankButtonArt = readBankButtons(cache);
         RgbSprite[] equipmentButtonArt = readEquipmentButtons(cache);
+        RgbSprite[] autoRetaliateArt = readAutoRetaliate(cache);
         // everything is read before anything is kept, so a cache that lacks a sprite leaves no half built art
         System.arraycopy(stones, 0, tabStones, 0, TABS);
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
@@ -367,6 +375,7 @@ final class ModernSprites {
         worldMapButton = worldMapButtonArt;
         bankButtons = bankButtonArt;
         equipmentButtons = equipmentButtonArt;
+        autoRetaliate = autoRetaliateArt;
         sidebarRows = rows;
         modernResizable = resizableArt;
         modernFixed = fixedArt;
@@ -594,6 +603,16 @@ final class ModernSprites {
             if (sprite == null) return null;
         }
         return sprites;
+    }
+
+    /**
+     * Reads the auto retaliate icons ({@code combat_autoretaliate} 0 while it is off and 1 while it is on).
+     *
+     * @return the two sprites, or null when the cache lacks either
+     */
+    static RgbSprite[] readAutoRetaliate(OsrsSpriteCache cache) throws IOException {
+        RgbSprite off = rgbSprite(cache, "combat_autoretaliate", 0), on = rgbSprite(cache, "combat_autoretaliate", 1);
+        return off == null || on == null ? null : new RgbSprite[] {off, on};
     }
 
     private static RgbSprite rgbSprite(OsrsSpriteCache cache, String name, int index) throws IOException {

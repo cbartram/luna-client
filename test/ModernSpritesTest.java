@@ -540,6 +540,11 @@ public final class ModernSpritesTest {
                                 equipment[EquipmentButtons.ART_HOVERED_BORDER + piece].pixels_1489),
                         "the hovered border piece " + piece + " differs");
             }
+            RgbSprite[] retaliate = ModernSprites.readAutoRetaliate(cache);
+            check(retaliate != null && retaliate.length == 2, "the cache has the auto retaliate icons");
+            for (RgbSprite sprite : retaliate) {
+                check(sprite.width_1494 == 26 && sprite.height_1495 == 39, "an auto retaliate icon is 26 by 39 pixels");
+            }
             for (int tab = 0; tab < ModernSprites.TABS; tab++) {
                 check(tab == 7 || cache.contains("side_icons," + tab), "the cache has the icon of tab " + tab);
             }
