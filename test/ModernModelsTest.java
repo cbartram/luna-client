@@ -403,6 +403,10 @@ public final class ModernModelsTest {
                 }
             }
             check(ModernModels.playerAnimation(null, 819) >= classicAnimations, "a player walks with a newer animation");
+            for (int imported = 3997; imported < classicAnimations; imported++) {
+                check(ModernModels.playerAnimation(null, imported) == imported, "a player plays the imported animation " + imported);
+                check(ModernModels.objectAnimation(0, imported) == imported, "an object plays the imported animation " + imported);
+            }
             JagInterface head = new JagInterface();
             head.anInt283 = 3;
             head.anInt235 = 5000;

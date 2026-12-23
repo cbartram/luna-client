@@ -23,8 +23,8 @@ final class ModernAnimations {
 
     private final OsrsCache cache;
     private final Map<Integer, byte[]> definitions;
-    /** How many animations the 377 cache has. */
-    private final int classicCount;
+    /** How many animations the 377 cache has. Those that the server's map importer adds have another number there. */
+    private static final int CLASSIC_ANIMATIONS = 3997;
     private int nextAnimation;
     private int nextFrame;
     private final Map<Integer, ModernDefinitions.Sequence> sequences = new HashMap<>();
@@ -39,14 +39,13 @@ final class ModernAnimations {
     ModernAnimations(OsrsCache cache) throws IOException {
         this.cache = cache;
         definitions = cache.files(CONFIGS, SEQUENCES, id -> true);
-        classicCount = Animation.animations.length;
-        nextAnimation = classicCount;
+        nextAnimation = Animation.animations.length;
         nextFrame = AnimationFrame.animationFrames.length;
     }
 
     /** Whether the number is one of the 377 cache. */
     boolean isClassic(int animation) {
-        return animation >= 0 && animation < classicCount;
+        return animation >= 0 && animation < CLASSIC_ANIMATIONS;
     }
 
     /** The rig a newer animation is made for, or {@link #NONE} if the client cannot play it. */
