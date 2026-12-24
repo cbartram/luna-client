@@ -54,14 +54,16 @@ const registerProcessor = (name, Processor) => lunaRegisterProcessor(name, class
                 || candidate.startAt > currentTime + .5
                 || !Array.isArray(candidate.events) || !candidate.events.length || candidate.events.length > 100000)
             throw Error('Invalid music timeline');
+        const validMessage = bytes => Array.isArray(bytes) && Number.isInteger(bytes[0])
+            && bytes[0] >= 128 && bytes[0] < 240
+            && bytes.length === (((bytes[0] & 240) === 192 || (bytes[0] & 240) === 208) ? 2 : 3)
+            && bytes.slice(1).every(value => Number.isInteger(value) && value >= 0 && value <= 127);
         const events = [], quantum = 128 / sampleRate;
         let previous = -1, first = 0, notes = false;
         for (const event of candidate.events) {
             const bytes = event?.message;
             if (!Number.isFinite(event?.time) || event.time < previous || event.time < 0 || event.time > candidate.duration
-                    || !Array.isArray(bytes) || !Number.isInteger(bytes[0]) || bytes[0] < 128 || bytes[0] >= 240
-                    || bytes.length !== (((bytes[0] & 240) === 192 || (bytes[0] & 240) === 208) ? 2 : 3)
-                    || bytes.slice(1).some(value => !Number.isInteger(value) || value < 0 || value > 127))
+                    || !validMessage(bytes))
                 throw Error('Invalid music event');
             previous = event.time;
             events.push({time: event.time, message: bytes.slice()});
@@ -70,16 +72,36 @@ const registerProcessor = (name, Processor) => lunaRegisterProcessor(name, class
             if ((bytes[0] & 240) === 144 && bytes[2] > 0) notes = true;
         }
         if (!notes) throw Error('Music timeline has no notes');
+        let offset = 0, index = 0, initial = [];
+        if (candidate.resume !== undefined) {
+            const resume = candidate.resume;
+            if (!candidate.loop || !resume || !Number.isFinite(resume.offset) || resume.offset <= 0
+                    || resume.offset >= candidate.duration || !Array.isArray(resume.messages)
+                    || resume.messages.length > 512 || !resume.messages.every(validMessage))
+                throw Error('Invalid music resume state');
+            offset = resume.offset;
+            initial = resume.messages.map(message => message.slice());
+            while (index < events.length && events[index].time < offset) index++;
+            let firstBlock = index;
+            while (firstBlock < events.length && events[firstBlock].time <= offset + quantum) firstBlock++;
+            if (initial.length + firstBlock - index > 512) throw Error('Excessive music resume event density');
+        }
+        const startAt = Math.max(candidate.startAt, currentTime);
         return {id: candidate.id, events, duration: candidate.duration, loop: candidate.loop,
-            start: Math.max(candidate.startAt, currentTime), index: 0};
+            start: startAt - offset, startAt, index, initial};
     }
     process(inputs, outputs) {
         if (this.lunaDisposed) return false;
         const timeline = this.lunaTimeline;
-        if (timeline) {
+        if (timeline && currentTime >= timeline.startAt) {
             const engine = this.core.synthesizer, now = currentTime;
             let count = 0;
             try {
+                for (const message of timeline.initial) {
+                    engine.processMessage(message, 0, {time: engine.currentTime});
+                    count++;
+                }
+                timeline.initial.length = 0;
                 while (this.lunaTimeline === timeline) {
                     const event = timeline.events[timeline.index];
                     if (event && timeline.start + event.time <= now) {
@@ -88,8 +110,14 @@ const registerProcessor = (name, Processor) => lunaRegisterProcessor(name, class
                         engine.processMessage(event.message, 0, {time: engine.currentTime});
                         timeline.index++;
                     } else if (!event && now >= timeline.start + timeline.duration) {
-                        if (timeline.loop) { timeline.start += timeline.duration; timeline.index = 0; }
-                        else {
+                        if (timeline.loop) {
+                            // A song can finish with held notes or a down sustain pedal.
+                            // Start each new pass with clean voices and MIDI controllers.
+                            engine.stopAll(true);
+                            engine.reset();
+                            timeline.start += timeline.duration;
+                            timeline.index = 0;
+                        } else {
                             this.clearLunaTimeline();
                             this.timelineMessage(timeline, 'ended');
                         }

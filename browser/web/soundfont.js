@@ -173,7 +173,7 @@
                         timelineListener = {id, notify, duration: song.duration, started: false};
                         try {
                             node.port.postMessage({lunaMusic: 1, timeline: {id, events: song.events,
-                                duration: song.duration / 1000, loop: !!loop, startAt}});
+                                duration: song.duration / 1000, loop: !!loop, startAt, resume: song.resume}});
                         } catch (error) {
                             timelineListener = undefined;
                             throw error;
