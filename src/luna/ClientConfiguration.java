@@ -49,7 +49,8 @@ public final class ClientConfiguration {
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
             "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth",
-            "modernModels", "shiftClickWalk");
+            "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile",
+            "npcOutline");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     /**
@@ -107,6 +108,12 @@ public final class ClientConfiguration {
         values.putIfAbsent("npcAttackOptions", "0");
         values.putIfAbsent("windowMode", "0");
         values.putIfAbsent("maximized", "false");
+        values.putIfAbsent("trueTile", "false");
+        values.putIfAbsent("tileMarks", "true");
+        values.putIfAbsent("objectMarks", "true");
+        values.putIfAbsent("npcArea", "true");
+        values.putIfAbsent("npcSouthWestTile", "true");
+        values.putIfAbsent("npcOutline", "false");
         validate();
     }
 
@@ -537,7 +544,7 @@ public final class ClientConfiguration {
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
                 "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "modernModels",
-                "shiftClickWalk"))
+                "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile", "npcOutline"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

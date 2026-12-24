@@ -1442,6 +1442,11 @@ public class SceneGraph {
 		return admittedTiles == null ? resizableDrawDistanceIncrease : 0;
 	}
 
+	/** How many tiles from the camera the last pass drew, without what a {@link FarRing} adds. */
+	static int drawRadius() {
+		return terrainDrawRadius;
+	}
+
 	/**
 	 * Tells the scene whether a {@link FarRing} is drawn around it in the next pass. While one is, the scene keeps to its
 	 * classic range, writes down which tiles it draws, and draws the scenery of all of them however far away it is.

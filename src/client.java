@@ -724,6 +724,10 @@ public class client extends JagApplet {
     private String newerCacheFailure;
     /** The experience gained each tick, drawn rising in the top right corner of the game view. */
     final XpDrops xpDrops = newXpDrops(settings);
+    /** The highlights in the game world, built on first use, see {@link #worldOverlays()}. */
+    private WorldOverlays worldOverlays;
+    /** Whether the menu rows are about the game world alone, and not also about a button or an interface over it. */
+    boolean menuOverWorld;
     /** The settings panel drawn in the options tab, built on first use, see {@link #optionsPanel()}. */
     private OptionsPanel optionsPanel;
     /** Carries the settings panel's scroll position through the scrollbar input of {@link #method42}. */
@@ -1272,6 +1276,14 @@ public class client extends JagApplet {
         }
         if (preference != null) saveClientPreference(preference, value);
         aBoolean1181 = true;
+    }
+
+    /** The highlights in the game world with the saved marks, read the first time they are needed. */
+    WorldOverlays worldOverlays() {
+        if (worldOverlays == null)
+            worldOverlays = new WorldOverlays(this, new WorldMarks(
+                    ClientConfiguration.get().path().resolveSibling(WorldMarks.FILE)));
+        return worldOverlays;
     }
 
     /** The settings panel, built the first time it is needed. */
@@ -2127,6 +2139,42 @@ public class client extends JagApplet {
     void setShiftClickWalk(boolean enabled) {
         if (settings.shiftClickWalk == enabled) return;
         settings.shiftClickWalk = enabled;
+        settings.save();
+    }
+
+    void setTrueTile(boolean enabled) {
+        if (settings.trueTile == enabled) return;
+        settings.trueTile = enabled;
+        settings.save();
+    }
+
+    void setTileMarks(boolean enabled) {
+        if (settings.tileMarks == enabled) return;
+        settings.tileMarks = enabled;
+        settings.save();
+    }
+
+    void setObjectMarks(boolean enabled) {
+        if (settings.objectMarks == enabled) return;
+        settings.objectMarks = enabled;
+        settings.save();
+    }
+
+    void setNpcArea(boolean enabled) {
+        if (settings.npcArea == enabled) return;
+        settings.npcArea = enabled;
+        settings.save();
+    }
+
+    void setNpcSouthWestTile(boolean enabled) {
+        if (settings.npcSouthWestTile == enabled) return;
+        settings.npcSouthWestTile = enabled;
+        settings.save();
+    }
+
+    void setNpcOutline(boolean enabled) {
+        if (settings.npcOutline == enabled) return;
+        settings.npcOutline = enabled;
         settings.save();
     }
 
@@ -6320,6 +6368,7 @@ public class client extends JagApplet {
                 sendOutgoingPackets(anInt1183 - 1, 8);
             }
             if (j == 2 && anInt1183 > 0) {
+                addMarkRows();
                 addClickThroughChatboxOption();
                 addTransparentChatboxOption();
                 addGameMessageColorOption();
@@ -6327,6 +6376,39 @@ public class client extends JagApplet {
                 method108(811);
             }
         }
+    }
+
+    /**
+     * Adds the rows that mark what is under the mouse to a menu that opens over the game world while Shift is held.
+     * There is no Walk here row while an item or a spell is selected, and then there are none of these either.
+     */
+    void addMarkRows() {
+        if (!super.keyCodeHeld[KeyEvent.VK_SHIFT] || !menuOverWorld) return;
+        for (int row = 0; row < anInt1183; row++) {
+            if (anIntArray981[row] == WALK_ACTION) {
+                worldOverlays().addMenuRows();
+                return;
+            }
+        }
+    }
+
+    /**
+     * Adds a row of {@link WorldOverlays} right above Cancel, under the rows added before it. The three values come back
+     * when the row is chosen.
+     */
+    void addMarkRow(String text, int action, int first, int second, int id) {
+        if (anInt1183 >= rightClickOptions.length) return;
+        int above = anInt1183++ - 1;
+        System.arraycopy(rightClickOptions, 1, rightClickOptions, 2, above);
+        System.arraycopy(anIntArray979, 1, anIntArray979, 2, above);
+        System.arraycopy(anIntArray980, 1, anIntArray980, 2, above);
+        System.arraycopy(anIntArray981, 1, anIntArray981, 2, above);
+        System.arraycopy(anIntArray982, 1, anIntArray982, 2, above);
+        rightClickOptions[1] = text;
+        anIntArray979[1] = first;
+        anIntArray980[1] = second;
+        anIntArray981[1] = action;
+        anIntArray982[1] = id;
     }
 
     /**
@@ -8988,6 +9070,7 @@ public class client extends JagApplet {
                 for (int k2 = 0; k2 < 16384; k2++)
                     npcs[k2] = null;
 
+                worldOverlays().marks.forgetSingleNpcs();
                 thisPlayer = players[thisPlayerId] = new Player();
                 projectileQueue.clear();
                 aClass6_1210.clear();
@@ -9994,6 +10077,7 @@ public class client extends JagApplet {
         rightClickOptions[0] = "Cancel";
         anIntArray981[0] = 1016;
         anInt1183 = 1;
+        menuOverWorld = false;
         if (i >= 0) {
             anInt1004 = incomingRandom.nextInt();
         }
@@ -10105,7 +10189,8 @@ public class client extends JagApplet {
         if (settings.shiftClickDrop && super.keyCodeHeld[KeyEvent.VK_SHIFT])
             promoteDropOption();
         // rows added after the game view's belong to an interface or a button drawn over it
-        if (settings.shiftClickWalk && super.keyCodeHeld[KeyEvent.VK_SHIFT] && anInt1183 == worldRows)
+        menuOverWorld = anInt1183 == worldRows;
+        if (settings.shiftClickWalk && super.keyCodeHeld[KeyEvent.VK_SHIFT] && menuOverWorld)
             promoteWalkOption();
     }
 
@@ -11844,6 +11929,11 @@ public class client extends JagApplet {
         }
         if (i1 == COMPASS_ACTION) {
             faceNorth();
+            return;
+        }
+        if (WorldOverlays.isAction(i1)) {
+            worldOverlays().use(i1, slot, interfaceId, id);
+            finishClientAction();
             return;
         }
         if (i1 == XP_BUTTON_ACTION) {
@@ -15036,6 +15126,10 @@ public class client extends JagApplet {
         showGpuNotice();
         showNewerCacheNotice();
         long overlayStarted = ClientPerformance.begin(ClientPerformance.OVERLAYS);
+        // a far ring starts where the scene ends and goes on past the edge of the loaded tiles
+        worldOverlays().draw(gameViewportImage,
+                GPU_CAMERA.ringDistance > 0 ? GPU_CAMERA.ringDistance : SceneGraph.drawRadius(),
+                gameViewportImage.width / (double) layout.viewport.width);
         method121(false);
         method127(true);
         ClientPerformance.end(ClientPerformance.OVERLAYS, overlayStarted);

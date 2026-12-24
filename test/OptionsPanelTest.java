@@ -390,7 +390,7 @@ public final class OptionsPanelTest {
             if (row.kind != OptionsPanel.BUTTONS) continue;
             for (OptionsPanel.Button button : row.buttons) titles.add(button.label);
         }
-        check(titles.equals(List.of("Display", "Interfaces", "Audio", "Chat", "Controls", "Keybinds")),
+        check(titles.equals(List.of("Display", "Interfaces", "Audio", "Chat", "Controls", "Keybinds", "Overlays")),
                 "the home page links every category: " + titles);
         Set<String> labels = new HashSet<>();
         List<String> pages = new ArrayList<>(titles);
@@ -418,7 +418,8 @@ public final class OptionsPanelTest {
                 "Inventory", "Logout", "Music", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
                 "Skill icons", "Transparent side panel", "Keys close side panel",
                 "Shift click walk here", "GPU renderer", "Anti aliasing",
-                "Remove color banding", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth")) {
+                "Remove color banding", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
+                "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");

@@ -61,6 +61,7 @@ final class OptionsPages {
         OptionsPanel.Page chat = new OptionsPanel.Page("Chat");
         OptionsPanel.Page controls = new OptionsPanel.Page("Controls");
         OptionsPanel.Page keybinds = new OptionsPanel.Page("Keybinds");
+        OptionsPanel.Page overlays = new OptionsPanel.Page("Overlays");
         OptionsPanel.Page xpDrops = new OptionsPanel.Page(XP_DROPS);
         OptionsPanel.Page gpu = new OptionsPanel.Page(GPU);
         OptionsPanel.Page sky = new OptionsPanel.Page(SKY);
@@ -71,7 +72,8 @@ final class OptionsPages {
         layout(home, game);
         home.buttons(panel.link("Display", display), panel.link("Interfaces", interfaces))
                 .buttons(panel.link("Audio", audio), panel.link("Chat", chat))
-                .buttons(panel.link("Controls", controls), panel.link("Keybinds", keybinds));
+                .buttons(panel.link("Controls", controls), panel.link("Keybinds", keybinds))
+                .buttons(panel.link("Overlays", overlays));
 
         layout(display, game);
         if (JagApplet.WINDOW_MODES)
@@ -127,6 +129,15 @@ final class OptionsPages {
                 .toggle("Skill XP tooltips", () -> client.settings.skillTooltips, game::setSkillTooltips)
                 .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites)
                 .toggle("Newer models", () -> client.settings.modernModels, game::setModernModels);
+
+        overlays.toggle("True tile", () -> client.settings.trueTile, game::setTrueTile)
+                .toggle("Tile marks", () -> client.settings.tileMarks, game::setTileMarks)
+                .toggle("Object marks", () -> client.settings.objectMarks, game::setObjectMarks)
+                .toggle("NPC area", () -> client.settings.npcArea, game::setNpcArea)
+                .toggle("NPC south west tile", () -> client.settings.npcSouthWestTile, game::setNpcSouthWestTile)
+                .toggle("NPC outline", () -> client.settings.npcOutline, game::setNpcOutline)
+                .text(() -> "Hold Shift and right click an NPC, an object or the ground to mark it. The NPC rows are "
+                        + "about marked NPCs.");
 
         xpDrops.toggle("Show XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)

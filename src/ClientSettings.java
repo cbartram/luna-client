@@ -96,6 +96,18 @@ public final class ClientSettings {
     public int playerAttackOptions = ClientConfiguration.get().integer("playerAttackOptions", 0, 3);
     /** When Attack is the left click on an NPC, one of the {@link AttackOptions} modes. */
     public int npcAttackOptions = ClientConfiguration.get().integer("npcAttackOptions", 0, 3);
+    /** Highlights the tile the server has the player on, which the drawn player is still walking to. */
+    public boolean trueTile = ClientConfiguration.get().bool("trueTile");
+    /** Highlights the tiles marked with Shift and a right click, and offers to mark more, see {@link WorldOverlays}. */
+    public boolean tileMarks = ClientConfiguration.get().bool("tileMarks");
+    /** Highlights the marked objects, and offers to mark more. */
+    public boolean objectMarks = ClientConfiguration.get().bool("objectMarks");
+    /** Highlights all tiles that a marked NPC covers for the server. */
+    public boolean npcArea = ClientConfiguration.get().bool("npcArea");
+    /** Highlights the south west tile of a marked NPC, which its position is. */
+    public boolean npcSouthWestTile = ClientConfiguration.get().bool("npcSouthWestTile");
+    /** Draws a line around the model of a marked NPC. */
+    public boolean npcOutline = ClientConfiguration.get().bool("npcOutline");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -151,6 +163,12 @@ public final class ClientSettings {
         settings.xpDropsIcons = configuration.bool("xpDropsIcons");
         settings.playerAttackOptions = configuration.integer("playerAttackOptions", 0, 3);
         settings.npcAttackOptions = configuration.integer("npcAttackOptions", 0, 3);
+        settings.trueTile = configuration.bool("trueTile");
+        settings.tileMarks = configuration.bool("tileMarks");
+        settings.objectMarks = configuration.bool("objectMarks");
+        settings.npcArea = configuration.bool("npcArea");
+        settings.npcSouthWestTile = configuration.bool("npcSouthWestTile");
+        settings.npcOutline = configuration.bool("npcOutline");
         return settings;
     }
 
@@ -193,7 +211,13 @@ public final class ClientSettings {
                     Map.entry("xpDropsColour", String.valueOf(xpDropsColour)),
                     Map.entry("xpDropsIcons", String.valueOf(xpDropsIcons)),
                     Map.entry("playerAttackOptions", String.valueOf(playerAttackOptions)),
-                    Map.entry("npcAttackOptions", String.valueOf(npcAttackOptions))));
+                    Map.entry("npcAttackOptions", String.valueOf(npcAttackOptions)),
+                    Map.entry("trueTile", String.valueOf(trueTile)),
+                    Map.entry("tileMarks", String.valueOf(tileMarks)),
+                    Map.entry("objectMarks", String.valueOf(objectMarks)),
+                    Map.entry("npcArea", String.valueOf(npcArea)),
+                    Map.entry("npcSouthWestTile", String.valueOf(npcSouthWestTile)),
+                    Map.entry("npcOutline", String.valueOf(npcOutline))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }
