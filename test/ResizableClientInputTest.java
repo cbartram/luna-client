@@ -1553,14 +1553,17 @@ public final class ResizableClientInputTest {
                     int margin = component == 2 ? 24 : 3;
                     for (int y = margin; y < area.height - margin; y += 8) {
                         for (int x = margin; x < area.width - margin; x += 8) {
-                            // the resizable minimap is round, with a border
-                            if (component == 2 && (!ResizableMinimap.containsMap(x - 4, y - 4)
-                                    || !ResizableMinimap.containsMap(x + 4, y - 4)
-                                    || !ResizableMinimap.containsMap(x - 4, y + 4)
-                                    || !ResizableMinimap.containsMap(x + 4, y + 4))) continue;
+                            if (component == 2 && !minimapInterior(x, y)) continue;
                             Point shown = fixture.ui.toScreen(area.x + x, area.y + y, owners[component]);
                             check((screen.getRGB(shown.x, shown.y) & 0xffffff) == original[y * area.width + x],
                                     "actual resizable drawPanel retains the original pixel size and position");
+                        }
+                    }
+                    if (component == 2) {
+                        for (Point outside : new Point[] {new Point(0, 80), new Point(171, 0), new Point(171, 155)}) {
+                            Point shown = fixture.ui.toScreen(area.x + outside.x, area.y + outside.y, owners[component]);
+                            check((screen.getRGB(shown.x, shown.y) & 0xffffff) == background,
+                                    "the circular minimap leaves the world visible outside its outline");
                         }
                     }
                     check((screen.getRGB(400, 250) & 0xffffff) == background,
@@ -1593,11 +1596,14 @@ public final class ResizableClientInputTest {
         Point logical = fixture.ui.toLogical(physical.x, physical.y, ClientLayout.AREA_INVENTORY);
         fixture.assertMapped(logical, logical, "game-thread sampling maps captured AWT movement");
         fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, physical, MouseEvent.BUTTON1));
-        check(fixture.game.anInt25 == physical.x && fixture.game.anInt26 == physical.y
-                        && fixture.game.anInt24 == 1 && fixture.game.anInt21 == 1,
+        fixture.game.sampleMouseButtons();
+        check(fixture.game.screenClickX == physical.x && fixture.game.screenClickY == physical.y
+                        && fixture.game.anInt28 == 1 && fixture.game.anInt21 == 1,
                 "AWT press retains the physical press for the game-thread click snapshot");
         fixture.game.mouseReleased(mouse(fixture.game, MouseEvent.MOUSE_RELEASED, physical, MouseEvent.BUTTON1));
+        fixture.game.sampleMouseButtons();
         check(fixture.game.anInt21 == 0, "AWT release clears held-button state");
+        fixture.game.sampleMouseButtons();
         fixture.game.mouseExited(mouse(fixture.game, MouseEvent.MOUSE_EXITED, physical, MouseEvent.NOBUTTON));
         fixture.game.updateMouseInput();
         check(fixture.game.screenMouseX == -1 && fixture.game.screenMouseY == -1
@@ -1608,8 +1614,8 @@ public final class ResizableClientInputTest {
         Point login = new Point(220, 180);
         Point centered = new Point(login.x + fixture.game.inputOffsetX(), login.y + fixture.game.inputOffsetY());
         fixture.game.mouseMoved(mouse(fixture.game, MouseEvent.MOUSE_MOVED, centered, MouseEvent.NOBUTTON));
-        fixture.game.screenClickX = login.x;
-        fixture.game.screenClickY = login.y;
+        fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, centered, MouseEvent.BUTTON1));
+        fixture.game.sampleMouseButtons();
         fixture.game.updateMouseInput();
         fixture.assertMapped(login, login, "AWT login offset is applied exactly once before sampling");
     }
@@ -1630,10 +1636,9 @@ public final class ResizableClientInputTest {
             Point physical = fixture.ui.toScreen(logical.x, logical.y, ClientLayout.AREA_VIEWPORT);
             fixture.game.mouseMoved(mouse(fixture.game, MouseEvent.MOUSE_MOVED, physical, MouseEvent.NOBUTTON));
             fixture.game.updateMouseInput();
-            fixture.game.anInt24 = 0;
-            fixture.game.anInt21 = 0;
             fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, physical, MouseEvent.BUTTON2));
-            check(fixture.game.anInt24 == 0 && fixture.game.anInt21 == 0,
+            fixture.game.sampleMouseButtons();
+            check(fixture.game.anInt28 == 0 && fixture.game.anInt21 == 0,
                     "a middle press is not a click and holds no click button");
             apply.invoke(fixture.game);
             check(fixture.game.cameraDrag.dragging(), "a middle press over the game view starts a drag");
@@ -1648,17 +1653,24 @@ public final class ResizableClientInputTest {
                     "the drag sets the camera speeds on the game thread");
 
             fixture.game.mousePressed(mouse(fixture.game, MouseEvent.MOUSE_PRESSED, dragged, MouseEvent.BUTTON1));
-            check(fixture.game.anInt24 == 1 && fixture.game.anInt21 == 1, "a left press while dragging still clicks");
+            fixture.game.sampleMouseButtons();
+            check(fixture.game.anInt28 == 1 && fixture.game.anInt21 == 1, "a left press while dragging still clicks");
             fixture.game.mouseReleased(mouse(fixture.game, MouseEvent.MOUSE_RELEASED, dragged, MouseEvent.BUTTON2));
+            fixture.game.sampleMouseButtons();
             check(fixture.game.anInt21 == 1, "letting go of the middle button keeps the left button held");
             apply.invoke(fixture.game);
             check(!fixture.game.cameraDrag.dragging(), "letting go of the middle button ends the drag");
             fixture.game.mouseReleased(mouse(fixture.game, MouseEvent.MOUSE_RELEASED, dragged, MouseEvent.BUTTON1));
+            fixture.game.sampleMouseButtons();
             check(fixture.game.anInt21 == 0, "letting go of the left button clears it");
-            fixture.game.anInt24 = 0;
         } finally {
             client.settings.middleMouseCamera = previousSetting;
         }
+    }
+
+    private static boolean minimapInterior(int x, int y) {
+        return ResizableMinimap.containsMap(x - 4, y) && ResizableMinimap.containsMap(x + 4, y)
+                && ResizableMinimap.containsMap(x, y - 4) && ResizableMinimap.containsMap(x, y + 4);
     }
 
     private static MouseEvent mouse(client game, int id, Point point, int button) {

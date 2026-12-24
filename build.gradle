@@ -163,7 +163,7 @@ tasks.named('test') {
     enabled = false
 }
 
-def appletFixtures = ['ClientRenderTimingTest', 'JagAppletTimingTest',
+def appletFixtures = ['BankTabDragTest', 'ClientRenderTimingTest', 'JagAppletTimingTest',
         'ResizableClientInputTest', 'WindowModeTest'] as Set
 def clientTestTasks = []
 fileTree('test').matching { include '**/*Test.java' }.files.sort().each { source ->

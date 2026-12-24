@@ -335,7 +335,7 @@ public final class ClientRenderTimingTest {
                 check(SceneGraph.getResizableDrawDistanceIncrease() == 27,
                         "invalid draw distances retain the previous value");
             }
-            for (int threads : new int[] {1, 2, 4}) {
+            for (int threads : new int[] {1, 2, ParallelRasterizer.MAX_THREADS, 4}) {
                 game.setRenderThreads(threads);
                 check(ParallelRasterizer.getThreadCount() == threads && !client.autoRenderThreads(),
                         "render-worker selection can enable and disable parallel drawing");

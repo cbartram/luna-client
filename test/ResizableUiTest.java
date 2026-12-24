@@ -119,7 +119,7 @@ public final class ResizableUiTest {
         check(rendered.getRGB(ui.inventoryBounds.x, ui.inventoryBounds.y) == 0,
                 "outer corner is transparent instead of a square backing");
         check(rendered.getRGB(ui.inventoryBounds.x + 30, ui.inventoryBounds.y + 30) == 0xff735638,
-                "cutting the tab edges preserves the interior stone texture");
+                "the native sidebar contour preserves the interior stone texture");
         Graphics2D map = ui.graphicsFor(ResizableUi.MINIMAP, ClientLayout.OPAQUE);
         map.setColor(new Color(0xabcdef));
         map.fillRect(layout.minimap.x, layout.minimap.y, 172, 156);
@@ -130,12 +130,13 @@ public final class ResizableUiTest {
             check(withMap.getRGB(ui.minimapBounds.x + corner.x, corner.y) == 0,
                     "all minimap surround corners are rounded instead of square");
         }
-        for (int y = 0; y < 34; y++) {
-            for (int x = 0; x < 34; x++) {
-                // inside the border of the compass, which is a circle around 17,17
-                if ((x - 17) * (x - 17) + (y - 17) * (y - 17) > 14 * 14) continue;
-                check(withMap.getRGB(ui.minimapBounds.x + x, y) == 0xffabcdef,
-                        "rounding preserves the compass inside its border");
+        for (int y = 3; y < 31; y++) {
+            for (int x = 3; x < 31; x++) {
+                int dx = x - 17, dy = y - 17;
+                if (dx * dx + dy * dy <= 13 * 13) {
+                    check(withMap.getRGB(ui.minimapBounds.x + x, y) == 0xffabcdef,
+                            "the compass border preserves interior artwork pixels");
+                }
             }
         }
         check(withMap.getRGB(ui.minimapBounds.x + 90, 75) == 0xffabcdef,
@@ -156,12 +157,30 @@ public final class ResizableUiTest {
                 ui.drawPixels(pixels, source.width, source.height, source, codes[panel], ClientLayout.OPAQUE);
                 BufferedImage image = render(ui, size[0], size[1]);
                 Rectangle shown = destinations[panel];
+                int opaqueSamples = 0;
                 for (int y = shown.y + 30; y < shown.y + shown.height - 30; y++) {
                     for (int x = shown.x + 30; x < shown.x + shown.width - 30; x++) {
                         Point nativePoint = ui.toLogical(x, y, codes[panel]);
-                        if (codes[panel] == ResizableUi.MINIMAP
-                                && !insideMap(nativePoint.x - source.x, nativePoint.y - source.y)) continue;
-                        int original = pixels[(nativePoint.y - source.y) * source.width + nativePoint.x - source.x];
+                        int localX = nativePoint.x - source.x;
+                        int localY = nativePoint.y - source.y;
+                        if (codes[panel] == ClientLayout.AREA_INVENTORY && ResizableSidebar.enabled()
+                                && !ResizableSidebar.contains(localX, localY)) {
+                            check(image.getRGB(x, y) == 0, "sidebar contour remains transparent outside its artwork");
+                            continue;
+                        }
+                        if (codes[panel] == ResizableUi.MINIMAP) {
+                            int dx = localX - 98, dy = localY - 80;
+                            // The decorative circular border is painted over the source pixels.
+                            if (dx * dx + dy * dy > 68 * 68) {
+                                int compassX = localX - 17, compassY = localY - 17;
+                                if (dx * dx + dy * dy > 78 * 78 && compassX * compassX + compassY * compassY > 22 * 22) {
+                                    check(image.getRGB(x, y) == 0, "minimap remains transparent outside its two circles");
+                                }
+                                continue;
+                            }
+                        }
+                        opaqueSamples++;
+                        int original = pixels[localY * source.width + localX];
                         check(image.getRGB(x, y) == (0xff000000 | original),
                                 "input selects the source pixel actually displayed at " + x + "," + y
                                         + " in " + size[0] + "x" + size[1] + ", panel " + codes[panel]
@@ -169,16 +188,9 @@ public final class ResizableUiTest {
                                         + ", expected " + Integer.toHexString(0xff000000 | original));
                     }
                 }
+                check(opaqueSamples > 0, "each panel has visible pixels to verify");
             }
         }
-    }
-
-    /** Whether a pixel of the minimap panel shows the map, away from the smoothed border of its round shape. */
-    private static boolean insideMap(int x, int y) {
-        for (int corner = 0; corner < 4; corner++) {
-            if (!ResizableMinimap.containsMap(x + (corner & 1) * 8 - 4, y + (corner >> 1) * 8 - 4)) return false;
-        }
-        return true;
     }
 
     private static void inputOwnership() {
