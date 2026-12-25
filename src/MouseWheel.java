@@ -151,6 +151,13 @@ final class MouseWheel {
         if (game.aBoolean866 || game.chatboxInterfaceType == 1 || game.chatboxInterfaceType == 2) {
             return;
         }
+        if (game.chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE) {
+            // one notch is one row, and smaller movements add up
+            game.exchangeSearch.scrollTo(game.exchangeSearch.position()
+                    + scrollPixels(units) * ExchangeSearch.ROW_HEIGHT / SCROLL_PIXELS_PER_NOTCH);
+            game.aBoolean1240 = true;
+            return;
+        }
         if (game.chatboxInterfaceType == 3) {
             if (game.anInt862 > 5) {
                 int maximum = game.anInt862 * CHAT_LINE_HEIGHT + 7 - CHAT_VIEW_HEIGHT;

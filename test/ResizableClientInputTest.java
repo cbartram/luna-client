@@ -13,6 +13,8 @@ import java.io.DataOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.HashMap;
 
 /**
  * Exercises the client's native input consumers without opening a window or connecting to a server.
@@ -38,6 +40,7 @@ public final class ResizableClientInputTest {
                 worldMapButtonInput();
                 bankButtonInput();
                 bankTabInput();
+                exchangeSearchInput();
                 equipmentButtonInput();
                 combatPanelInput();
                 optionsPanelInput();
@@ -436,6 +439,86 @@ public final class ResizableClientInputTest {
         button.anIntArrayArray234 = new int[][] {{5, varp, 0}};
         button.anIntArray256 = new int[] {value};
         JagInterface.interfaces[id] = button;
+    }
+
+    private static void point(client game, int x, int y) {
+        game.mouseX = x;
+        game.mouseY = y;
+    }
+
+    /**
+     * A click on a result of the exchange search sends its id, also for two items of one name. What is lit follows the
+     * mouse, also out of the chatbox, and the wheel scrolls the list only over the chatbox.
+     */
+    private static void exchangeSearchInput() throws Exception {
+        for (boolean resizable : new boolean[] {false, true}) {
+            String mode = resizable ? "resizable" : "fixed";
+            client game = new Fixture(resizable).game;
+            ClientLayout layout = game.layout;
+            // opcodes go out as they are, so that the answer can be read
+            game.outBuffer.random = new IsaacRandom(new int[4]) {
+                @Override
+                public int nextInt() {
+                    return 0;
+                }
+            };
+            // twelve items: two of one name, then ten more
+            Map<Integer, String> names = new HashMap<>();
+            ByteArrayOutputStream list = new ByteArrayOutputStream();
+            DataOutputStream out = new DataOutputStream(list);
+            out.writeShort(0);
+            out.writeShort(12);
+            for (int id = 1; id <= 12; id++) {
+                out.writeShort(id);
+                names.put(id, id <= 2 ? "Cape" : "Cape " + (char) ('a' + id));
+            }
+            ExchangeSearch search = new ExchangeSearch(names::get);
+            search.load(list.toByteArray());
+            search.open();
+            for (char key : "cape".toCharArray()) search.type(key);
+            Field field = client.class.getDeclaredField("exchangeSearch");
+            field.setAccessible(true);
+            field.set(game, search);
+            game.chatboxInterfaceType = ExchangeSearch.CHATBOX_TYPE;
+            int left = layout.chatbox.x, top = layout.chatbox.y;
+
+            // the second of the two capes, in the middle column of the first row
+            point(game, left + 200, top + 20);
+            game.generateContextOptions(-521);
+            check(game.rightClickOptions[game.anInt1183 - 1].equals("Select @lre@Cape"),
+                    "the item under the mouse is the left click in " + mode);
+            check(game.hoveredSearchItem != null && game.hoveredSearchItem.id() == 2, "and it is lit in " + mode);
+
+            point(game, left + 200, top - 40);
+            game.generateContextOptions(-521);
+            check(game.hoveredSearchItem == null, "nothing stays lit once the mouse left the chatbox in " + mode);
+            check(!game.rightClickOptions[game.anInt1183 - 1].startsWith("Select "),
+                    "and there is nothing to select in " + mode);
+
+            game.mouseWheel.scroll(game, 100);
+            check(search.scroll() == 0, "the wheel beside the chatbox leaves the list in " + mode);
+            point(game, left + 200, top + 40);
+            game.mouseWheel.scroll(game, 100);
+            check(search.scroll() == ExchangeSearch.ROW_HEIGHT, "one notch over the list is one row in " + mode);
+            point(game, left + 470, top + 40);
+            game.mouseWheel.scroll(game, 500);
+            check(search.scroll() == 2 * ExchangeSearch.ROW_HEIGHT, "the wheel stops at the last rows in " + mode);
+            point(game, left + 200, top + 40);
+            game.mouseWheel.scroll(game, -500);
+            check(search.scroll() == 0, "and at the first ones in " + mode);
+
+            point(game, left + 200, top + 20);
+            game.generateContextOptions(-521);
+            int position = game.outBuffer.position;
+            game.anInt28 = 1;
+            game.updateMouseClicks();
+            byte[] sent = game.outBuffer.buffer;
+            check(game.outBuffer.position == position + 5 && (sent[position] & 0xff) == 75
+                            && sent[position + 1] == 0 && sent[position + 2] == 0 && sent[position + 3] == 0
+                            && sent[position + 4] == 2,
+                    "a click sends the id of the item that was clicked, not that of its namesake, in " + mode);
+            check(game.chatboxInterfaceType == 0, "and closes the search in " + mode);
+        }
     }
 
     /**

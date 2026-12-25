@@ -71,6 +71,8 @@ public class client extends JagApplet {
     private static final int EQUIPMENT_BUTTON_ACTION = 10060;
     /** Menu action of the auto retaliate button of the combat options, see {@link CombatPanel}. */
     private static final int AUTO_RETALIATE_ACTION = 10062;
+    /** The option of an item that the exchange search shows, with the item's id as the row's slot. */
+    private static final int EXCHANGE_SEARCH_ACTION = 10080;
     /** Menu actions of the bank's search button, its quantity buttons and the X button's "Set custom quantity". */
     private static final int BANK_SEARCH_ACTION = 10044, BANK_QUANTITY_ACTION = 10050,
             BANK_CUSTOM_QUANTITY_ACTION = 10051;
@@ -772,6 +774,10 @@ public class client extends JagApplet {
     final BankTabs bankTabs = new BankTabs();
     /** The bank search, which shows only the items whose names hold the text typed into its prompt. */
     final BankSearch bankSearch = new BankSearch();
+    final ExchangeSearch exchangeSearch = new ExchangeSearch();
+    /** The item of the exchange search under the mouse, and whether a picture of it was not loaded when last drawn. */
+    ExchangeSearch.Item hoveredSearchItem;
+    private boolean searchPicturesMissing;
     /** Set at login, so the next game update tells the server this client draws bank tabs. */
     private boolean announceBankTabs;
     /** The "Use Special Attack" button of the special bar shown in the combat tab, or -1 when none is shown. */
@@ -3579,6 +3585,88 @@ public class client extends JagApplet {
         }
     }
 
+    /**
+     * Asks for a number as the server says, or for an item of the exchange when the server has marked the prompt with
+     * {@link ExchangeSearch#VARP} and the cache has the list to search. The mark is used up either way, so that it
+     * never reaches a later prompt.
+     */
+    void openNumberPrompt() {
+        boolean itemSearch = localVarps[ExchangeSearch.VARP] == 1;
+        localVarps[ExchangeSearch.VARP] = 0;
+        defaultLocalVarps[ExchangeSearch.VARP] = 0;
+        chatboxInput = "";
+        aBoolean1240 = true;
+        if (!itemSearch || !exchangeSearch.available()) {
+            chatboxInterfaceType = 1;
+            return;
+        }
+        exchangeSearch.open();
+        hoveredSearchItem = null;
+        chatboxInterfaceType = ExchangeSearch.CHATBOX_TYPE;
+        // the server's hint says to type an item's id, which the search does not need
+        JagInterface hint = JagInterface.forId(exchangeSearch.hintWidget());
+        if (hint != null) hint.aString230 = "";
+    }
+
+    /** Edits the text of the exchange search. Enter picks an item and Escape closes the search. */
+    private void pressSearchKey(int key) {
+        if (key == ESCAPE_KEY) {
+            chatboxInterfaceType = 0;
+            aBoolean1240 = true;
+        } else if (key == 13 || key == 10) {
+            ExchangeSearch.Item choice = exchangeSearch.enterChoice();
+            if (choice != null) pickSearchItem(choice.id());
+        } else if (exchangeSearch.type(key)) {
+            aBoolean1240 = true;
+        }
+    }
+
+    /** Answers the server's number prompt with the item and closes the search. */
+    private void pickSearchItem(int id) {
+        outBuffer.putOpcode(75);
+        outBuffer.putInt(id);
+        exchangeSearch.picked(id);
+        chatboxInterfaceType = 0;
+        aBoolean1240 = true;
+    }
+
+    /** Adds the option of the item under the mouse to the menu, and highlights it. */
+    private void addExchangeSearchOption() {
+        ExchangeSearch.Item item = exchangeSearch.itemAt(super.mouseX - layout.chatbox.x, super.mouseY - layout.chatbox.y);
+        if (item != hoveredSearchItem) {
+            hoveredSearchItem = item;
+            aBoolean1240 = true;
+        }
+        if (item != null) addClientOption("Select @lre@" + item.name(), EXCHANGE_SEARCH_ACTION, item.id());
+    }
+
+    /** Moves the results of the exchange search with its scroll bar. */
+    private void dragExchangeSearchScroll() {
+        if (!exchangeSearch.scrollable() || layout.chatCollapsed) return;
+        aClass13_1249.anInt231 = exchangeSearch.position();
+        if (super.mouseX > 448 && super.mouseX < 560 && super.mouseY > 332 + layout.chatboxDy + layout.chatShift)
+            method42(exchangeSearch.contentHeight(), 0, aClass13_1249, (byte) 102, super.mouseY - layout.chatbox.y, -1,
+                    super.mouseX - layout.chatbox.x, ExchangeSearch.VIEW_HEIGHT, ExchangeSearch.VIEW_WIDTH);
+        int before = exchangeSearch.scroll();
+        exchangeSearch.scrollTo(aClass13_1249.anInt231);
+        if (exchangeSearch.scroll() != before) aBoolean1240 = true;
+    }
+
+    /** Draws the results of the exchange search above its question, into the chatbox. */
+    private void drawExchangeSearch() {
+        searchPicturesMissing = !exchangeSearch.draw(fontChatboxButtons, hoveredSearchItem);
+        if (exchangeSearch.scrollable())
+            method56(true, exchangeSearch.scroll(), ExchangeSearch.VIEW_WIDTH, ExchangeSearch.VIEW_HEIGHT,
+                    exchangeSearch.contentHeight(), 0);
+        String typed = exchangeSearch.query() + "*";
+        String question = ExchangeSearch.QUESTION + " ";
+        int questionWidth = fontChatboxButtons.method472((byte) 35, question);
+        int left = 239 - (questionWidth + fontChatboxButtons.method472((byte) 35, typed)) / 2;
+        fontChatboxButtons.drawString_474(question, 2245, left, 0, 90);
+        fontChatboxButtons.drawString_474(typed, 2245, left + questionWidth, 255, 90);
+        Drawable.drawHorizontalLine(0, 0, ExchangeSearch.VIEW_HEIGHT, 479);
+    }
+
     /** Opens the private message prompt for the last player who sent one, as their "Message" option does. */
     private void replyToLastPrivateMessage() {
         aBoolean1240 = true;
@@ -3675,6 +3763,8 @@ public class client extends JagApplet {
                         removeIgnore(325, l3);
                     }
                 }
+            } else if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE) {
+                pressSearchKey(key);
             } else if (chatboxInterfaceType == 1) {
                 if (AmountInput.accepts(chatboxInput, key)) {
                     chatboxInput += (char) key;
@@ -4537,7 +4627,7 @@ public class client extends JagApplet {
             }
             if (opcode == 58) { // enter amount interface
                 aBoolean866 = false;
-                chatboxInterfaceType = 1;
+                openNumberPrompt();
                 chatboxInput = "";
                 aBoolean1240 = true;
                 opcode = -1;
@@ -7259,6 +7349,7 @@ public class client extends JagApplet {
             prepareLoginScreen_52(false);
             Archive configArchive = loadArchive_61(archiveHashes[2], "config", 30, 2, "config");
             Archive interfaceArchive = loadArchive_61(archiveHashes[3], "interface", 35, 3, "interface");
+            exchangeSearch.load(interfaceArchive.get(ExchangeSearch.ARCHIVE_FILE));
             Archive mediaArchive = loadArchive_61(archiveHashes[4], "media", 40, 4, "2d graphics");
             Archive textureArchive = loadArchive_61(archiveHashes[6], "textures", 45, 6, "textures");
             Archive chatArchive = loadArchive_61(archiveHashes[7], "wordenc", 50, 7, "chat system");
@@ -8385,6 +8476,8 @@ public class client extends JagApplet {
                 aBoolean1240 = true;
             }
         }
+        if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE)
+            dragExchangeSearchScroll();
         if (anInt988 == -1 && chatboxInterfaceType == 3) {
             int k = anInt862 * 14 + 7;
             aClass13_1249.anInt231 = anInt865;
@@ -8413,6 +8506,8 @@ public class client extends JagApplet {
         if (aString1058 != null)
             aBoolean1240 = true;
         if (isContextMenuActive && anInt1304 == 2)
+            aBoolean1240 = true;
+        if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE && searchPicturesMissing)
             aBoolean1240 = true;
         if (aBoolean1240) {
             drawChatbox();
@@ -9108,6 +9203,9 @@ public class client extends JagApplet {
                 outBuffer.position = 0;
                 bankTabs.reset();
                 bankSearch.clear();
+                exchangeSearch.forget();
+                // an item search mark without its prompt must not reach the next account
+                localVarps[ExchangeSearch.VARP] = 0;
                 announceBankTabs = true;
                 buffer.position = 0;
                 opcode = -1;
@@ -9647,6 +9745,8 @@ public class client extends JagApplet {
         if (aBoolean866) {
             loginScreenFont.drawHorizontallyCenteredString(239, 40, 0, aString937);
             loginScreenFont.drawHorizontallyCenteredString(239, 60, 128, userInputString + "*");
+        } else if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE) {
+            drawExchangeSearch();
         } else if (chatboxInterfaceType == 1) {
             loginScreenFont.drawHorizontallyCenteredString(239, 40, 0, "Enter amount:");
             loginScreenFont.drawHorizontallyCenteredString(239, 60, 128, chatboxInput + "*");
@@ -10237,7 +10337,10 @@ public class client extends JagApplet {
         }
         anInt915 = 0;
         anInt1315 = 0;
-        if (layout.isInChatbox(super.mouseX, super.mouseY) && !passesThroughChat(super.mouseX, super.mouseY))
+        // the search is asked wherever the mouse is, so that nothing stays lit once it has left
+        if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE)
+            addExchangeSearchOption();
+        else if (layout.isInChatbox(super.mouseX, super.mouseY) && !passesThroughChat(super.mouseX, super.mouseY))
             if (anInt988 != -1) {
                 method66(layout.chatbox.y, JagInterface.forId(anInt988), 2, 0, layout.chatbox.x, super.mouseX, 23658, super.mouseY);
             } else if (anInt1191 != -1) {
@@ -11979,6 +12082,14 @@ public class client extends JagApplet {
         }
         if (i1 == BANK_SEARCH_ACTION) {
             toggleBankSearch();
+            return;
+        }
+        if (i1 == EXCHANGE_SEARCH_ACTION) {
+            // a menu can still be open after the server has closed the search
+            if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE) {
+                finishClientAction();
+                pickSearchItem(slot);
+            }
             return;
         }
         if (i1 == BANK_TAB_ACTION) {
