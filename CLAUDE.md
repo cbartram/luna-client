@@ -143,7 +143,7 @@ A story is wrapped up when its code is on `master`, its card is in **Done** and 
 
 1. **Commit** in the worktree the work was done in. Run `git fetch origin` first, and if `origin/master` moved, rebase onto it and run the fixtures again. Stage only the files of the story, and check `git diff --cached client.properties` for local settings. The message follows `feat(client): ...` with at most 50 characters after the colon. Christian is the only author: no `Co-Authored-By` line and no mention of Claude.
 2. **Push** with `git push origin HEAD:master`, which also works from a detached worktree. Never force it. Then check the CI run of the commit: `gh run list --repo cbartram/luna-client --branch master --limit 3`.
-3. **Move the card to Done** with the command above.
-4. **Close the issue** with the commit that did it, and name what was left out: `gh issue close <number> --repo cbartram/luna-client --reason completed --comment "Done in <commit>. ..."`.
+3. **Comment on the issue** with the commit that did it, and name what was left out: `gh issue comment <number> --repo cbartram/luna-client --body "Done in <commit>. ..."`.
+4. **Move the card to Done** with the command above. The board then closes the issue by itself, so `gh issue close` right after it fails with "Could not close the issue". Check it with `gh issue view <number> --repo cbartram/luna-client --json state,stateReason`, and close it by hand only if it is still open.
 
 If the push or CI fails, fix that first and leave the card in **In review** and the issue open.
