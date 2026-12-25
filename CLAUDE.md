@@ -123,7 +123,7 @@ Issues for this repo and its sibling are tracked on the GitHub project "Luna" (h
 
 * When you start an issue, move its card to **In progress**.
 * When it is implemented and verified (compiled, tested), move it to **In review**, even if Christian has not committed it yet.
-* Leave the move to **Done** to Christian.
+* Move it to **Done** as part of [wrapping up the story](#wrapping-up-a-story), once Christian says to commit it.
 * Mention the moves in your final message.
 
 ```bash
@@ -136,3 +136,14 @@ gh project item-edit --project-id PVT_kwHOAB5NJc4BvfG1 --field-id PVTSSF_lAHOAB5
 ```
 
 Status option ids: Backlog `f75ad846`, Ready `61e4505c`, In progress `47fc9ee4`, In review `df73e18b`, Done `98236657`.
+
+### Wrapping up a story
+
+A story is wrapped up when its code is on `master`, its card is in **Done** and its issue is closed. Do all of these when Christian says to commit or wrap up a story:
+
+1. **Commit** in the worktree the work was done in. Run `git fetch origin` first, and if `origin/master` moved, rebase onto it and run the fixtures again. Stage only the files of the story, and check `git diff --cached client.properties` for local settings. The message follows `feat(client): ...` with at most 50 characters after the colon. Christian is the only author: no `Co-Authored-By` line and no mention of Claude.
+2. **Push** with `git push origin HEAD:master`, which also works from a detached worktree. Never force it. Then check the CI run of the commit: `gh run list --repo cbartram/luna-client --branch master --limit 3`.
+3. **Move the card to Done** with the command above.
+4. **Close the issue** with the commit that did it, and name what was left out: `gh issue close <number> --repo cbartram/luna-client --reason completed --comment "Done in <commit>. ..."`.
+
+If the push or CI fails, fix that first and leave the card in **In review** and the issue open.
