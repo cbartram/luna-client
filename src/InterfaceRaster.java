@@ -35,6 +35,15 @@ final class InterfaceRaster {
         return canvas.displayY(y);
     }
 
+    /** The column that a pixel of the game view belongs to, the other way round than {@link #x}. */
+    int sourceX(int x) {
+        return canvas.renderX(x);
+    }
+
+    int sourceY(int y) {
+        return canvas.renderY(y);
+    }
+
     void bind(int[] pixels) {
         Drawable.putPixels(canvas.renderWidth(), canvas.renderHeight(), pixels);
         Drawable.interfaceRaster = this;

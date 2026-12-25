@@ -40,6 +40,7 @@ Hand built `Model`s in fixtures silently draw nothing unless they are small (und
 
 Rendering: `SceneGraph` and `Model` feed `SpanRasterizer`, which `ParallelRasterizer` splits across render threads (`renderThreads`, 0 means serial). `SceneSupersampler` renders the world at 1x to 4x and averages it down. With `gpuRenderer=true` the same traversal runs through `GpuRenderer.render` first, which records the triangles of the three fillers, draws them with OpenGL and reads the picture back. If it returns false, because of any failure, the software draws that frame and all later ones of the session. Resizable mode layout comes from `ClientLayout`, `ResizableUi`, `ResizableSidebar`, `ResizableMinimap`, `ViewportHudLayout` and `StatusOrbs`.
 
+* AWT counts the window and the mouse in units that Windows display scaling enlarges, 1.5 pixels each at 150%. In the resizable layout with the GPU renderer on, the game draws in pixels instead (`DisplayScale`, `JagApplet.pixelScale`): `clientWidth`, `screenMouseX` and the game view are pixels, while `layout`, `resizedWidth` and the saved window size are units of the window. The login screen, the fixed layout and the software renderer leave the enlarging to AWT. What is drawn over the world in its own size goes through `bindOverheads`.
 * A client that starts in fixed mode never calls `updateGameArea`, so a new `ClientLayout.create` option must also be passed in the `layout` field initializer in `client.java`.
 * The `JagImageProducer` constructor calls `pushPixels()`, which rebinds the global `Drawable`. Never construct one off the game thread.
 
@@ -75,7 +76,7 @@ The desktop client has one third party dependency, LWJGL 3 for the GPU renderer:
 Upstream builds a browser client from the same `src/` with TeaVM. Christian removed it from this fork on 2026-12-21 and does not use it. Work on the desktop client only: `browser/`, `:browser:compileJava`, `browserSite`, browser copies of classes and AWT adapters do not exist here, and code in `src/` may use any desktop Java API.
 
 * Do not bring `browser/` back, and do not add browser stubs or copies for new features. Older issues on the project board still list `:browser:compileJava`, a browser copy of `ClientSettings` or browser checks as steps; skip those parts.
-* A few small browser hooks stay in `src/` on purpose, such as `resizeBrowserCanvas` and `setBrowserLayoutSize` in `client.java`, and the `web*` and `websocketUrl` keys stay in `client.properties`. They come from upstream and do nothing on the desktop. Do not clean them up: that is what would cause conflicts in the next merge.
+* A few small browser hooks stay in `src/` on purpose, such as `resizeBrowserCanvas` and `setBrowserLayoutSize` in `client.java`, and the `web*` and `websocketUrl` keys stay in `client.properties`. They come from upstream. `setBrowserLayoutSize` is also how the desktop lays the interface out on a screen with display scaling; the others do nothing here. Do not clean them up: that is what would cause conflicts in the next merge.
 * Removed with it: `docs/UPSTREAM.md`, `docs/DEPLOYMENT.md` and `deploy/`, which are about hosting the browser client, and the holiday title screens (`data/title/`, `SeasonalTitleTheme`, `SeasonalTitleMusic`) with the high resolution title scene that only they could load (`TitleScene`, `TitleFlameRenderer`).
 
 ## Syncing with upstream

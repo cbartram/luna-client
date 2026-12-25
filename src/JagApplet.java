@@ -42,6 +42,12 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	 */
 	public volatile int resizedWidth = -1, resizedHeight = -1;
 
+	/**
+	 * How many pixels the game draws for each unit of the window, see {@link DisplayScale}. {@link DisplayScale#NONE}
+	 * leaves the enlarging to AWT. Changed on the game thread only.
+	 */
+	private volatile double pixelScale = DisplayScale.NONE;
+
 	public int width;
 	public int height;
 	/**
@@ -79,7 +85,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	public int mouseX;
 	public int mouseY;
 	/**
-	 * Unscaled content coordinates captured by AWT, sampled by the game thread before input and drawing.
+	 * Where the mouse is in the pixels the game draws, without the interface scale. Captured by AWT, sampled by the game
+	 * thread before input and drawing.
 	 */
 	public volatile int screenMouseX;
 	public volatile int screenMouseY;
@@ -93,10 +100,10 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	private volatile boolean middleHeld;
 	/** Middle button presses the game thread has not seen yet. */
 	private final java.util.concurrent.atomic.AtomicInteger middlePresses = new java.util.concurrent.atomic.AtomicInteger();
-	/** Screen pixels dragged with the middle button down that the game thread has not applied yet. */
+	/** Units of the window dragged with the middle button down that the game thread has not applied yet. */
 	private final java.util.concurrent.atomic.AtomicInteger pendingDragX = new java.util.concurrent.atomic.AtomicInteger();
 	private final java.util.concurrent.atomic.AtomicInteger pendingDragY = new java.util.concurrent.atomic.AtomicInteger();
-	/** Where the last middle button event was, in screen pixels. AWT thread only. */
+	/** Where the last middle button event was, in units of the window. AWT thread only. */
 	private int middleX, middleY;
 	/** Alt+Enter presses the game thread has not handled yet. */
 	private final java.util.concurrent.atomic.AtomicInteger windowModeToggles = new java.util.concurrent.atomic.AtomicInteger();
@@ -390,8 +397,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 				synchronized (presentLock) {
 					BufferedImage image = frame.image();
 					if (!asyncPresenterStopped && frame.generation() == presentationGeneration
-							&& (resizedWidth <= 0 || resizedWidth == image.getWidth())
-							&& (resizedHeight <= 0 || resizedHeight == image.getHeight())) {
+							&& (resizedWidth <= 0 || inPixels(resizedWidth) == image.getWidth())
+							&& (resizedHeight <= 0 || inPixels(resizedHeight) == image.getHeight())) {
 						presented = presentFrame(image, false);
 					}
 				}
@@ -467,12 +474,15 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 				float alpha = luna.ClientStartup.presentationAlpha();
 				boolean presented;
 				try {
-					if (alpha < 1f) {
+					if (alpha < 1f || pixelScale != DisplayScale.NONE) {
 						Graphics2D output = (Graphics2D) screen.create();
 						try {
-							output.setColor(Color.BLACK);
-							output.fillRect(0, 0, buffer.getWidth(), buffer.getHeight());
-							output.setComposite(AlphaComposite.SrcOver.derive(alpha));
+							if (pixelScale != DisplayScale.NONE) DisplayScale.removeFrom(output);
+							if (alpha < 1f) {
+								output.setColor(Color.BLACK);
+								output.fillRect(0, 0, buffer.getWidth(), buffer.getHeight());
+								output.setComposite(AlphaComposite.SrcOver.derive(alpha));
+							}
 							presented = output.drawImage(buffer, 0, 0, null);
 						} finally {
 							output.dispose();
@@ -564,8 +574,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 		synchronized (presentLock) {
 			return pendingFrameSource != null && pendingFrameSource == backBuffer
 					&& pendingPresentationGeneration == presentationGeneration
-					&& (resizedWidth <= 0 || resizedWidth == pendingFrameSource.getWidth())
-					&& (resizedHeight <= 0 || resizedHeight == pendingFrameSource.getHeight());
+					&& (resizedWidth <= 0 || inPixels(resizedWidth) == pendingFrameSource.getWidth())
+					&& (resizedHeight <= 0 || inPixels(resizedHeight) == pendingFrameSource.getHeight());
 		}
 	}
 
@@ -651,17 +661,58 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	/**
-	 * Width of the drawable area of the window, excluding borders and title bar.
+	 * Width of the drawable area of the window, excluding borders and title bar, in the pixels the game draws.
 	 */
 	public int getContentWidth() {
-		return frame != null ? frame.getContentWidth() : getParentComponent().getWidth();
+		return inPixels(getWindowContentWidth());
 	}
 
 	/**
-	 * Height of the drawable area of the window, excluding borders and title bar.
+	 * Height of the drawable area of the window, excluding borders and title bar, in the pixels the game draws.
 	 */
 	public int getContentHeight() {
+		return inPixels(getWindowContentHeight());
+	}
+
+	/** Width of the same area in the units of the window. The two differ only with a {@link #pixelScale}. */
+	int getWindowContentWidth() {
+		return frame != null ? frame.getContentWidth() : getParentComponent().getWidth();
+	}
+
+	/** Height of the same area in the units of the window. */
+	int getWindowContentHeight() {
 		return frame != null ? frame.getContentHeight() : getParentComponent().getHeight();
+	}
+
+	/** The pixels the game draws for a width or height of the window. */
+	int inPixels(int length) {
+		return DisplayScale.pixels(length, pixelScale);
+	}
+
+	double pixelScale() {
+		return pixelScale;
+	}
+
+	/** The scaling of the screen the window is on, which changes when it is moved to another one. */
+	double displayScale() {
+		return frame == null ? DisplayScale.NONE : DisplayScale.of(frame.getGraphicsConfiguration());
+	}
+
+	/**
+	 * Changes how many pixels the game draws for each unit of the window. The caller has to lay the game out again. The
+	 * mouse counts as outside of the window until it moves, because its last position is in the pixels of before.
+	 */
+	void setPixelScale(double scale) {
+		if (scale == pixelScale) return;
+		drainAsyncPresentation();
+		Graphics output = frame == null || luna.ClientStartup.hidden() ? screenGraphics : frame.getGraphics();
+		synchronized (presentLock) {
+			presentationGeneration++;
+			pixelScale = scale;
+			screenGraphics = output;
+		}
+		screenMouseX = screenMouseY = -1;
+		ensureBackBuffer();
 	}
 
 	/**
@@ -682,6 +733,24 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 
 	private int insetTop() {
 		return frame != null ? frame.getInsets().top : 0;
+	}
+
+	/** Where the mouse is in the game, in the pixels the game draws. */
+	private int gameX(MouseEvent mouseevent) {
+		return DisplayScale.pixelAt(mouseevent.getX() - insetLeft(), getWindowContentWidth(), pixelScale) - inputOffsetX();
+	}
+
+	private int gameY(MouseEvent mouseevent) {
+		return DisplayScale.pixelAt(mouseevent.getY() - insetTop(), getWindowContentHeight(), pixelScale) - inputOffsetY();
+	}
+
+	/** A mouse position of the game in units of the window, which is what the server is told whatever the scaling. */
+	int windowX(int x) {
+		return DisplayScale.unitAt(x, getWindowContentWidth(), pixelScale);
+	}
+
+	int windowY(int y) {
+		return DisplayScale.unitAt(y, getWindowContentHeight(), pixelScale);
 	}
 
 	public void start(int _width, int _height) {
@@ -887,13 +956,13 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	public void mousePressed(MouseEvent mouseevent) {
-		int x = mouseevent.getX() - insetLeft() - inputOffsetX();
-		int y = mouseevent.getY() - insetTop() - inputOffsetY();
+		int x = gameX(mouseevent);
+		int y = gameY(mouseevent);
 		anInt20 = 0;
 		if (SwingUtilities.isMiddleMouseButton(mouseevent)) {
 			// the middle button only drives the camera: it never clicks, so a held left or right button is untouched
-			middleX = x;
-			middleY = y;
+			middleX = mouseevent.getX();
+			middleY = mouseevent.getY();
 			middleHeld = true;
 			middlePresses.incrementAndGet();
 			return;
@@ -908,8 +977,8 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	public void mouseReleased(MouseEvent mouseevent) {
-		int x = mouseevent.getX() - insetLeft() - inputOffsetX();
-		int y = mouseevent.getY() - insetTop() - inputOffsetY();
+		int x = gameX(mouseevent);
+		int y = gameY(mouseevent);
 		anInt20 = 0;
 		if (SwingUtilities.isMiddleMouseButton(mouseevent)) {
 			middleHeld = false;
@@ -937,29 +1006,21 @@ public class JagApplet extends Applet implements Runnable, MouseListener, MouseM
 	}
 
 	public void mouseDragged(MouseEvent mouseevent) {
-		int i = mouseevent.getX();
-		int j = mouseevent.getY();
-		i -= insetLeft() + inputOffsetX();
-		j -= insetTop() + inputOffsetY();
 		anInt20 = 0;
-		screenMouseX = i;
-		screenMouseY = j;
+		screenMouseX = gameX(mouseevent);
+		screenMouseY = gameY(mouseevent);
 		if (middleHeld) {
-			pendingDragX.addAndGet(i - middleX);
-			pendingDragY.addAndGet(j - middleY);
-			middleX = i;
-			middleY = j;
+			pendingDragX.addAndGet(mouseevent.getX() - middleX);
+			pendingDragY.addAndGet(mouseevent.getY() - middleY);
+			middleX = mouseevent.getX();
+			middleY = mouseevent.getY();
 		}
 	}
 
 	public void mouseMoved(MouseEvent mouseevent) {
-		int i = mouseevent.getX();
-		int j = mouseevent.getY();
-		i -= insetLeft() + inputOffsetX();
-		j -= insetTop() + inputOffsetY();
 		anInt20 = 0;
-		screenMouseX = i;
-		screenMouseY = j;
+		screenMouseX = gameX(mouseevent);
+		screenMouseY = gameY(mouseevent);
 	}
 
 	public void mouseWheelMoved(MouseWheelEvent mouseevent) {

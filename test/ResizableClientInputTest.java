@@ -54,6 +54,8 @@ public final class ResizableClientInputTest {
                 chatCollapseInput();
                 awtInputCapture();
                 middleButtonCapture();
+                displayScaling();
+                displayScalingFollowsTheGame();
                 panelPresentation();
             } finally {
                 client.clientWidth = previousWidth;
@@ -1759,6 +1761,156 @@ public final class ResizableClientInputTest {
     }
 
     /**
+     * Only the resizable game view that the GPU draws uses the pixels of the screen. The client notices by itself when
+     * that starts or ends, and saves the window's size in the units of the window.
+     */
+    private static void displayScalingFollowsTheGame() throws Exception {
+        Fixture fixture = new Fixture(true);
+        InputClient game = fixture.game;
+        boolean previousGpu = client.settings.gpuRenderer;
+        int previousWidth = client.settings.width, previousHeight = client.settings.height;
+        // stands for the panels that are there after a login, so that the layout does not build them from sprites
+        game.chatboxImage_1159 = new JagImageProducer(479, 96, game);
+        client.settings.gpuRenderer = true;
+        game.setSize(1277, 718);
+        game.resizedWidth = 1277;
+        game.resizedHeight = 718;
+        game.screenScale = 1.5;
+        try {
+            game.checkSize();
+            drawsPixels(game, 1916, 1077, 1277, 718, "logged in, the game draws the pixels of the screen");
+            check(client.settings.width == 1277 && client.settings.height == 718, "the window's own size is saved");
+            check(game.screenMouseX == -1 && game.screenMouseY == -1, "a position in the pixels of before is forgotten");
+            GameCanvasSize unchanged = game.canvasSize();
+            game.checkSize();
+            check(game.canvasSize() == unchanged, "nothing is laid out again while nothing changes");
+
+            game.resizedWidth = 1000;
+            game.resizedHeight = 700;
+            game.setSize(1000, 700);
+            game.checkSize();
+            drawsPixels(game, 1500, 1050, 1000, 700, "a resize is taken over in pixels");
+            check(client.settings.width == 1000 && client.settings.height == 700, "and saved in units of the window");
+
+            game.screenScale = 1.25;
+            game.checkSize();
+            drawsPixels(game, 1250, 875, 1000, 700, "a screen with another scaling is noticed");
+
+            client.settings.gpuRenderer = false;
+            game.checkSize();
+            drawsPixels(game, 1000, 700, 1000, 700, "the software renderer keeps the smaller picture");
+            client.settings.gpuRenderer = true;
+            game.checkSize();
+            drawsPixels(game, 1250, 875, 1000, 700, "the GPU gets the pixels of the screen again");
+
+            game.isLoggedIn = false;
+            game.checkSize();
+            drawsPixels(game, 1000, 700, 1000, 700, "the login screen is enlarged by AWT");
+            game.isLoggedIn = true;
+            game.screenScale = DisplayScale.NONE;
+            unchanged = game.canvasSize();
+            game.checkSize();
+            check(game.canvasSize() == unchanged, "without display scaling a login changes nothing");
+        } finally {
+            game.isLoggedIn = false;
+            game.checkSize();
+            client.settings.gpuRenderer = previousGpu;
+            client.settings.width = previousWidth;
+            client.settings.height = previousHeight;
+        }
+    }
+
+    private static void drawsPixels(InputClient game, int width, int height, int layoutWidth, int layoutHeight,
+                                    String message) throws Exception {
+        Field buffer = JagApplet.class.getDeclaredField("backBuffer");
+        buffer.setAccessible(true);
+        // the game loop does this before every frame
+        game.ensureBackBuffer();
+        BufferedImage frame = (BufferedImage) buffer.get(game);
+        check(client.clientWidth == width && client.clientHeight == height, message);
+        check(game.canvasSize().displayWidth() == width && game.canvasSize().displayHeight() == height, message);
+        check(frame.getWidth() == width && frame.getHeight() == height, message + ", and so is the frame");
+        check(game.layout.viewport.width == layoutWidth && game.layout.viewport.height == layoutHeight,
+                message + ", with the interface laid out for the window");
+        check(SceneGraph.viewportProjectionScale() == SceneGraph.getCameraZoom() * height / layoutHeight,
+                message + ", with the world as large as before");
+    }
+
+    /**
+     * With display scaling the game draws more pixels than the window has units. The interface keeps its size on the
+     * screen, the world is as large as before, and AWT's positions reach the pixels they belong to.
+     */
+    private static void displayScaling() throws Exception {
+        Fixture fixture = new Fixture(true);
+        InputClient game = fixture.game;
+        Field raster = client.class.getDeclaredField("overheadRaster");
+        raster.setAccessible(true);
+        Method update = client.class.getDeclaredMethod("updateGameArea");
+        update.setAccessible(true);
+        // the panels are built with the window, which this fixture does not have
+        game.isLoggedIn = false;
+        update.invoke(game);
+        int projection = SceneGraph.viewportProjectionScale();
+        check(raster.get(game) == null, "without scaling the overheads are drawn straight into the view");
+
+        client.clientWidth = 2049;
+        client.clientHeight = 1152;
+        game.setBrowserLayoutSize(1366, 768);
+        update.invoke(game);
+        check(game.layout.viewport.width == 1366 && game.layout.viewport.height == 768,
+                "the interface is laid out for the window's own size");
+        check(game.canvasSize().displayWidth() == 2049 && game.canvasSize().displayHeight() == 1152,
+                "the world is drawn in the pixels of the screen");
+        check(SceneGraph.viewportProjectionScale() == projection * 3 / 2, "the world is as large on the screen as before");
+        InterfaceRaster overheads = (InterfaceRaster) raster.get(game);
+        check(overheads != null && overheads.width() == 2049 && overheads.sourceX(1500) == 1000
+                && overheads.sourceY(300) == 200, "the overheads are enlarged by the display scaling");
+
+        Field scale = JagApplet.class.getDeclaredField("pixelScale");
+        scale.setAccessible(true);
+        scale.set(game, 1.5);
+        game.setSize(1366, 768);
+        game.isLoggedIn = true;
+        Point pointer = new Point(601, 400);
+        game.mouseMoved(mouse(game, MouseEvent.MOUSE_MOVED, pointer, MouseEvent.NOBUTTON));
+        check(game.screenMouseX == 902 && game.screenMouseY == 600, "a movement reaches the pixel under the pointer");
+        game.mousePressed(mouse(game, MouseEvent.MOUSE_PRESSED, pointer, MouseEvent.BUTTON1));
+        game.sampleMouseButtons();
+        check(game.screenClickX == 902 && game.screenClickY == 600, "a click reaches the pixel under the pointer");
+        check(game.windowX(game.screenClickX) == 601 && game.windowY(game.screenClickY) == 400,
+                "the server is told where the pointer is in the window");
+        game.updateMouseInput();
+        check(game.anInt29 == 601 && game.anInt30 == 400, "the interface gets the click in its own units");
+        game.mouseReleased(mouse(game, MouseEvent.MOUSE_RELEASED, pointer, MouseEvent.BUTTON1));
+        game.sampleMouseButtons();
+
+        Method apply = JagApplet.class.getDeclaredMethod("applyCameraDrag");
+        apply.setAccessible(true);
+        boolean previousSetting = client.settings.middleMouseCamera;
+        client.settings.middleMouseCamera = true;
+        try {
+            game.mousePressed(mouse(game, MouseEvent.MOUSE_PRESSED, pointer, MouseEvent.BUTTON2));
+            apply.invoke(game);
+            Point dragged = new Point(pointer.x + 40, pointer.y + 10);
+            game.mouseDragged(mouse(game, MouseEvent.MOUSE_DRAGGED, dragged, MouseEvent.NOBUTTON));
+            apply.invoke(game);
+            game.anInt1252 = 0;
+            game.anInt1253 = 0;
+            game.cameraDrag.steer(game);
+            check(game.anInt1253 == CameraDrag.yawSpeed(40) && game.anInt1254 == CameraDrag.pitchSpeed(10),
+                    "the camera turns as far as without scaling");
+        } finally {
+            client.settings.middleMouseCamera = previousSetting;
+            scale.set(game, DisplayScale.NONE);
+            game.isLoggedIn = false;
+            client.clientWidth = 1366;
+            client.clientHeight = 768;
+            game.setBrowserLayoutSize(0, 0);
+            update.invoke(game);
+        }
+    }
+
+    /**
      * The middle button only turns the camera: it never clicks, leaves a held left button alone, and its drag reaches
      * the camera on the game thread.
      */
@@ -1932,12 +2084,19 @@ public final class ResizableClientInputTest {
      * @author lare96
      */
     private static final class InputClient extends client {
+        /** The display scaling of the screen that this client believes to be on. */
+        private double screenScale = DisplayScale.NONE;
         private int walkCalls;
         private int destinationX;
         private int destinationY;
         private int sourceX;
         private int sourceY;
         private int packetType;
+
+        @Override
+        double displayScale() {
+            return screenScale;
+        }
 
         @Override
         public boolean walk(boolean flag, boolean flag1, int dstY, int srcY, int k, int l,

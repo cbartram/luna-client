@@ -700,8 +700,17 @@ public class client extends JagApplet {
     public static final int REGULAR_WIDTH = 765, REGULAR_HEIGHT = 503;
 
     private GameCanvasSize canvasSize;
+    /**
+     * The size the resizable interface is laid out for while the game draws more pixels than that, or 0. On the desktop
+     * that is the window's size on a screen with {@link DisplayScale display scaling}.
+     */
     private int browserLayoutWidth, browserLayoutHeight;
     private InterfaceRaster viewportInterfaceRaster;
+    /**
+     * Enlarges what is drawn over the world in its own size, whatever the interface scale is: health bars, hitsplats,
+     * overhead text and icons, and the click cross. Null while the game draws one pixel for each unit of the window.
+     */
+    private InterfaceRaster overheadRaster;
     private InterfaceImageScaler interfaceImageScaler;
     private int resizableScale = ClientConfiguration.get().resizableScale();
 
@@ -889,14 +898,13 @@ public class client extends JagApplet {
      */
     public void rebuildFrame(int size, int width, int height) {
         try {
-            clientWidth = width;
-            clientHeight = height;
             rebuildFrame(width, height, clientSize == 1);
-            if (clientSize == 1 && getContentWidth() > 0 && getContentHeight() > 0) {
+            if (clientSize == 1 && getWindowContentWidth() > 0 && getWindowContentHeight() > 0) {
                 // a window is never made larger than its screen, so it can be smaller than asked for
-                clientWidth = getContentWidth();
-                clientHeight = getContentHeight();
+                width = getWindowContentWidth();
+                height = getWindowContentHeight();
             }
+            fitToWindow(width, height, wantedPixelScale());
             updateGameArea();
             super.mouseX = super.mouseY = -1;
             super.screenMouseX = super.screenMouseY = -1;
@@ -920,6 +928,9 @@ public class client extends JagApplet {
         if (modernSprites.useLayout(this, layout.resizable)) panelArtwork.clear();
         resizableUi = layout.resizable ? new ResizableUi(layout, canvasSize) : null;
         viewportInterfaceRaster = canvasSize.scaled() ? new InterfaceRaster(canvasSize) : null;
+        overheadRaster = browserResizable && clientWidth != browserLayoutWidth
+                ? new InterfaceRaster(new GameCanvasSize(clientWidth, clientHeight, browserLayoutWidth, browserLayoutHeight))
+                : null;
         // the line offsets must match the width of the image that is drawn into
         ThreeDimensionalCanvas.init3D(canvasSize.renderWidth(), canvasSize.renderHeight());
         clientEntireOffsets = ThreeDimensionalCanvas.lineOffsets;
@@ -973,6 +984,28 @@ public class client extends JagApplet {
         // when not logged in the game screen is built on login, from the layout
         // the layout changed, so everything has to be drawn again (also removes leftovers of the old layout)
         shouldRenderUI = true;
+    }
+
+    /**
+     * How many pixels the game draws for each unit of the window. The GPU draws the resizable game view in the pixels of
+     * the screen, so that AWT does not enlarge the smooth edges. The software renderer keeps the smaller picture, because
+     * its time grows with every pixel. The fixed layout and the login screen have one size, which AWT enlarges.
+     */
+    private double wantedPixelScale() {
+        return clientSize == 1 && isLoggedIn && settings.gpuRenderer && GpuRenderer.available() ? displayScale()
+                : DisplayScale.NONE;
+    }
+
+    /**
+     * Takes over the size of the window's content, in units of the window, and how many pixels to draw for each of them.
+     * {@link #updateGameArea} has to follow.
+     */
+    private void fitToWindow(int width, int height, double scale) {
+        setPixelScale(scale);
+        clientWidth = inPixels(width);
+        clientHeight = inPixels(height);
+        boolean scaled = scale != DisplayScale.NONE;
+        setBrowserLayoutSize(scaled ? width : 0, scaled ? height : 0);
     }
 
     void setBrowserLayoutSize(int width, int height) {
@@ -2490,20 +2523,24 @@ public class client extends JagApplet {
     }
 
     /**
-     * Applies a window resize reported by the AWT thread, on the game thread.
+     * Applies a window resize reported by the AWT thread, on the game thread, and a change of {@link #wantedPixelScale}.
      * The size is the drawable area inside the borders and title bar, not the outer window size.
      */
     public void checkSize() {
         int width = super.resizedWidth;
         int height = super.resizedHeight;
-        if (clientSize == 1 && width > 0 && height > 0 && (width != clientWidth || height != clientHeight)) {
-            clientWidth = width;
-            clientHeight = height;
+        double scale = wantedPixelScale();
+        boolean reported = width > 0 && height > 0;
+        if (clientSize == 1 && reported && (inPixels(width) != clientWidth || inPixels(height) != clientHeight)) {
             // a maximised, borderless or fullscreen window keeps the plain window's size for when it returns
             if (settings.windowMode == WindowMode.WINDOWED && keepsWindowedSize()) {
                 settings.width = width;
                 settings.height = height;
             }
+            fitToWindow(width, height, scale);
+            updateGameArea();
+        } else if (scale != pixelScale()) {
+            fitToWindow(reported ? width : getWindowContentWidth(), reported ? height : getWindowContentHeight(), scale);
             updateGameArea();
         }
         if (settings.windowMode == WindowMode.WINDOWED) settings.maximized = windowMaximized();
@@ -3145,12 +3182,12 @@ public class client extends JagApplet {
             if (l > 4095L)
                 l = 4095L;
             aLong902 = super.aLong31;
-            int j2 = super.screenClickY;
+            int j2 = windowY(super.screenClickY);
             if (j2 < 0)
                 j2 = 0;
             else if (j2 > 502)
                 j2 = 502;
-            int j3 = super.screenClickX;
+            int j3 = windowX(super.screenClickX);
             if (j3 < 0)
                 j3 = 0;
             else if (j3 > 764)
@@ -10262,6 +10299,7 @@ public class client extends JagApplet {
         }
         if (!windowRestored) restoreWindow();
         checkSize();
+        boolean wasLoggedIn = isLoggedIn;
         if (!isLoggedIn) {
             music.setEnabled(musicEnabled && loginPreferences.loginMusicEnabled() && !lowMemory);
             selectTitleSong();
@@ -10270,6 +10308,8 @@ public class client extends JagApplet {
         } else {
             updateGame28((byte) 4);
         }
+        // the login screen and the game can differ in their pixels, and a frame may come before the next update
+        if (isLoggedIn != wasLoggedIn) checkSize();
         updateWorldMap();
         saveZoomWhenSettled();
         method77(false);
@@ -11477,9 +11517,9 @@ public class client extends JagApplet {
             int x = anInt1020 - layout.viewport.x;
             int y = anInt1021 - layout.viewport.y;
             if (raster != null) {
-                x = raster.x(x);
-                y = raster.y(y);
-                gameViewportImage.pushPixels();
+                x = overheadX(raster.x(x));
+                y = overheadY(raster.y(y));
+                bindOverheads();
             }
             int sprite = (anInt1023 == 2 ? 4 : 0) + anInt1022 / 100;
             aClass50_Sub1_Sub1_Sub1Array896[sprite].method461(y - 8, x - 8, -488);
@@ -14325,6 +14365,21 @@ public class client extends JagApplet {
             ;
     }
 
+    /** Draws into the game view through the {@link #overheadRaster}, or straight into it while there is none. */
+    private void bindOverheads() {
+        if (overheadRaster != null) overheadRaster.bind(gameViewportImage.pixels);
+        else gameViewportImage.pushPixels();
+    }
+
+    /** Where a column of the game view is for what {@link #bindOverheads} draws. */
+    private int overheadX(int x) {
+        return overheadRaster == null ? x : overheadRaster.sourceX(x);
+    }
+
+    private int overheadY(int y) {
+        return overheadRaster == null ? y : overheadRaster.sourceY(y);
+    }
+
     public void calcEntityScreenPos(int i, int j, int k, int l) {
         if (i < 128 || k < 128 || i > 13056 || k > 13056) {
             anInt932 = -1;
@@ -14349,8 +14404,8 @@ public class client extends JagApplet {
         i1 = j2;
         if (k >= 50) {
             int projection = SceneGraph.viewportProjectionScale();
-            anInt932 = ThreeDimensionalCanvas.halfParentWidth + i * projection / k;
-            anInt933 = ThreeDimensionalCanvas.halfParentHeight + i1 * projection / k;
+            anInt932 = overheadX(ThreeDimensionalCanvas.halfParentWidth + i * projection / k);
+            anInt933 = overheadY(ThreeDimensionalCanvas.halfParentHeight + i1 * projection / k);
             return;
         } else {
             anInt932 = -1;
@@ -15369,8 +15424,10 @@ public class client extends JagApplet {
         worldOverlays().draw(gameViewportImage,
                 GPU_CAMERA.ringDistance > 0 ? GPU_CAMERA.ringDistance : SceneGraph.drawRadius(),
                 gameViewportImage.width / (double) layout.viewport.width);
+        bindOverheads();
         method121(false);
         method127(true);
+        if (overheadRaster != null) gameViewportImage.pushPixels();
         ClientPerformance.end(ClientPerformance.OVERLAYS, overlayStarted);
         long textureStarted = ClientPerformance.begin(ClientPerformance.TEXTURES);
         animateTexture_65(l2);

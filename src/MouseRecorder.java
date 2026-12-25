@@ -16,8 +16,8 @@ public class MouseRecorder implements Runnable {
 		while (running) {
 			synchronized (lock) {
 				if (pos < 500) {
-					mouseX[pos] = client.screenMouseX;
-					mouseY[pos] = client.screenMouseY;
+					mouseX[pos] = client.windowX(client.screenMouseX);
+					mouseY[pos] = client.windowY(client.screenMouseY);
 					pos++;
 				}
 			}
