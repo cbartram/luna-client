@@ -416,7 +416,7 @@ public final class OptionsPanelTest {
                 "Group XP drops", "Newer sprites", "Music volume", "Sound effects", "Chat effects", "Split private chat",
                 "Colored messages", "One mouse button", "Shift click drop", "Esc closes interfaces", "Accept aid", "Combat",
                 "Inventory", "Logout", "Music", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
-                "Skill icons", "Transparent side panel", "Keys close side panel",
+                "Skill icons", "XP counter", "Progress bar", "Transparent side panel", "Keys close side panel",
                 "Shift click walk here", "GPU renderer", "Anti aliasing",
                 "Remove color banding", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
                 "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline")) {
@@ -611,6 +611,11 @@ public final class OptionsPanelTest {
         panel.use(OptionsRows.element(panel, "Speed", OptionsPanel.NEXT), false);
         panel.use(OptionsRows.element(panel, "Colour", OptionsPanel.SELECT + 3), false);
         panel.use(OptionsRows.element(panel, "Skill icons", 0), false);
+        panel.use(OptionsRows.element(panel, "XP counter", OptionsPanel.SELECT + XpCounter.SESSION), false);
+        panel.use(OptionsRows.element(panel, "Progress bar", 0), false);
+        check(game.xpDrops.counter.mode() == XpCounter.SESSION && game.xpDrops.counter.bar()
+                && client.settings.xpCounter == XpCounter.SESSION && client.settings.xpProgressBar,
+                "the XP drops page turns on the counter and the progress bar");
         check(game.xpDrops.position() == XpDrops.CENTRE && client.settings.xpDropsSize == 2
                         && game.xpDrops.speed() == XpDrops.SPEEDS[2] && game.xpDrops.colour() == XpDrops.COLOURS[3]
                         && !game.xpDrops.icons(),
@@ -646,6 +651,7 @@ public final class OptionsPanelTest {
                         && "1".equals(saved.getProperty("xpDropsPosition")) && "2".equals(saved.getProperty("xpDropsSize"))
                         && "2".equals(saved.getProperty("xpDropsSpeed")) && "3".equals(saved.getProperty("xpDropsColour"))
                         && "false".equals(saved.getProperty("xpDropsIcons"))
+                        && "2".equals(saved.getProperty("xpCounter")) && "true".equals(saved.getProperty("xpProgressBar"))
                         && "2".equals(saved.getProperty("playerAttackOptions"))
                         && "3".equals(saved.getProperty("npcAttackOptions"))
                         && String.valueOf(!colored).equals(saved.getProperty("coloredGameMessages"))
@@ -1029,6 +1035,23 @@ public final class OptionsPanelTest {
         game.generateContextOptions(-521);
         check(game.rightClickOptions[top].equals((shown ? "Show" : "Hide") + " @gre@XP drops"),
                 "the left click row follows the drops");
+        game.xpDrops.experienceChanged(0, 1_000, 0);
+        game.xpDrops.experienceChanged(0, 1_250, 0);
+        int counted = game.xpDrops.counter.mode();
+        for (int mode : new int[] {XpCounter.OFF, XpCounter.TOTAL, XpCounter.RECENT, XpCounter.SESSION}) {
+            game.xpDrops.counter.setMode(mode);
+            game.generateContextOptions(-521);
+            check(game.anInt1183 == (mode == XpCounter.SESSION ? 4 : 3), "only a session count can be reset, mode " + mode);
+        }
+        check(game.anIntArray981[1] == client.XP_COUNTER_RESET_ACTION
+                        && game.rightClickOptions[1].equals("Reset @gre@XP counter")
+                        && game.anIntArray981[3] == client.XP_BUTTON_ACTION,
+                "the reset row is the last one, and the left click stays");
+        check(game.xpDrops.sessionGained() == 250, "the session has a gain to reset");
+        game.sendOutgoingPackets(1, 8);
+        check(game.xpDrops.sessionGained() == 0, "the reset row sets the session count to zero");
+        game.xpDrops.counter.setMode(counted);
+        game.generateContextOptions(-521);
         game.sendOutgoingPackets(top - 1, 8);
         check(game.tabId == client.OPTIONS_TAB && game.optionsPanelShown()
                         && game.optionsPanel().page().title.equals(OptionsPages.XP_DROPS),

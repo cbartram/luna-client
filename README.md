@@ -135,6 +135,12 @@ while the scrollbar, the input line and the chat buttons keep their clicks. Righ
 again. Hovering a skill in the skills tab shows its experience, the experience of the next level and what is left, as
 long as Skill XP tooltips is on (the default).
 
+The XP drops page of the settings panel (right click the XP button beside the minimap, Setup) can put a counter and a
+progress bar above the XP drops. The counter shows the experience of all skills (Total), what you gained since you logged
+in or reset it (Session), or that of the skill you trained last (Recent). The bar fills towards the next level of the
+skill you trained last. Hover either for the numbers, as long as Skill XP tooltips is on. Both are off by default and hide
+together with the XP drops.
+
 F1 to F12 open the side tabs: Combat, Skills, Quests, Inventory, Equipment, Prayer, Magic, Friends, Ignores, Settings,
 Emotes and Music by default. The Keybinds page can give a tab a letter, a number or another plain key instead, such as Q
 for the inventory; W, A, S and D stay with the camera. A plain key opens its tab only while nothing you type goes into

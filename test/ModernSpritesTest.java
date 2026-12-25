@@ -505,6 +505,14 @@ public final class ModernSpritesTest {
                             "XP drops button sprites " + other + " and " + state + " differ");
                 }
             }
+            RgbSprite[] xpCounter = ModernSprites.readXpCounter(cache);
+            check(xpCounter != null && xpCounter.length == XpCounter.ART_COUNT, "the cache has the XP counter's sprites");
+            RgbSprite counterStone = xpCounter[XpCounter.STONE], totalIcon = xpCounter[XpCounter.TOTAL_ICON];
+            check(counterStone.width_1490 == 88 && counterStone.height_1491 == 60 && counterStone.attrib_492 == 0
+                            && counterStone.attrib_1493 == 0,
+                    "the stone is a whole 88 by 60 tile");
+            for (int colour : counterStone.pixels_1489) check(colour != 0, "the stone has no holes");
+            check(totalIcon.width_1494 == 25 && totalIcon.height_1495 == 25, "the total icon has the size of a skill icon");
             RgbSprite[] worldMap = ModernSprites.readWorldMapButton(cache);
             check(worldMap != null && worldMap.length == 4, "the cache has the world map orb");
             int size = MinimapButton.WORLD_MAP_SIZE, middle = size / 2;

@@ -23,6 +23,7 @@ public final class XpDropsTest {
             settings(configurationFixture);
             baselines();
             groupedTick();
+            sessionCount();
             separateSkillsTick();
             groupWindow();
             motionAndStacking();
@@ -72,9 +73,59 @@ public final class XpDropsTest {
         List<XpDrops.Drop> shown = drops.drops(T0);
         check(shown.size() == 1 && shown.get(0).amount == 53, "the gains of one tick are summed into one drop");
         check(shown.get(0).skills == (1 << ATTACK | 1 << HITPOINTS), "a grouped drop has the icons of both skills");
+        check(drops.sessionGained() == 53, "the session counts every skill of the tick");
+        check(drops.recentSkill() == ATTACK, "a hit counts as training Attack, though Hitpoints came last");
         drops.tickEnded();
         drops.experienceChanged(ATTACK, 1_080, T0 + 20 * MILLIS);
         check(drops.drops(T0 + 20 * MILLIS).size() == 2, "a gain after the player update starts a new drop");
+    }
+
+    /** The session count, the total and the skill trained last. */
+    private static void sessionCount() {
+        XpDrops drops = new XpDrops(25, true, true);
+        check(drops.total() == 0 && drops.sessionGained() == 0 && drops.recentSkill() == -1, "nothing counted at first");
+        for (int skill = 0; skill < 21; skill++) drops.experienceChanged(skill, 200_000_000, T0);
+        check(drops.total() == 4_200_000_000L, "the total of all skills is larger than an int: " + drops.total());
+        check(drops.sessionGained() == 0 && drops.recentSkill() == -1, "the totals sent at a login count as nothing");
+
+        drops = new XpDrops(25, true, true);
+        drops.experienceChanged(ATTACK, 1_000, T0);
+        drops.experienceChanged(HITPOINTS, 1_154, T0);
+        drops.tickEnded();
+        drops.experienceChanged(HITPOINTS, 1_160, T0);
+        check(drops.recentSkill() == HITPOINTS, "Hitpoints alone is the skill trained last");
+        drops.experienceChanged(ATTACK, 1_020, T0);
+        check(drops.recentSkill() == ATTACK, "Attack goes before Hitpoints in the same tick, in either order");
+        drops.tickEnded();
+        drops.experienceChanged(MAGIC, 0, T0);
+        drops.experienceChanged(MAGIC, 7, T0);
+        check(drops.recentSkill() == MAGIC, "a later tick replaces the skill, whatever its place in the order");
+        check(drops.sessionGained() == 33 && drops.total() == 2_187, "gains add up: " + drops.sessionGained());
+
+        drops.setEnabled(false);
+        drops.experienceChanged(ATTACK, 1_120, T0);
+        check(drops.sessionGained() == 133, "gains count while the drops are hidden");
+        drops.setEnabled(true);
+
+        drops.reset();
+        for (int[] total : new int[][] {{ATTACK, 1_120}, {HITPOINTS, 1_160}, {MAGIC, 7}}) {
+            drops.experienceChanged(total[0], total[1], T0);
+        }
+        check(drops.sessionGained() == 133 && drops.recentSkill() != -1, "a reconnect keeps the session count");
+        check(drops.drops(T0).isEmpty(), "a reconnect shows no drops");
+
+        drops.resetSessionCount();
+        check(drops.sessionGained() == 0 && drops.total() == 2_287, "a reset starts the count from zero, not the total");
+        drops.experienceChanged(ATTACK, 1_130, T0);
+        check(drops.sessionGained() == 10, "gains after a reset count from it");
+        drops.experienceChanged(ATTACK, 1_100, T0);
+        check(drops.sessionGained() == -20, "a drained skill counts against the session");
+
+        drops.startSession();
+        check(drops.sessionGained() == 0 && drops.total() == 0 && drops.recentSkill() == -1, "a login starts over");
+        drops.experienceChanged(ATTACK, 5_000_000, T0);
+        check(drops.sessionGained() == 0 && drops.recentSkill() == -1 && drops.drops(T0).isEmpty(),
+                "the totals of the next account count as nothing");
     }
 
     private static void separateSkillsTick() {

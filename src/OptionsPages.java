@@ -46,6 +46,7 @@ final class OptionsPages {
     static final String[] XP_DROP_POSITIONS = {"Right", "Centre", "Left"};
     static final String[] XP_DROP_SIZES = {"Small", "Medium", "Large"};
     static final String[] XP_DROP_SPEEDS = {"Slow", "Normal", "Fast"};
+    static final String[] XP_COUNTERS = {"Off", "Total", "Session", "Recent"};
     static final String[] XP_DROP_COLOURS = {"White", "Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Cyan",
             "Green"};
 
@@ -145,7 +146,13 @@ final class OptionsPages {
                 .choice("Text size", XP_DROP_SIZES, () -> client.settings.xpDropsSize, game::setXpDropsSize)
                 .choice("Speed", XP_DROP_SPEEDS, () -> client.settings.xpDropsSpeed, game::setXpDropsSpeed)
                 .choice("Colour", XP_DROP_COLOURS, () -> client.settings.xpDropsColour, game::setXpDropsColour)
-                .toggle("Skill icons", () -> client.settings.xpDropsIcons, game::setXpDropsIcons);
+                .toggle("Skill icons", () -> client.settings.xpDropsIcons, game::setXpDropsIcons)
+                .choice("XP counter", XP_COUNTERS, () -> client.settings.xpCounter, game::setXpCounter)
+                .toggle("Progress bar", () -> client.settings.xpProgressBar, game::setXpProgressBar)
+                .buttons(new OptionsPanel.Button("Reset session XP", "Reset @gre@session XP",
+                        () -> game.xpDrops.resetSessionCount()))
+                .text(() -> "Recent and the progress bar show the skill you trained last. Hiding the XP drops hides "
+                        + "both.");
 
         musicVolume(audio, game);
         effectsVolume(audio, game);

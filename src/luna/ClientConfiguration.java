@@ -50,7 +50,7 @@ public final class ClientConfiguration {
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
             "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth",
             "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile",
-            "npcOutline");
+            "npcOutline", "xpCounter", "xpProgressBar");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     /**
@@ -104,6 +104,8 @@ public final class ClientConfiguration {
         values.putIfAbsent("xpDropsSpeed", "1");
         values.putIfAbsent("xpDropsColour", "0");
         values.putIfAbsent("xpDropsIcons", "true");
+        values.putIfAbsent("xpCounter", "0");
+        values.putIfAbsent("xpProgressBar", "false");
         values.putIfAbsent("playerAttackOptions", "0");
         values.putIfAbsent("npcAttackOptions", "0");
         values.putIfAbsent("windowMode", "0");
@@ -544,11 +546,13 @@ public final class ClientConfiguration {
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
                 "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "modernModels",
-                "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile", "npcOutline"))
+                "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile", "npcOutline",
+                "xpProgressBar"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);
         integer("xpDropsColour", 0, XP_DROP_COLOURS - 1);
+        integer("xpCounter", 0, 3);
         for (String key : List.of("playerAttackOptions", "npcAttackOptions")) integer(key, 0, 3);
         if (bool("rsaEnabled")) {
             BigInteger modulus = rsaModulus();

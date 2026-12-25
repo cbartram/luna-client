@@ -86,6 +86,8 @@ final class ModernSprites {
     private StatusOrbs.Artwork orbs;
     /** The XP drops button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
     private RgbSprite[] xpButton;
+    /** The experience counter's sprites, see {@link XpCounter#ART_COUNT}, or null when the cache lacks one. */
+    private RgbSprite[] xpCounter;
     /** The world map button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
     private RgbSprite[] worldMapButton;
     /** The bank's bottom row buttons and icons, see {@link BankButtons#ART_COUNT}, or null when the cache lacks one. */
@@ -217,6 +219,11 @@ final class ModernSprites {
     /** The newer XP drops button sprites, or null when the 377 art is drawn or the cache lacks them. */
     RgbSprite[] xpButtonArtwork() {
         return active ? xpButton : null;
+    }
+
+    /** The newer experience counter sprites, or null when the 377 art is drawn or the cache lacks them. */
+    RgbSprite[] xpCounterArtwork() {
+        return active ? xpCounter : null;
     }
 
     /** The newer world map button sprites, or null when the 377 art is drawn or the cache lacks them. */
@@ -363,6 +370,7 @@ final class ModernSprites {
         }
         StatusOrbs.Artwork orbArt = readOrbs(cache);
         RgbSprite[] xpButtonArt = readXpButton(cache);
+        RgbSprite[] xpCounterArt = readXpCounter(cache);
         RgbSprite[] worldMapButtonArt = readWorldMapButton(cache);
         RgbSprite[] bankButtonArt = readBankButtons(cache);
         RgbSprite[] equipmentButtonArt = readEquipmentButtons(cache);
@@ -372,6 +380,7 @@ final class ModernSprites {
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
         orbs = orbArt;
         xpButton = xpButtonArt;
+        xpCounter = xpCounterArt;
         worldMapButton = worldMapButtonArt;
         bankButtons = bankButtonArt;
         equipmentButtons = equipmentButtonArt;
@@ -529,6 +538,19 @@ final class ModernSprites {
         RgbSprite[] sprites = new RgbSprite[4];
         for (int state = 0; state < sprites.length; state++) sprites[state] = rgbSprite(cache, "orb_xp", state);
         return sprites[MinimapButton.PLAIN] == null ? null : sprites;
+    }
+
+    /**
+     * Reads the stone the experience counter is filled with ({@code tradebacking}) and its total experience icon
+     * ({@code staticons2,7}).
+     *
+     * @return the sprites in {@link XpCounter} order, or null when the cache lacks one of them
+     */
+    static RgbSprite[] readXpCounter(OsrsSpriteCache cache) throws IOException {
+        RgbSprite[] sprites = new RgbSprite[XpCounter.ART_COUNT];
+        sprites[XpCounter.STONE] = rgbSprite(cache, "tradebacking", 0);
+        sprites[XpCounter.TOTAL_ICON] = rgbSprite(cache, "staticons2", 7);
+        return sprites[XpCounter.STONE] == null || sprites[XpCounter.TOTAL_ICON] == null ? null : sprites;
     }
 
     /**

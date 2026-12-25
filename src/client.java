@@ -51,8 +51,11 @@ public class client extends JagApplet {
     private static final int STATUS_ORB_ACTION = 10010;
     /** Menu actions of the prayer orb: turn the quick prayers on or off, and start or finish choosing them. */
     private static final int QUICK_PRAYER_ACTION = 10014, QUICK_PRAYER_SETUP_ACTION = 10015;
-    /** Menu actions of the XP drops button: show or hide the drops, and open their page of the settings panel. */
-    static final int XP_BUTTON_ACTION = 10016, XP_BUTTON_SETUP_ACTION = 10017;
+    /**
+     * Menu actions of the XP drops button: show or hide the drops, open their page of the settings panel, and count the
+     * experience of the session from zero again.
+     */
+    static final int XP_BUTTON_ACTION = 10016, XP_BUTTON_SETUP_ACTION = 10017, XP_COUNTER_RESET_ACTION = 10018;
     /**
      * The server's virtual buttons behind the prayer orb actions, which no cache interface uses: turn the quick prayers
      * on or off, start setup and finish it. Start and finish are separate so a click the server ignores cannot leave
@@ -1945,7 +1948,24 @@ public class client extends JagApplet {
         drops.setSpeed(XpDrops.speed(settings.xpDropsSpeed));
         drops.setColour(XpDrops.colour(settings.xpDropsColour));
         drops.setIcons(settings.xpDropsIcons);
+        drops.counter.setMode(settings.xpCounter);
+        drops.counter.setBar(settings.xpProgressBar);
         return drops;
+    }
+
+    /** Chooses what the box above the experience drops shows, one of the {@link XpCounter} modes. */
+    void setXpCounter(int mode) {
+        xpDrops.counter.setMode(mode);
+        if (settings.xpCounter == xpDrops.counter.mode()) return;
+        settings.xpCounter = xpDrops.counter.mode();
+        settings.save();
+    }
+
+    void setXpProgressBar(boolean shown) {
+        xpDrops.counter.setBar(shown);
+        if (settings.xpProgressBar == shown) return;
+        settings.xpProgressBar = shown;
+        settings.save();
     }
 
     void setXpDrops(boolean enabled) {
@@ -2005,6 +2025,9 @@ public class client extends JagApplet {
 
     /** The XP drops button's rows. The last row is the left click, which shows or hides the drops. */
     void addXpButtonOptions() {
+        if (xpDrops.counter.mode() == XpCounter.SESSION) {
+            addClientOption("Reset @gre@XP counter", XP_COUNTER_RESET_ACTION);
+        }
         addClientOption("Setup @gre@XP drops", XP_BUTTON_SETUP_ACTION);
         addClientOption((xpDrops.enabled() ? "Hide" : "Show") + " @gre@XP drops", XP_BUTTON_ACTION);
     }
@@ -9231,8 +9254,8 @@ public class client extends JagApplet {
                 // a new session starts outside quick prayer setup, on the server too
                 quickPrayerSetup = false;
                 specialBarTab = -2;
-                // the skill totals sent next only set the baselines of the experience drops
-                xpDrops.reset();
+                // the skill totals sent next only set the baselines of the experience drops and their counter
+                xpDrops.startSession();
                 loadingStage = 0;
                 anInt1035 = 0;
                 resetCameraDrift();
@@ -11469,7 +11492,10 @@ public class client extends JagApplet {
             if (walkableInterfaceId == WildernessBracket.INTERFACE && thisPlayer != null)
                 WildernessBracket.draw(layout, thisPlayer.anInt1753);
         }
-        xpDrops.draw(xpDropsFont(), xpDropIconLookup, xpDropsAnchor(), XP_DROPS_TOP, System.nanoTime());
+        xpDrops.counter.draw(xpDropsFont(), xpDropIconLookup, modernSprites.xpCounterArtwork(), xpDropsAnchor(),
+                XP_DROPS_TOP);
+        xpDrops.draw(xpDropsFont(), xpDropIconLookup, xpDropsAnchor(), XP_DROPS_TOP + xpDrops.counter.height(),
+                System.nanoTime());
         prepareBank();
         if (anInt1169 != -1) {
             updateInterfaceAnimations(anInt951, anInt1169);
@@ -11491,6 +11517,8 @@ public class client extends JagApplet {
         if (fps) {
             char c = '\u01FB';
             int k = 20;
+            // these lines are up to 100 pixels wide, and start below the experience counter where it is in their way
+            k += xpDrops.counter.heightWithin(xpDropsFont(), xpDropsAnchor(), c - 100, c);
             int i1 = 0xffff00;
             if (super.fps < 30 && lowMemory)
                 i1 = 0xff0000;
@@ -12138,6 +12166,11 @@ public class client extends JagApplet {
         }
         if (i1 == XP_BUTTON_SETUP_ACTION) {
             openXpDropSetup();
+            return;
+        }
+        if (i1 == XP_COUNTER_RESET_ACTION) {
+            xpDrops.resetSessionCount();
+            finishClientAction();
             return;
         }
         if (i1 == WORLD_MAP_ACTION) {
@@ -13500,6 +13533,16 @@ public class client extends JagApplet {
         if (SkillTooltip.isPopup(JagInterface.forId(anIntArray1081[tabId]), anInt915)) anInt915 = 0;
     }
 
+    /** The tooltip lines of the experience counter while the mouse is over it and nothing covers it, or null. */
+    String[] xpCounterTooltipLines() {
+        if (!settings.skillTooltips || xpDrops.counter.height() == 0 || !isLoggedIn || loadingStage != 2
+                || isContextMenuActive || anInt1169 != -1 || worldMapOpen()) return null;
+        int x = super.mouseX, y = super.mouseY;
+        if (!layout.viewport.contains(x, y) || layout.isOverPanel(x, y)) return null;
+        return xpDrops.counter.tooltip(xpDrops.counter.partAt(xpDropsFont(), xpDropsAnchor(), XP_DROPS_TOP,
+                x - layout.viewport.x, y - layout.viewport.y));
+    }
+
     /** The tooltip lines of the skill or the combat option under the mouse, or null when it has none. */
     private String[] tabTooltipLines() {
         int skill = hoveredSkill();
@@ -13510,12 +13553,13 @@ public class client extends JagApplet {
     }
 
     /**
-     * Where the skill or combat option tooltip goes this frame (x, y, width, height), or null when none shows.
+     * Where the skill, combat option or experience counter tooltip goes this frame (x, y, width, height), or null when none shows.
      *
      * @param lines receives the tooltip's lines in its first element
      */
     private int[] skillTooltipBox(String[][] lines) {
         lines[0] = tabTooltipLines();
+        if (lines[0] == null) lines[0] = xpCounterTooltipLines();
         if (lines[0] == null) return null;
         JagFont font = fontChatboxButtons;
         int width = 0;

@@ -92,6 +92,10 @@ public final class ClientSettings {
             ClientConfiguration.XP_DROP_COLOURS - 1);
     /** Draws the skill icons beside the experience drop amounts. */
     public boolean xpDropsIcons = ClientConfiguration.get().bool("xpDropsIcons");
+    /** What the box above the experience drops shows, one of the {@link XpCounter} modes. */
+    public int xpCounter = ClientConfiguration.get().integer("xpCounter", 0, 3);
+    /** Draws a bar above the experience drops that fills towards the next level of the last trained skill. */
+    public boolean xpProgressBar = ClientConfiguration.get().bool("xpProgressBar");
     /** When Attack is the left click on another player, one of the {@link AttackOptions} modes. */
     public int playerAttackOptions = ClientConfiguration.get().integer("playerAttackOptions", 0, 3);
     /** When Attack is the left click on an NPC, one of the {@link AttackOptions} modes. */
@@ -161,6 +165,8 @@ public final class ClientSettings {
         settings.xpDropsSpeed = configuration.integer("xpDropsSpeed", 0, 2);
         settings.xpDropsColour = configuration.integer("xpDropsColour", 0, ClientConfiguration.XP_DROP_COLOURS - 1);
         settings.xpDropsIcons = configuration.bool("xpDropsIcons");
+        settings.xpCounter = configuration.integer("xpCounter", 0, 3);
+        settings.xpProgressBar = configuration.bool("xpProgressBar");
         settings.playerAttackOptions = configuration.integer("playerAttackOptions", 0, 3);
         settings.npcAttackOptions = configuration.integer("npcAttackOptions", 0, 3);
         settings.trueTile = configuration.bool("trueTile");
@@ -210,6 +216,8 @@ public final class ClientSettings {
                     Map.entry("xpDropsSpeed", String.valueOf(xpDropsSpeed)),
                     Map.entry("xpDropsColour", String.valueOf(xpDropsColour)),
                     Map.entry("xpDropsIcons", String.valueOf(xpDropsIcons)),
+                    Map.entry("xpCounter", String.valueOf(xpCounter)),
+                    Map.entry("xpProgressBar", String.valueOf(xpProgressBar)),
                     Map.entry("playerAttackOptions", String.valueOf(playerAttackOptions)),
                     Map.entry("npcAttackOptions", String.valueOf(npcAttackOptions)),
                     Map.entry("trueTile", String.valueOf(trueTile)),

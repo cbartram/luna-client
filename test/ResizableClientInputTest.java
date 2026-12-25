@@ -37,6 +37,7 @@ public final class ResizableClientInputTest {
                 statusOrbInput();
                 compassInput();
                 xpButtonInput();
+                xpCounterTooltip();
                 worldMapButtonInput();
                 bankButtonInput();
                 bankTabInput();
@@ -940,6 +941,60 @@ public final class ResizableClientInputTest {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * The experience counter shows its numbers while the mouse is over it, in both layouts, and nothing while a menu or
+     * an interface is open, the drops are hidden or the tooltips are off.
+     */
+    private static void xpCounterTooltip() throws Exception {
+        boolean shown = client.settings.xpDrops, tooltips = client.settings.skillTooltips;
+        try {
+            client.settings.skillTooltips = true;
+            for (boolean resizable : new boolean[] {false, true}) {
+                Fixture fixture = new Fixture(resizable, true);
+                client game = fixture.game;
+                game.loginScreenFont = new JagFont(new InputFontArchive(), "fixture", false);
+                game.loadingStage = 2;
+                game.anInt1169 = -1;
+                game.isContextMenuActive = false;
+                game.xpDrops.setEnabled(true);
+                game.xpDrops.experienceChanged(0, 0, 0);
+                game.xpDrops.experienceChanged(0, 40, 0);
+                game.xpDrops.counter.setMode(XpCounter.TOTAL);
+                game.xpDrops.counter.setBar(true);
+                String mode = resizable ? "resizable" : "fixed";
+                int left = game.layout.viewport.x + game.xpDrops.counter.left(game.xpDropsFont(), game.xpDropsAnchor());
+                int top = game.layout.viewport.y + 4;
+                Point box = new Point(left + 3, top + 3), bar = new Point(left + 3, top + 30);
+                fixture.sample(box, box);
+                String[] lines = game.xpCounterTooltipLines();
+                check(lines != null && lines.length == 1 && lines[0].equals("Total XP: 40"), "the box's tooltip in " + mode);
+                Point beside = new Point(left - 1, top + 3);
+                fixture.sample(beside, beside);
+                check(game.xpCounterTooltipLines() == null, "no tooltip beside the counter in " + mode);
+                fixture.sample(bar, bar);
+                lines = game.xpCounterTooltipLines();
+                check(lines != null && lines.length == 4 && lines[0].equals("Attack XP: 40"), "the bar's tooltip in " + mode);
+
+                game.isContextMenuActive = true;
+                check(game.xpCounterTooltipLines() == null, "no tooltip under a menu in " + mode);
+                game.isContextMenuActive = false;
+                game.anInt1169 = 5292;
+                check(game.xpCounterTooltipLines() == null, "no tooltip under an interface in " + mode);
+                game.anInt1169 = -1;
+                client.settings.skillTooltips = false;
+                check(game.xpCounterTooltipLines() == null, "no tooltip while tooltips are off in " + mode);
+                client.settings.skillTooltips = true;
+                game.xpDrops.setEnabled(false);
+                check(game.xpCounterTooltipLines() == null, "no tooltip of a hidden counter in " + mode);
+                game.xpDrops.setEnabled(true);
+                check(game.xpCounterTooltipLines() != null, "the tooltip comes back in " + mode);
+            }
+        } finally {
+            client.settings.xpDrops = shown;
+            client.settings.skillTooltips = tooltips;
         }
     }
 

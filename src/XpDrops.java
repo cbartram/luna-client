@@ -21,6 +21,9 @@ import java.util.function.IntFunction;
  * <p>
  * The player chooses where the drops rise (right, middle or left of the game view), how fast, the colour of the amounts
  * and whether the skill icons are drawn. The constants below are the defaults.
+ * <p>
+ * The totals also feed the {@link XpCounter} above the drops: the sum of all skills, what they gained since the session
+ * began or the count was reset, and the skill trained last. These are kept up to date while drops are hidden.
  */
 final class XpDrops {
 
@@ -66,6 +69,12 @@ final class XpDrops {
     };
 
     /**
+     * The order the newer game goes through the skills in (client script 1004). Of the skills that gain experience in one
+     * tick, the first in this order is the one trained last, so a hit with a sword counts as Attack, not Hitpoints.
+     */
+    private static final int[] SKILL_ORDER = {10, 0, 2, 4, 6, 1, 3, 5, 16, 15, 17, 12, 20, 14, 13, 7, 11, 8, 9, 18, 19};
+
+    /**
      * Reads the skill icons from the media archive.
      *
      * @return the icon of each skill id; skills without one, or whose sprite is missing, are null
@@ -101,8 +110,17 @@ final class XpDrops {
         }
     }
 
+    /** The box and the progress bar above the drops. */
+    final XpCounter counter = new XpCounter(this);
     private final int[] experience;
     private final boolean[] known;
+    /** The totals the session count starts from, and the skills that have one. */
+    private final int[] sessionStart;
+    private final boolean[] counted;
+    /** The skill trained last, or -1. */
+    private int recentSkill = -1;
+    /** True from the first gain of a tick until its player update. */
+    private boolean gainedThisTick;
     private final List<Drop> drops = new ArrayList<>();
     /** When the drops were last moved, from {@link System#nanoTime()}. */
     private long movedAt;
@@ -116,14 +134,55 @@ final class XpDrops {
     XpDrops(int skillCount, boolean enabled, boolean grouped) {
         experience = new int[skillCount];
         known = new boolean[skillCount];
+        sessionStart = new int[skillCount];
+        counted = new boolean[skillCount];
         this.enabled = enabled;
         this.grouped = grouped;
     }
 
-    /** Forgets every skill total and drop, so the totals sent at a login set new baselines. */
+    /** Forgets every drop and baseline, so the totals sent after a reconnect show no drops. The session goes on. */
     void reset() {
         java.util.Arrays.fill(known, false);
         drops.clear();
+    }
+
+    /** Starts over for a login: the totals sent next set new baselines, and the session count starts from them. */
+    void startSession() {
+        reset();
+        java.util.Arrays.fill(experience, 0);
+        java.util.Arrays.fill(sessionStart, 0);
+        java.util.Arrays.fill(counted, false);
+        recentSkill = -1;
+        gainedThisTick = false;
+    }
+
+    /** Counts the experience of the session from the current totals on. */
+    void resetSessionCount() {
+        System.arraycopy(experience, 0, sessionStart, 0, experience.length);
+    }
+
+    /** The experience of a skill, as last sent. */
+    int experience(int skill) {
+        return experience[skill];
+    }
+
+    /** The experience of all skills together. */
+    long total() {
+        long total = 0;
+        for (int amount : experience) total += amount;
+        return total;
+    }
+
+    /** How far the totals are above those the session count started from. Negative when more was drained than gained. */
+    long sessionGained() {
+        long gained = 0;
+        for (int skill = 0; skill < experience.length; skill++) gained += (long) experience[skill] - sessionStart[skill];
+        return gained;
+    }
+
+    /** The skill trained last in this session, or -1 before the first gain. */
+    int recentSkill() {
+        return recentSkill;
     }
 
     /**
@@ -205,13 +264,29 @@ final class XpDrops {
         int previous = experience[skill];
         experience[skill] = total;
         known[skill] = true;
-        if (!hadTotal || total <= previous || !enabled) return;
+        if (!counted[skill]) {
+            counted[skill] = true;
+            sessionStart[skill] = total;
+        }
+        if (!hadTotal || total <= previous) return;
+        if (!gainedThisTick || order(skill) < order(recentSkill)) recentSkill = skill;
+        gainedThisTick = true;
+        if (!enabled) return;
         add(skill, (long) total - previous, now);
     }
 
     /** Called for each player update: the gains of its tick are complete, so later gains start a new drop. */
     void tickEnded() {
         for (Drop drop : drops) drop.open = false;
+        gainedThisTick = false;
+    }
+
+    /** The place of a skill in {@link #SKILL_ORDER}, after all others for a skill that is not in it. */
+    private static int order(int skill) {
+        for (int index = 0; index < SKILL_ORDER.length; index++) {
+            if (SKILL_ORDER[index] == skill) return index;
+        }
+        return SKILL_ORDER.length;
     }
 
     private void add(int skill, long amount, long now) {
