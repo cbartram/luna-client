@@ -114,6 +114,14 @@ public final class ClientSettings {
     public boolean npcSouthWestTile = ClientConfiguration.get().bool("npcSouthWestTile");
     /** Draws a line around the model of a marked NPC. */
     public boolean npcOutline = ClientConfiguration.get().bool("npcOutline");
+    /** Names the items on the ground. */
+    public boolean groundItemLabels = ClientConfiguration.get().bool("groundItemLabels");
+    /** The lowest value of a stack that is named. */
+    public int groundItemMinValue = ClientConfiguration.get().integer("groundItemMinValue", 0, Integer.MAX_VALUE);
+    /** Writes each stack's value behind its name. */
+    public boolean groundItemValues = ClientConfiguration.get().bool("groundItemValues");
+    /** An index into {@link GroundItemLabels#COLOUR_MODES}. */
+    public int groundItemColours = ClientConfiguration.get().integer("groundItemColours", 0, 2);
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -178,6 +186,10 @@ public final class ClientSettings {
         settings.npcArea = configuration.bool("npcArea");
         settings.npcSouthWestTile = configuration.bool("npcSouthWestTile");
         settings.npcOutline = configuration.bool("npcOutline");
+        settings.groundItemLabels = configuration.bool("groundItemLabels");
+        settings.groundItemMinValue = configuration.integer("groundItemMinValue", 0, Integer.MAX_VALUE);
+        settings.groundItemValues = configuration.bool("groundItemValues");
+        settings.groundItemColours = configuration.integer("groundItemColours", 0, 2);
         return settings;
     }
 
@@ -229,7 +241,11 @@ public final class ClientSettings {
                     Map.entry("objectMarks", String.valueOf(objectMarks)),
                     Map.entry("npcArea", String.valueOf(npcArea)),
                     Map.entry("npcSouthWestTile", String.valueOf(npcSouthWestTile)),
-                    Map.entry("npcOutline", String.valueOf(npcOutline))));
+                    Map.entry("npcOutline", String.valueOf(npcOutline)),
+                    Map.entry("groundItemLabels", String.valueOf(groundItemLabels)),
+                    Map.entry("groundItemMinValue", String.valueOf(groundItemMinValue)),
+                    Map.entry("groundItemValues", String.valueOf(groundItemValues)),
+                    Map.entry("groundItemColours", String.valueOf(groundItemColours))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }

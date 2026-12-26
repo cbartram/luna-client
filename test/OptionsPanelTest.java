@@ -397,6 +397,7 @@ public final class OptionsPanelTest {
         pages.add(OptionsPages.XP_DROPS);
         pages.add(OptionsPages.GPU);
         pages.add(OptionsPages.SKY);
+        pages.add("Ground items");
         for (String title : pages) {
             openPage(panel, title);
             for (int index = 0; index < panel.page().rows.size(); index++) {
@@ -419,7 +420,8 @@ public final class OptionsPanelTest {
                 "Skill icons", "XP counter", "Progress bar", "Transparent side panel", "Keys close side panel",
                 "Shift click walk here", "GPU renderer", "Anti aliasing",
                 "Remove color banding", "Detailed water", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
-                "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline")) {
+                "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline",
+                "Item names", "Lowest value", "Show values", "Value colours")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");
@@ -441,6 +443,7 @@ public final class OptionsPanelTest {
                 panel.use(OptionsRows.button(panel, OptionsPages.SKY), false);
                 check(panel.page().title.equals(title), "the button on the GPU page opens " + title);
             }
+            case "Ground items" -> openNested(panel, "Overlays", title, title);
             default -> OptionsRows.open(panel, title);
         }
     }
@@ -1204,6 +1207,14 @@ public final class OptionsPanelTest {
         openPage(panel, OptionsPages.XP_DROPS);
         check(panel.overflow(small, bold) == null, "the XP drops page's text fits: " + panel.overflow(small, bold));
         gpuPageFits(game, small, regular, bold);
+        for (int colours = 0; colours < GroundItemLabels.COLOUR_MODES.length; colours++) {
+            client.settings.groundItemColours = colours;
+            openNested(panel, "Overlays", "Ground items", "Ground items");
+            check(panel.overflow(small, bold) == null, "the ground items page fits: " + panel.overflow(small, bold));
+            panel.back();
+            panel.back();
+        }
+        client.settings.groundItemColours = 0;
         openPage(panel, OptionsPages.SKY);
         game.aStringArray1298 = new String[100];
         check(fits(panel, game, small, bold), "the text of the sky page fits: " + panel.overflow(small, bold));

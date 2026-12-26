@@ -687,6 +687,8 @@ public class client extends JagApplet {
     public int anIntArray1321[];
     public int anInt1322;
     public LinkedList groundItems[][][];
+    /** The names over the items on the ground. */
+    private GroundItemLabels groundItemLabels;
     public int anInt1324;
     public static int pulseCycle;
     public int anIntArray1326[];
@@ -1351,6 +1353,12 @@ public class client extends JagApplet {
         }
         if (preference != null) saveClientPreference(preference, value);
         aBoolean1181 = true;
+    }
+
+    /** The names over the items on the ground, built on first use. */
+    GroundItemLabels groundItemLabels() {
+        if (groundItemLabels == null) groundItemLabels = new GroundItemLabels(this);
+        return groundItemLabels;
     }
 
     /** The highlights in the game world with the saved marks, read the first time they are needed. */
@@ -2237,6 +2245,30 @@ public class client extends JagApplet {
         settings.save();
     }
 
+    void setGroundItemLabels(boolean enabled) {
+        if (settings.groundItemLabels == enabled) return;
+        settings.groundItemLabels = enabled;
+        settings.save();
+    }
+
+    void setGroundItemMinValue(int value) {
+        if (settings.groundItemMinValue == value) return;
+        settings.groundItemMinValue = value;
+        settings.save();
+    }
+
+    void setGroundItemValues(boolean shown) {
+        if (settings.groundItemValues == shown) return;
+        settings.groundItemValues = shown;
+        settings.save();
+    }
+
+    void setGroundItemColours(int mode) {
+        if (settings.groundItemColours == mode) return;
+        settings.groundItemColours = mode;
+        settings.save();
+    }
+
     void setTrueTile(boolean enabled) {
         if (settings.trueTile == enabled) return;
         settings.trueTile = enabled;
@@ -3080,6 +3112,7 @@ public class client extends JagApplet {
             sceneGraph.method262(plane, x, y);
             return;
         }
+        groundItemLabels().changed(class6);
         int k = 0xfa0a1f01;
         Object obj = null;
         for (GroundItem class50_sub1_sub4_sub1 = (GroundItem) class6.first(); class50_sub1_sub4_sub1 != null; class50_sub1_sub4_sub1 = (GroundItem) class6
@@ -14442,11 +14475,11 @@ public class client extends JagApplet {
     }
 
     /** Where a column of the game view is for what {@link #bindOverheads} draws. */
-    private int overheadX(int x) {
+    int overheadX(int x) {
         return overheadRaster == null ? x : overheadRaster.sourceX(x);
     }
 
-    private int overheadY(int y) {
+    int overheadY(int y) {
         return overheadRaster == null ? y : overheadRaster.sourceY(y);
     }
 
@@ -15495,6 +15528,8 @@ public class client extends JagApplet {
                 GPU_CAMERA.ringDistance > 0 ? GPU_CAMERA.ringDistance : SceneGraph.drawRadius(),
                 gameViewportImage.width / (double) layout.viewport.width);
         bindOverheads();
+        groundItemLabels().draw(font_p11_full,
+                GPU_CAMERA.ringDistance > 0 ? GPU_CAMERA.ringDistance : SceneGraph.drawRadius(), k);
         method121(false);
         method127(true);
         if (overheadRaster != null) gameViewportImage.pushPixels();

@@ -66,6 +66,7 @@ final class OptionsPages {
         OptionsPanel.Page xpDrops = new OptionsPanel.Page(XP_DROPS);
         OptionsPanel.Page gpu = new OptionsPanel.Page(GPU);
         OptionsPanel.Page sky = new OptionsPanel.Page(SKY);
+        OptionsPanel.Page groundItems = new OptionsPanel.Page("Ground items");
 
         brightness(home, game);
         musicVolume(home, game);
@@ -139,7 +140,9 @@ final class OptionsPages {
                 .toggle("NPC south west tile", () -> client.settings.npcSouthWestTile, game::setNpcSouthWestTile)
                 .toggle("NPC outline", () -> client.settings.npcOutline, game::setNpcOutline)
                 .text(() -> "Hold Shift and right click an NPC, an object or the ground to mark it. The NPC rows are "
-                        + "about marked NPCs.");
+                        + "about marked NPCs.")
+                .buttons(panel.link("Ground items", groundItems));
+        groundItemRows(groundItems, game);
 
         xpDrops.toggle("Show XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)
@@ -238,6 +241,22 @@ final class OptionsPages {
                     custom[0] = index == CUSTOM_SKY ? client.settings.skyColour : -1;
                     if (index != CUSTOM_SKY) game.setSkyColour(SKY_COLOURS[index]);
                 });
+    }
+
+    private static void groundItemRows(OptionsPanel.Page page, client game) {
+        String[] minimums = new String[GroundItemLabels.MINIMUM_VALUES.length];
+        for (int index = 0; index < minimums.length; index++) {
+            int value = GroundItemLabels.MINIMUM_VALUES[index];
+            minimums[index] = value == 0 ? "All" : GroundItemLabels.threshold(value) + " gp";
+        }
+        page.toggle("Item names", () -> client.settings.groundItemLabels, game::setGroundItemLabels)
+                .slider("Lowest value", minimums,
+                        () -> floorIndex(GroundItemLabels.MINIMUM_VALUES, client.settings.groundItemMinValue),
+                        index -> game.setGroundItemMinValue(GroundItemLabels.MINIMUM_VALUES[index]))
+                .toggle("Show values", () -> client.settings.groundItemValues, game::setGroundItemValues)
+                .choice("Value colours", GroundItemLabels.COLOUR_MODES, () -> client.settings.groundItemColours,
+                        game::setGroundItemColours)
+                .text(() -> GroundItemLabels.explanation(client.settings.groundItemColours));
     }
 
     /** The preset with exactly this colour, or {@link #CUSTOM_SKY}. */

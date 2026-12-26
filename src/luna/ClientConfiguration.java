@@ -50,7 +50,8 @@ public final class ClientConfiguration {
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
             "gpuRenderer", "antiAliasing", "removeColorBanding", "detailedWater", "farDrawDistance", "skyColour",
             "fogDepth", "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea",
-            "npcSouthWestTile", "npcOutline", "xpCounter", "xpProgressBar");
+            "npcSouthWestTile", "npcOutline", "xpCounter", "xpProgressBar",
+            "groundItemLabels", "groundItemMinValue", "groundItemValues", "groundItemColours");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     /**
@@ -117,6 +118,10 @@ public final class ClientConfiguration {
         values.putIfAbsent("npcArea", "true");
         values.putIfAbsent("npcSouthWestTile", "true");
         values.putIfAbsent("npcOutline", "false");
+        values.putIfAbsent("groundItemLabels", "true");
+        values.putIfAbsent("groundItemMinValue", "0");
+        values.putIfAbsent("groundItemValues", "false");
+        values.putIfAbsent("groundItemColours", "0");
         validate();
     }
 
@@ -548,8 +553,10 @@ public final class ClientConfiguration {
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
                 "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "detailedWater",
                 "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile",
-                "npcOutline", "xpProgressBar"))
+                "npcOutline", "xpProgressBar", "groundItemLabels", "groundItemValues"))
             bool(key);
+        integer("groundItemMinValue", 0, Integer.MAX_VALUE);
+        integer("groundItemColours", 0, 2);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);
         integer("xpDropsColour", 0, XP_DROP_COLOURS - 1);
