@@ -80,6 +80,7 @@ final class ModernSprites {
     private Art modernResizable;
     /** The outline of the newer resizable side panel, in {@link ResizableSidebar#useRows(int[][])} form. */
     private int[][] sidebarRows;
+    private IndexedSprite dialogueBackground;
     private boolean resizable;
     private final IndexedSprite[] tabStones = new IndexedSprite[TABS];
     private final IndexedSprite[] tabIcons = new IndexedSprite[TABS];
@@ -191,6 +192,11 @@ final class ModernSprites {
         resizable = resizableLayout;
         (resizable ? modernResizable : modernFixed).applyTo(game);
         return true;
+    }
+
+    /** The background of {@link ClientLayout#dialogue}, which is the chatbox's own one while the 377 art is drawn. */
+    IndexedSprite dialogueBackground(IndexedSprite chatbox) {
+        return active ? dialogueBackground : chatbox;
     }
 
     /** How far the chat moves down while the newer art is drawn, see {@link ClientLayout#chatShift}. */
@@ -354,6 +360,7 @@ final class ModernSprites {
         JagImageProducer chatboxTop = newProducer(game, classic.chatboxTop.width, classic.chatboxTop.height + CHAT_SHIFT);
         Art fixedArt = cut(canvas, game, chatboxTop, compassSprite);
         Art resizableArt = cut(resizableCanvas, game, chatboxTop, compassSprite);
+        IndexedSprite dialogueArt = indexed(canvas, MODERN.dialogue);
         int[][] rows = outlineRows(resizableCanvas, FIXED.inventoryBlock);
 
         IndexedSprite[] stones = new IndexedSprite[TABS], icons = new IndexedSprite[TABS];
@@ -386,6 +393,7 @@ final class ModernSprites {
         equipmentButtons = equipmentButtonArt;
         autoRetaliate = autoRetaliateArt;
         sidebarRows = rows;
+        dialogueBackground = dialogueArt;
         modernResizable = resizableArt;
         modernFixed = fixedArt;
     }

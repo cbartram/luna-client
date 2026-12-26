@@ -23,6 +23,11 @@ public final class ClientLayout {
     public static final int MINIMAP_WIDTH = 172, MINIMAP_HEIGHT = 156;
     public static final int INVENTORY_WIDTH = 190, INVENTORY_HEIGHT = 261;
     public static final int CHATBOX_WIDTH = 479, CHATBOX_HEIGHT = 96;
+    /**
+     * How far a dialogue starts above the chat messages with the newer art, whose parchment has 33 rows above the
+     * messages and none below them. It leaves a dialogue the same space above and below.
+     */
+    public static final int DIALOGUE_LIFT = 16;
 
     /**
      * How opaque the panels are drawn in the resizable layout, from 0 (invisible) to 256 (opaque). The fixed layout
@@ -62,6 +67,8 @@ public final class ClientLayout {
     /** The inventory / selected tab contents. */
     public final Rectangle inventory;
     public final Rectangle chatbox;
+    /** Where a dialogue is drawn over the chatbox: the chatbox itself, or from {@link #DIALOGUE_LIFT} rows above it. */
+    public final Rectangle dialogue;
     /** The public / private / trade chat mode buttons below the chatbox. */
     public final Rectangle chatButtons;
     /** The row of tab icons above the inventory. */
@@ -172,6 +179,8 @@ public final class ClientLayout {
         tabIconsBottom = new Rectangle(496 + dx + tabIconsBottomCrop, 466 + dy, 269 - tabIconsBottomCrop, 37);
         // chatbox block, bottom left
         chatbox = new Rectangle(17, 357 + dy + chatShift, CHATBOX_WIDTH, CHATBOX_HEIGHT);
+        dialogue = chatShift == 0 ? chatbox
+                : new Rectangle(chatbox.x, chatbox.y - DIALOGUE_LIFT, CHATBOX_WIDTH, CHATBOX_HEIGHT + DIALOGUE_LIFT);
         chatButtons = new Rectangle(0, 453 + dy + chatShift, 496, 50);
 
         // stone frame pieces that belong to the two blocks
@@ -340,6 +349,11 @@ public final class ClientLayout {
     /** True if the point is over the chatbox, which a collapsed chat does not show. */
     public boolean isInChatbox(int x, int y) {
         return !chatCollapsed && isInside(chatbox, x, y);
+    }
+
+    /** True if the point is over the place of a dialogue, which a collapsed chat does not show. */
+    public boolean isInDialogue(int x, int y) {
+        return !chatCollapsed && isInside(dialogue, x, y);
     }
 
     /** True if the point is over {@link #chatStrip} in the resizable layout, the only layout that can hide the chat. */

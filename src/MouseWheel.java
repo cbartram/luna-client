@@ -102,7 +102,7 @@ final class MouseWheel {
             minimapZoom = zoomed;
             return;
         }
-        if (layout.isInChatbox(x, y)) {
+        if (game.isOverChatContents(x, y)) {
             scrollChatbox(game, layout, x, y, units);
             return;
         }
@@ -171,7 +171,7 @@ final class MouseWheel {
         }
         int root = game.anInt988 != -1 ? game.anInt988 : game.anInt1191;
         if (root != -1) {
-            if (scrollRoot(game, root, layout.chatbox.x, layout.chatbox.y, x, y, scrollPixels(units))) {
+            if (scrollRoot(game, root, layout.dialogue.x, layout.dialogue.y, x, y, scrollPixels(units))) {
                 game.aBoolean1240 = true;
             }
             return;

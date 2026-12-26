@@ -155,6 +155,10 @@ public class client extends JagApplet {
     private int cameraShakeCycle = Integer.MIN_VALUE;
     private final int[] cameraShakeOffsets = new int[5];
     private JagImageProducer contextMenuImage;
+    /** The panel of {@link ClientLayout#dialogue} while that is taller than the chatbox. */
+    private JagImageProducer dialogueImage;
+    /** True while a dialogue covers the bottom of the frame piece above the chatbox. */
+    private boolean chatboxTopCovered;
     private final PanelArtwork panelArtwork = new PanelArtwork();
     private boolean contextMenuOverlayDrawn;
     /** The skills tab tooltip, drawn over everything like the context menu, see {@link #drawSkillTooltip()}. */
@@ -934,7 +938,7 @@ public class client extends JagApplet {
         // the line offsets must match the width of the image that is drawn into
         ThreeDimensionalCanvas.init3D(canvasSize.renderWidth(), canvasSize.renderHeight());
         clientEntireOffsets = ThreeDimensionalCanvas.lineOffsets;
-        ThreeDimensionalCanvas.init3D(ClientLayout.CHATBOX_WIDTH, ClientLayout.CHATBOX_HEIGHT);
+        ThreeDimensionalCanvas.init3D(ClientLayout.CHATBOX_WIDTH, ClientLayout.CHATBOX_HEIGHT + ClientLayout.DIALOGUE_LIFT);
         chatBoxOffsets = ThreeDimensionalCanvas.lineOffsets;
         ThreeDimensionalCanvas.init3D(ClientLayout.INVENTORY_WIDTH, ClientLayout.INVENTORY_HEIGHT);
         tabsOffsets = ThreeDimensionalCanvas.lineOffsets;
@@ -6592,7 +6596,7 @@ public class client extends JagApplet {
         int x = super.anInt29, y = super.anInt30;
         if (hoveredItemBounds != null || anInt1053 != -1 || layout.inventoryBlock.contains(x, y)
                 || anInt1169 != -1 && layout.isInViewport(x, y)
-                || (anInt988 != -1 || anInt1191 != -1) && layout.isInChatbox(x, y)) {
+                || isDialogueOpen() && layout.isInDialogue(x, y)) {
             generateContextOptionsAtClick();
         }
     }
@@ -7683,7 +7687,7 @@ public class client extends JagApplet {
 
             ThreeDimensionalCanvas.init3D(765, 503);
             clientEntireOffsets = ThreeDimensionalCanvas.lineOffsets;
-            ThreeDimensionalCanvas.init3D(479, 96);
+            ThreeDimensionalCanvas.init3D(ClientLayout.CHATBOX_WIDTH, ClientLayout.CHATBOX_HEIGHT + ClientLayout.DIALOGUE_LIFT);
             chatBoxOffsets = ThreeDimensionalCanvas.lineOffsets;
             ThreeDimensionalCanvas.init3D(190, 261);
             tabsOffsets = ThreeDimensionalCanvas.lineOffsets;
@@ -8813,7 +8817,8 @@ public class client extends JagApplet {
     private void drawPanel(JagImageProducer panel, Rectangle area, int alpha) {
         if (resizableUi != null) {
             int region = area == layout.minimap ? ResizableUi.MINIMAP
-                    : area == layout.chatbox || area == layout.chatButtons ? ClientLayout.AREA_CHATBOX : ClientLayout.AREA_INVENTORY;
+                    : area == layout.chatbox || area == layout.dialogue || area == layout.chatButtons
+                    ? ClientLayout.AREA_CHATBOX : ClientLayout.AREA_INVENTORY;
             resizableUi.drawPixels(panel.pixels, panel.width, panel.height, area, region, alpha);
             return;
         }
@@ -9792,15 +9797,37 @@ public class client extends JagApplet {
         }
     }
 
+    /** True while a dialogue is open in the chatbox. A prompt or a message can still be drawn in its place. */
+    private boolean isDialogueOpen() {
+        return anInt988 != -1 || anInt1191 != -1;
+    }
+
+    /** True if the point is over what the chatbox shows. An open dialogue starts above the chat messages. */
+    boolean isOverChatContents(int x, int y) {
+        return isDialogueOpen() ? layout.isInDialogue(x, y) : layout.isInChatbox(x, y);
+    }
+
+    /** The image an open dialogue is drawn into, as large as {@link ClientLayout#dialogue}. */
+    private JagImageProducer dialoguePanel() {
+        if (layout.dialogue.height == chatboxImage_1159.height) return chatboxImage_1159;
+        if (dialogueImage == null || dialogueImage.height != layout.dialogue.height) {
+            dialogueImage = new JagImageProducer(layout.dialogue.width, layout.dialogue.height, getParentComponent());
+        }
+        return dialogueImage;
+    }
+
     public void drawChatbox() {
         if (layout.chatCollapsed) return;
-        chatboxImage_1159.pushPixels();
+        boolean dialogue = isDialogueOpen() && !aBoolean866 && chatboxInterfaceType == 0 && aString1058 == null;
+        JagImageProducer panel = dialogue ? dialoguePanel() : chatboxImage_1159;
+        panel.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = chatBoxOffsets;
         boolean transparent = isChatboxTransparent();
         if (transparent) {
             Arrays.fill(chatboxImage_1159.pixels, ResizableUi.TRANSPARENT_PIXEL);
         } else {
-            drawPanelSprite(aClass50_Sub1_Sub1_Sub3_1187, 0, 0, true);
+            IndexedSprite background = aClass50_Sub1_Sub1_Sub3_1187;
+            drawPanelSprite(dialogue ? modernSprites.dialogueBackground(background) : background, 0, 0, true);
         }
         if (aBoolean866) {
             loginScreenFont.drawHorizontallyCenteredString(239, 40, 0, aString937);
@@ -9958,7 +9985,12 @@ public class client extends JagApplet {
             resizableUi.drawKeyedPixels(chatboxImage_1159.pixels, chatboxImage_1159.width, chatboxImage_1159.height,
                     layout.chatbox, ClientLayout.AREA_CHATBOX, ClientLayout.CHATBOX_ALPHA);
         } else {
-            drawPanel(chatboxImage_1159, layout.chatbox, ClientLayout.CHATBOX_ALPHA);
+            // the fixed layout keeps the frame on screen, so the rows a closed dialogue covered are drawn again
+            if (chatboxTopCovered && !dialogue && !layout.resizable) {
+                uiSideChatboxTop.drawImage(layout.frameChatboxTop, super.graphics);
+            }
+            chatboxTopCovered = dialogue;
+            drawPanel(panel, dialogue ? layout.dialogue : layout.chatbox, ClientLayout.CHATBOX_ALPHA);
         }
         gameViewportImage.pushPixels();
         ThreeDimensionalCanvas.lineOffsets = gameViewportOffsets;
@@ -10403,11 +10435,11 @@ public class client extends JagApplet {
         // the search is asked wherever the mouse is, so that nothing stays lit once it has left
         if (chatboxInterfaceType == ExchangeSearch.CHATBOX_TYPE)
             addExchangeSearchOption();
-        else if (layout.isInChatbox(super.mouseX, super.mouseY) && !passesThroughChat(super.mouseX, super.mouseY))
+        else if (isOverChatContents(super.mouseX, super.mouseY) && !passesThroughChat(super.mouseX, super.mouseY))
             if (anInt988 != -1) {
-                method66(layout.chatbox.y, JagInterface.forId(anInt988), 2, 0, layout.chatbox.x, super.mouseX, 23658, super.mouseY);
+                method66(layout.dialogue.y, JagInterface.forId(anInt988), 2, 0, layout.dialogue.x, super.mouseX, 23658, super.mouseY);
             } else if (anInt1191 != -1) {
-                method66(layout.chatbox.y, JagInterface.forId(anInt1191), 3, 0, layout.chatbox.x, super.mouseX, 23658, super.mouseY);
+                method66(layout.dialogue.y, JagInterface.forId(anInt1191), 3, 0, layout.dialogue.x, super.mouseX, 23658, super.mouseY);
             } else if (super.mouseY < 434 + layout.chatboxDy + layout.chatShift && super.mouseX < 426 && chatboxInterfaceType == 0) {
                 method113(466, super.mouseX - layout.chatbox.x, super.mouseY - layout.chatbox.y);
             }
@@ -11473,15 +11505,16 @@ public class client extends JagApplet {
             anInt1307 = j;
             anInt1308 = 15 * anInt1183 + 22;
         }
-        if (layout.isInChatbox(super.anInt29, super.anInt30) && !passesThroughChat(super.anInt29, super.anInt30)) {
+        if (isOverChatContents(super.anInt29, super.anInt30) && !passesThroughChat(super.anInt29, super.anInt30)) {
             int l1 = super.anInt29 - layout.chatbox.x - j / 2;
             if (l1 < 0)
                 l1 = 0;
             else if (l1 + j > 479)
                 l1 = 479 - j;
             int k2 = super.anInt30 - layout.chatbox.y;
-            if (k2 < 0)
-                k2 = 0;
+            int top = isDialogueOpen() ? layout.dialogue.y - layout.chatbox.y : 0;
+            if (k2 < top)
+                k2 = top;
             else if (k2 + i1 > 96)
                 k2 = 96 - i1;
             isContextMenuActive = true;
