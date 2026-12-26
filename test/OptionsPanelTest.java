@@ -421,7 +421,8 @@ public final class OptionsPanelTest {
                 "Shift click walk here", "GPU renderer", "Anti aliasing",
                 "Remove color banding", "Detailed water", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
                 "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline",
-                "Item names", "Lowest value", "Show values", "Value colours")) {
+                "Item names", "Lowest value", "Show values", "Value colours",
+                "Tinted hitsplats", "Max hit splat")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
         OptionsRows.open(panel, "Display");
@@ -604,6 +605,11 @@ public final class OptionsPanelTest {
                 "the detailed water row turns it on and saves it");
 
         OptionsRows.open(panel, "Interfaces");
+        panel.use(OptionsRows.element(panel, "Tinted hitsplats", 0), false);
+        panel.use(OptionsRows.element(panel, "Max hit splat", OptionsPanel.SELECT + Hitsplats.MAXIMUM_ALWAYS), false);
+        check(!ClientSettings.load().tintedHitsplats
+                        && ClientSettings.load().maxHitsplats == Hitsplats.MAXIMUM_ALWAYS,
+                "the hitsplat rows save their choices");
         boolean transparent = client.settings.transparentChatbox;
         panel.use(OptionsRows.element(panel, "Transparent chatbox", 0), false);
         check(client.settings.transparentChatbox != transparent, "the transparent chatbox row flips it");

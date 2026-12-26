@@ -2408,6 +2408,18 @@ public class client extends JagApplet {
         settings.save();
     }
 
+    void setTintedHitsplats(boolean enabled) {
+        if (settings.tintedHitsplats == enabled) return;
+        settings.tintedHitsplats = enabled;
+        settings.save();
+    }
+
+    void setMaxHitsplats(int choice) {
+        if (settings.maxHitsplats == choice) return;
+        settings.maxHitsplats = choice;
+        settings.save();
+    }
+
     void setSkillTooltips(boolean enabled) {
         if (settings.skillTooltips == enabled) return;
         settings.skillTooltips = enabled;
@@ -3270,6 +3282,8 @@ public class client extends JagApplet {
             announceBankTabs = false;
             outBuffer.putOpcode(79);
             outBuffer.putShort(BankTabs.LAYOUT_CLIENT_BUTTON);
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(Hitsplats.CLIENT_BUTTON);
         }
         if (super.awtFocus && !aBoolean1275) {
             aBoolean1275 = true;
@@ -7625,6 +7639,7 @@ public class client extends JagApplet {
 
             for (int j4 = 0; j4 < 5; j4++)
                 spriteArray1182[j4] = new RgbSprite(mediaArchive, "hitmarks", j4);
+            Hitsplats.addSprites(spriteArray1182);
 
             for (int k4 = 0; k4 < 6; k4++)
                 aClass50_Sub1_Sub1_Sub1Array1288[k4] = new RgbSprite(mediaArchive, "headicons_pk", k4);
@@ -13248,7 +13263,9 @@ public class client extends JagApplet {
                             anInt932 += 15;
                             anInt933 -= 10;
                         }
-                        spriteArray1182[((Actor) (obj)).anIntArray1631[i1]].method461(anInt933 - 12, anInt932 - 12, -488);
+                        spriteArray1182[Hitsplats.sprite(((Actor) (obj)).anIntArray1631[i1],
+                                ((Actor) (obj)).anIntArray1630[i1], settings.tintedHitsplats, settings.maxHitsplats)]
+                                .method461(anInt933 - 12, anInt932 - 12, -488);
                         font_p11_full.drawHorizontallyCenteredString(anInt932, anInt933 + 4, 0, String
                                 .valueOf(((Actor) (obj)).anIntArray1630[i1]));
                         font_p11_full.drawHorizontallyCenteredString(anInt932 - 1, anInt933 + 3, 0xffffff, String

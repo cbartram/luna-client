@@ -65,6 +65,10 @@ public final class ClientSettings {
     public boolean chatboxShadow = ClientConfiguration.get().bool("chatboxShadow");
     /** Hovering a skill in the skills tab shows its experience and the experience of the next level beside the mouse. */
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
+    /** Hitsplats of hits between others are drawn faded. */
+    public boolean tintedHitsplats = ClientConfiguration.get().bool("tintedHitsplats");
+    /** Which of the player's max hits get their own hitsplat: none, those of 10 or more, or all. */
+    public int maxHitsplats = ClientConfiguration.get().integer("maxHitsplats", 0, 2);
     /** The resizable side panel shows the game view behind its contents instead of its stone background. */
     public boolean transparentSidePanel = ClientConfiguration.get().bool("transparentSidePanel");
     /** A tab's key closes the resizable side panel when that tab is already open. */
@@ -162,6 +166,8 @@ public final class ClientSettings {
         settings.clickThroughChatbox = configuration.bool("clickThroughChatbox");
         settings.chatboxShadow = configuration.bool("chatboxShadow");
         settings.skillTooltips = configuration.bool("skillTooltips");
+        settings.tintedHitsplats = configuration.bool("tintedHitsplats");
+        settings.maxHitsplats = configuration.integer("maxHitsplats", 0, 2);
         settings.transparentSidePanel = configuration.bool("transparentSidePanel");
         settings.sidePanelHotkeyCloses = configuration.bool("sidePanelHotkeyCloses");
         settings.gpuRenderer = configuration.bool("gpuRenderer");
@@ -218,6 +224,8 @@ public final class ClientSettings {
                     Map.entry("clickThroughChatbox", String.valueOf(clickThroughChatbox)),
                     Map.entry("chatboxShadow", String.valueOf(chatboxShadow)),
                     Map.entry("skillTooltips", String.valueOf(skillTooltips)),
+                    Map.entry("tintedHitsplats", String.valueOf(tintedHitsplats)),
+                    Map.entry("maxHitsplats", String.valueOf(maxHitsplats)),
                     Map.entry("transparentSidePanel", String.valueOf(transparentSidePanel)),
                     Map.entry("sidePanelHotkeyCloses", String.valueOf(sidePanelHotkeyCloses)),
                     Map.entry("gpuRenderer", String.valueOf(gpuRenderer)),

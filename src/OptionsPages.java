@@ -46,6 +46,7 @@ final class OptionsPages {
     static final String[] XP_DROP_POSITIONS = {"Right", "Centre", "Left"};
     static final String[] XP_DROP_SIZES = {"Small", "Medium", "Large"};
     static final String[] XP_DROP_SPEEDS = {"Slow", "Normal", "Fast"};
+    static final String[] MAX_HITSPLATS = {"Off", "10+", "Always"};
     static final String[] XP_COUNTERS = {"Off", "Total", "Session", "Recent"};
     static final String[] XP_DROP_COLOURS = {"White", "Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Cyan",
             "Green"};
@@ -130,6 +131,8 @@ final class OptionsPages {
                 .toggle("XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .buttons(panel.link("XP drop setup", xpDrops))
                 .toggle("Skill XP tooltips", () -> client.settings.skillTooltips, game::setSkillTooltips)
+                .toggle("Tinted hitsplats", () -> client.settings.tintedHitsplats, game::setTintedHitsplats)
+                .choice("Max hit splat", MAX_HITSPLATS, () -> client.settings.maxHitsplats, game::setMaxHitsplats)
                 .toggle("Newer sprites", () -> client.settings.modernSprites, game::setModernSprites)
                 .toggle("Newer models", () -> client.settings.modernModels, game::setModernModels);
 
