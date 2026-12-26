@@ -31,7 +31,7 @@ The Java desktop client that connects to the [Luna game server](https://github.c
 ![The Luna client in resizable mode](data/resources/luna-2006-fullscreen.png)
 
 This repository is a fork of [luna-rs/luna-client](https://github.com/luna-rs/luna-client). It adds world
-supersampling, status orbs, a transparent chatbox, and a setup that takes one command. It leaves out upstream's browser
+supersampling, status orbs, a transparent chatbox, and a short setup. It leaves out upstream's browser
 client.
 
 # Quick start
@@ -40,7 +40,10 @@ client.
 for the other options.
 
 ```bash
-docker run -d --name luna -p 127.0.0.1:43594:43594 -v luna-data:/var/lib/luna --stop-timeout 90 ghcr.io/cbartram/luna:latest
+git clone https://github.com/cbartram/luna.git
+cd luna
+./gradlew rsakeygen -PrsaOutputDir=data/net/rsa
+docker compose up -d
 ```
 
 **2. Start the client.**
@@ -48,11 +51,18 @@ docker run -d --name luna -p 127.0.0.1:43594:43594 -v luna-data:/var/lib/luna --
 ```bash
 git clone https://github.com/cbartram/luna-client.git
 cd luna-client
-./gradlew run
 ```
 
-That is the whole setup. The first run downloads JDK 21 if you do not have it, downloads the game cache, builds the
-client, and opens it. You only need Git and any Java 11 or newer to launch Gradle.
+Every server makes its own login key, and the client needs the public half of it. Open `client.properties` and copy the
+two values from the server's `data/net/rsa/rsapub.json`:
+
+```properties
+rsaModulus=<modulus from rsapub.json>
+rsaExponent=<exponent from rsapub.json>
+```
+
+Then start it with `./gradlew run`. The first run downloads JDK 21 if you do not have it, downloads the game cache,
+builds the client, and opens it. You only need Git and any Java 11 or newer to launch Gradle.
 
 **3. Log in.** The client connects to `127.0.0.1:43594`. Type any username of up to 12 characters and any password to
 create an account.
@@ -70,7 +80,7 @@ also saves your preferences to that file, so check `git diff client.properties` 
 | To | Change |
 | --- | --- |
 | Join a server on another machine | `connectHost` and `connectPort` |
-| Use a server's own login keys | `rsaModulus` and `rsaExponent`, from the server's public key |
+| Join a server with another login key | `rsaModulus` and `rsaExponent`, from that server's `rsapub.json` |
 | Start in a fixed size window | `clientSize=0` |
 | Keep the game cache somewhere else | `cacheDirectory`, a path that ends in `luna/cache` |
 

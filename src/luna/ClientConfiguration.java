@@ -510,12 +510,12 @@ public final class ClientConfiguration {
 
     private BigInteger publicInteger(String key) {
         try {
-            BigInteger value = new BigInteger(string(key));
+            BigInteger value = new BigInteger(optionalString(key, "").trim());
             if (value.compareTo(BigInteger.ONE) > 0) return value;
         } catch (NumberFormatException exception) {
             // RSA contents are never included in diagnostic messages.
         }
-        throw invalid(key, "must contain the server's positive public RSA value");
+        throw invalid(key, "must contain the server's positive public RSA value, from its data/net/rsa/rsapub.json");
     }
 
     private IllegalArgumentException invalid(String key, String requirement) {

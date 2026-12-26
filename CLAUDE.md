@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The Java 21 client for the Luna revision 377 (2006 era) game server ([cbartram/luna](https://github.com/cbartram/luna)). It is a partially deobfuscated original client, built as a desktop AWT application. This fork has no browser client, see [No browser client](#no-browser-client).
 
-This repo is a fork of `luna-rs/luna-client` (remote `upstream`) that adds world supersampling, status orbs, a transparent chatbox, and one command setup. Upstream is merged in regularly (see [Syncing with upstream](#syncing-with-upstream)), so keep diffs to shared code small and do not mass rename obfuscated identifiers (`anInt34`, `method123`, `ScenegraphMember10` and similar). Renames cause merge conflicts with upstream.
+This repo is a fork of `luna-rs/luna-client` (remote `upstream`) that adds world supersampling, status orbs, a transparent chatbox, and a short setup. Upstream is merged in regularly (see [Syncing with upstream](#syncing-with-upstream)), so keep diffs to shared code small and do not mass rename obfuscated identifiers (`anInt34`, `method123`, `ScenegraphMember10` and similar). Renames cause merge conflicts with upstream.
 
 ## Commands
 
@@ -20,7 +20,7 @@ The Gradle daemon is pinned to JDK 21 by `gradle/gradle-daemon-jvm.properties`, 
 | `./gradlew runStatusOrbsTest` | Run one fixture. The task is `run` plus the fully qualified class name with dots as underscores, e.g. `runluna_CacheBootstrapTest`, `runsign_MidiPlayerTest` |
 | `./gradlew jar verifyClientJar` | Build `build/libs/luna-dev.jar` and check its manifest, bundled cache and settings |
 | `./gradlew check` | `clientTest` and `verifyClientJar` |
-| `./gradlew packagePlayer -PreleaseHost=<address> -PreleaseVersion=1.2.0` | Pack the client for players with a Java runtime: an MSI on Windows (needs the WiX Toolset 3 on the `PATH`), a folder on Linux. `-PpackageType=app-image` makes the folder on Windows too |
+| `./gradlew packagePlayer -PreleaseHost=<address> -PreleaseRsaModulus=<modulus> -PreleaseVersion=1.2.0` | Pack the client for players with a Java runtime: an MSI on Windows (needs the WiX Toolset 3 on the `PATH`), a folder on Linux. `-PpackageType=app-image` makes the folder on Windows too |
 
 Only the `compileJava` task avoids the cache; `jar`, `run` and everything that needs the test classes go through `prepareReleaseCache`.
 
@@ -108,7 +108,7 @@ git rm -rf --ignore-unmatch browser deploy docs data/title data/licenses \
 2. `git tag v1.2.0 && git push origin v1.2.0`. The version has to be higher than the last one, or the MSI does not replace it.
 3. The workflow publishes the MSI, the Linux archive and `SHA256SUMS` as a GitHub release. The text above the list of changes is `release/NOTES.md`.
 
-The server address is the repository variable `LUNA_PUBLIC_HOST` (`gh variable set LUNA_PUBLIC_HOST --repo cbartram/luna-client`), and `LUNA_PUBLIC_PORT` replaces the port. The build refuses addresses that only work at home or inside the tailnet. The login key in `release/client.properties` has to be the public half of the server's own key. Started by hand, the workflow builds the packages without publishing them. Never change the upgrade UUID in `gradle/release.gradle`: it is what makes a new MSI replace the installed one.
+The server address is the repository variable `LUNA_PUBLIC_HOST` (`gh variable set LUNA_PUBLIC_HOST --repo cbartram/luna-client`), and `LUNA_PUBLIC_PORT` replaces the port. The build refuses addresses that only work at home or inside the tailnet. The public half of the server's login key is the repository variable `LUNA_RSA_MODULUS`, the `modulus` in its `rsapub.json` (`gh variable set LUNA_RSA_MODULUS --repo cbartram/luna-client`, which asks for the value), and the build stops without it. Set it again whenever the server's key is replaced, or the next release cannot log in. No key is committed: `rsaModulus` in `client.properties` is empty and the client does not start until it is filled in, so never commit a filled in one. Started by hand, the workflow builds the packages without publishing them. Never change the upgrade UUID in `gradle/release.gradle`: it is what makes a new MSI replace the installed one.
 
 ## Instructions
 

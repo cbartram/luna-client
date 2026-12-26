@@ -1,3 +1,5 @@
+import luna.ClientConfigurationFixture;
+
 import java.lang.reflect.Field;
 
 /**
@@ -8,10 +10,12 @@ public final class AmountInputTest {
     private static final int BACKSPACE = 8, ENTER = 10, AMOUNT_OPCODE = 75;
 
     public static void main(String[] args) throws Exception {
-        parsing();
-        typing();
-        prompt();
-        System.out.println("AmountInputTest passed");
+        try (ClientConfigurationFixture ignored = ClientConfigurationFixture.install()) {
+            parsing();
+            typing();
+            prompt();
+            System.out.println("AmountInputTest passed");
+        }
     }
 
     private static void parsing() {

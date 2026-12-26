@@ -1,3 +1,5 @@
+import luna.ClientConfigurationFixture;
+
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -15,19 +17,21 @@ import java.util.Arrays;
 public final class ResizableUiTest {
 
     public static void main(String[] args) throws Exception {
-        panelGeometry();
-        inputMapping();
-        inputOwnership();
-        chatClickThroughOwnership();
-        collapsedChat();
-        shadowBlur();
-        chatboxShadow();
-        renderedInputAlignment();
-        nativeArtworkAndCorners();
-        stagingRgbAndReuse();
-        componentTranslationAndAlpha();
-        frameClearingAndGraphicsIsolation();
-        System.out.println("ResizableUiTest passed");
+        try (ClientConfigurationFixture ignored = ClientConfigurationFixture.install()) {
+            panelGeometry();
+            inputMapping();
+            inputOwnership();
+            chatClickThroughOwnership();
+            collapsedChat();
+            shadowBlur();
+            chatboxShadow();
+            renderedInputAlignment();
+            nativeArtworkAndCorners();
+            stagingRgbAndReuse();
+            componentTranslationAndAlpha();
+            frameClearingAndGraphicsIsolation();
+            System.out.println("ResizableUiTest passed");
+        }
     }
 
     private static void panelGeometry() {

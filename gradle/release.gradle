@@ -2,11 +2,12 @@ import java.util.jar.JarFile
 
 // Builds what players download: the client with the settings from release/client.properties, and a Java runtime, so that
 // nothing else has to be installed. jpackage only packs for the system it runs on.
-//   ./gradlew packagePlayer -PreleaseHost=play.example.com -PreleaseVersion=1.2.0
+//   ./gradlew packagePlayer -PreleaseHost=play.example.com -PreleaseRsaModulus=<modulus> -PreleaseVersion=1.2.0
 
 def releaseVersion = providers.gradleProperty('releaseVersion').orElse('1.0.0')
 def releaseHost = providers.gradleProperty('releaseHost')
 def releasePort = providers.gradleProperty('releasePort')
+def releaseRsaModulus = providers.gradleProperty('releaseRsaModulus')
 // For trying a package against a server on this machine. The release workflow never sets it.
 def privateHost = providers.gradleProperty('privateHost').map { it.toBoolean() }.orElse(false)
 def windows = System.getProperty('os.name').startsWith('Windows')
@@ -29,13 +30,14 @@ def unreachable = { String host ->
 
 def playerSettings = tasks.register('playerSettings') {
     group = 'release'
-    description = 'Checks the settings for players and writes them with the server address from -PreleaseHost.'
+    description = 'Checks the settings for players and writes them with the server address and the public login key.'
     def source = file('release/client.properties')
     def development = file('client.properties')
     def output = releaseDirectory.map { it.file('settings/client.properties') }
     inputs.files(source, development)
     inputs.property('host', releaseHost).optional(true)
     inputs.property('port', releasePort).optional(true)
+    inputs.property('rsaModulus', releaseRsaModulus).optional(true)
     inputs.property('privateHost', privateHost)
     outputs.file(output)
     doLast {
@@ -46,8 +48,13 @@ def playerSettings = tasks.register('playerSettings') {
         if (!(host ==~ /[A-Za-z0-9.-]*[A-Za-z0-9]/) || !privateHost.get() && unreachable(host)) {
             throw new GradleException("Players cannot reach ${host}. Pass a public address with -PreleaseHost.")
         }
+        def modulus = releaseRsaModulus.getOrElse('').trim()
+        if (!(modulus ==~ /[1-9][0-9]{300,}/)) {
+            throw new GradleException("Pass the modulus in the server's rsapub.json with -PreleaseRsaModulus.")
+        }
         def text = source.getText('UTF-8').replace('\r\n', '\n')
                 .replaceFirst(/(?m)^connectHost=.*$/, "connectHost=${host}")
+                .replaceFirst(/(?m)^rsaModulus=.*$/, "rsaModulus=${modulus}")
         if (releasePort.isPresent()) {
             text = text.replaceFirst(/(?m)^connectPort=.*$/, "connectPort=${releasePort.get().toInteger()}")
         }

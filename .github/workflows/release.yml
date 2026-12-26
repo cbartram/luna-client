@@ -3,7 +3,8 @@
 # packages and keeps them as artifacts of the run.
 #
 # The address of the server comes from the repository variable LUNA_PUBLIC_HOST, and the port from LUNA_PUBLIC_PORT when
-# it is not 43594. The build stops while the address is missing or only works at home or inside the tailnet.
+# it is not 43594. LUNA_RSA_MODULUS is the modulus in the rsapub.json of that server. The build stops while the modulus or
+# the address is missing, or the address only works at home or inside the tailnet.
 name: Release
 
 on:
@@ -59,8 +60,9 @@ jobs:
         env:
           HOST: ${{ vars.LUNA_PUBLIC_HOST }}
           PORT: ${{ vars.LUNA_PUBLIC_PORT || '43594' }}
+          RSA_MODULUS: ${{ vars.LUNA_RSA_MODULUS }}
           VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
-        run: ./gradlew packagePlayer "-PreleaseHost=$HOST" "-PreleasePort=$PORT" "-PreleaseVersion=${VERSION#v}"
+        run: ./gradlew packagePlayer "-PreleaseHost=$HOST" "-PreleasePort=$PORT" "-PreleaseRsaModulus=$RSA_MODULUS" "-PreleaseVersion=${VERSION#v}"
 
       - name: Name the files
         env:

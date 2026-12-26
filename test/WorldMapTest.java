@@ -1,3 +1,5 @@
+import luna.ClientConfigurationFixture;
+
 import java.awt.Rectangle;
 import java.io.ByteArrayOutputStream;
 import java.io.RandomAccessFile;
@@ -24,21 +26,23 @@ public final class WorldMapTest {
     private static final WorldMapPalette PALETTE = new WorldMapPalette();
 
     public static void main(String[] args) throws Exception {
-        terrainDecoding();
-        floorColours();
-        underlayAndShapes();
-        bridgesAndHiddenTiles();
-        blendWindowAcrossBorders();
-        wallsAndScenery();
-        spritesAcrossBorders();
-        cacheBounds();
-        viewGeometry();
-        viewInput();
-        viewComposition();
-        buttonLayout();
-        inputOwnership();
-        realCache();
-        System.out.println("WorldMapTest passed");
+        try (ClientConfigurationFixture ignored = ClientConfigurationFixture.install()) {
+            terrainDecoding();
+            floorColours();
+            underlayAndShapes();
+            bridgesAndHiddenTiles();
+            blendWindowAcrossBorders();
+            wallsAndScenery();
+            spritesAcrossBorders();
+            cacheBounds();
+            viewGeometry();
+            viewInput();
+            viewComposition();
+            buttonLayout();
+            inputOwnership();
+            realCache();
+            System.out.println("WorldMapTest passed");
+        }
     }
 
     private static void terrainDecoding() {

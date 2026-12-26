@@ -1,3 +1,5 @@
+import luna.ClientConfigurationFixture;
+
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,10 +31,12 @@ public final class GpuPerformanceTest {
     private record Stage(String name, int samples, double totalMs) { }
 
     public static void main(String[] args) throws Exception {
-        stages();
-        settingsText();
-        GpuTests.run("The part of GpuPerformanceTest that draws", GpuPerformanceTest::drawing);
-        System.out.println("GpuPerformanceTest passed");
+        try (ClientConfigurationFixture ignored = ClientConfigurationFixture.install()) {
+            stages();
+            settingsText();
+            GpuTests.run("The part of GpuPerformanceTest that draws", GpuPerformanceTest::drawing);
+            System.out.println("GpuPerformanceTest passed");
+        }
     }
 
     private static void stages() {

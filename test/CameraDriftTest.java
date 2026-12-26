@@ -1,3 +1,5 @@
+import luna.ClientConfigurationFixture;
+
 import java.lang.reflect.Field;
 
 /**
@@ -9,10 +11,12 @@ public final class CameraDriftTest {
     private static final int CYCLES = 5_000;
 
     public static void main(String[] args) throws Exception {
-        check(!client.CAMERA_DRIFT, "the drift is off");
-        newSessionFacesNorth();
-        offsetsStayZero();
-        System.out.println("CameraDriftTest passed");
+        try (ClientConfigurationFixture ignored = ClientConfigurationFixture.install()) {
+            check(!client.CAMERA_DRIFT, "the drift is off");
+            newSessionFacesNorth();
+            offsetsStayZero();
+            System.out.println("CameraDriftTest passed");
+        }
     }
 
     private static void newSessionFacesNorth() throws Exception {

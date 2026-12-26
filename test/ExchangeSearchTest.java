@@ -1,3 +1,5 @@
+import luna.ClientConfigurationFixture;
+
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
 import java.util.List;
@@ -19,15 +21,17 @@ public final class ExchangeSearchTest {
     private static final int[] LISTED = {1, 2, 3, 4, 5, 6, 7, 8, 9};
 
     public static void main(String[] args) throws Exception {
-        listOfTheCache();
-        itemsPastTheCache();
-        order();
-        typing();
-        lastSearch();
-        places();
-        names();
-        prompts();
-        System.out.println("ExchangeSearchTest passed");
+        try (ClientConfigurationFixture ignored = ClientConfigurationFixture.install()) {
+            listOfTheCache();
+            itemsPastTheCache();
+            order();
+            typing();
+            lastSearch();
+            places();
+            names();
+            prompts();
+            System.out.println("ExchangeSearchTest passed");
+        }
     }
 
     private static void listOfTheCache() {
