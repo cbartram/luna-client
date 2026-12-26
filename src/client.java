@@ -101,6 +101,7 @@ public class client extends JagApplet {
     private static final GpuCamera GPU_CAMERA = new GpuCamera();
     /** The world around the scene for the far draw distance. */
     FarRingLifecycle farRing = new FarRingLifecycle(this::buildFarRing, System::nanoTime);
+    WaterShores waterShores = new WaterShores(this::buildShores);
     /** The room for a message in the chatbox, which starts four pixels from the edge and has a shadow of one, in pixels. */
     static final int CHAT_TEXT_WIDTH = ClientLayout.CHAT_MESSAGES_WIDTH - 5;
     private static final int MAX_GPU_NOTICE_LINES = 4;
@@ -1195,6 +1196,13 @@ public class client extends JagApplet {
     void setRemoveColorBanding(boolean enabled) {
         if (settings.removeColorBanding == enabled) return;
         settings.removeColorBanding = enabled;
+        settings.save();
+    }
+
+    /** Lets the GPU renderer draw water with waves and a depth from the next frame on, and saves the choice. */
+    void setDetailedWater(boolean enabled) {
+        if (settings.detailedWater == enabled) return;
+        settings.detailedWater = enabled;
         settings.save();
     }
 
@@ -10591,6 +10599,7 @@ public class client extends JagApplet {
             method49(383);
             sceneGraph.method241((byte) 7);
             farRing.drop();
+            waterShores.drop();
             System.gc();
             for (int plane = 0; plane < 4; plane++)
                 clippingPlanes[plane].clear();
@@ -10774,6 +10783,13 @@ public class client extends JagApplet {
     private int farDistance() {
         return FarRingLifecycle.wantedDistance(isLoggedIn, layout.resizable, settings.gpuRenderer, GpuRenderer.available(),
                 settings.farDrawDistance, Region.lowMemory, aBoolean1163, aBoolean1067);
+    }
+
+    /** Finds the shores of the scene and of this many tiles around it. */
+    ShoreMap buildShores(int padding) {
+        if (aBoolean1163)
+            return ShoreMap.ofScene(sceneGraph, topLeftTileX, topLeftTileY);
+        return ShoreMap.ofMap(new FarSceneFiles(stores[4], stores[1], fileFetcher), chunkX, chunkY, padding);
     }
 
     /** Builds the world this many tiles around the scene from the files of the cache. */
@@ -15533,6 +15549,9 @@ public class client extends JagApplet {
         GPU_CAMERA.fogDepth = settings.fogDepth;
         GPU_CAMERA.skyColour = GPU_CAMERA.ringDistance == 0 ? FarSky.BLACK
                 : FarSky.colour(topLeftTileY + (thisPlayer.unitY >> 7), settings.skyColour);
+        GPU_CAMERA.detailedWater = settings.gpuRenderer && settings.detailedWater && GpuRenderer.available()
+                && waterShores.ready(GPU_CAMERA.ringDistance);
+        GPU_CAMERA.waterSeconds = System.nanoTime() / 1e9;
         return GPU_CAMERA;
     }
 

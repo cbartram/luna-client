@@ -40,6 +40,20 @@ final class GpuRenderer {
 
     /** Outlives the backend, because the client builds it before there is one and keeps it when one is closed. */
     private static FarRing farRing;
+    /** Outlives the backend like the ring. */
+    private static ShoreMap shores;
+
+    /** {@link GpuCamera#detailedWater} of this pass. */
+    private static boolean detailedWater;
+    /** Whether the triangles that come next are ground, and then whether it is level, and the height of it if so. */
+    private static boolean ground;
+    private static boolean level;
+    private static int groundHeight;
+    /** Three points on the plane of the next triangle of the ground, see {@link #groundPlane}. */
+    private static final int[] plane = new int[9];
+    /** Whether the triangles that come next are of a fountain, or of the drops that lie on a waterfall. */
+    private static boolean fountain;
+    private static boolean dropsOnFall;
 
     private GpuRenderer() {
     }
@@ -130,7 +144,8 @@ final class GpuRenderer {
      *
      * @param samples the wanted samples per pixel, 0 for no anti aliasing.
      * @param removeBanding whether the shades of a face run into each other without visible steps.
-     * @param camera from where the pass sees the world. It is read when the pass ends.
+     * @param camera from where the pass sees the world. It is read when the pass ends, apart from
+     *         {@link GpuCamera#detailedWater}, which has to be set before the first triangle.
      * @return false if the caller has to draw in software.
      */
     static boolean begin(int width, int height, int samples, boolean removeBanding, GpuCamera camera) {
@@ -143,6 +158,7 @@ final class GpuRenderer {
         GpuRenderer.samples = samples;
         GpuRenderer.removeBanding = removeBanding;
         GpuRenderer.camera = camera;
+        detailedWater = camera != null && camera.detailedWater;
         recording = recorder;
         return true;
     }
@@ -166,6 +182,7 @@ final class GpuRenderer {
             if (verdict.level() == GpuSupport.Level.UNTESTED) notice = "The GPU renderer is on. " + verdict.reason();
         }
         if (farRing != null) backend.setFarRing(farRing);
+        if (shores != null) backend.setShores(shores);
         return true;
     }
 
@@ -184,12 +201,24 @@ final class GpuRenderer {
         if (recording == null) return false;
         if (failure == null && !leavingOut) {
             try {
-                recording.gouraud(yA, yB, yC, xA, xB, xC, cA, cB, cC, ThreeDimensionalCanvas.anInt1531);
+                if (ground && detailedWater && WaterLook.isFall(cA) && WaterLook.isFall(cB) && WaterLook.isFall(cC))
+                    fall(yA, yB, yC, xA, xB, xC, WaterLook.fallShade(cA), WaterLook.fallShade(cB),
+                            WaterLook.fallShade(cC));
+                else
+                    recording.gouraud(yA, yB, yC, xA, xB, xC, cA, cB, cC, ThreeDimensionalCanvas.anInt1531);
             } catch (RuntimeException | Error thrown) {
                 failure = thrown;
             }
         }
         return true;
+    }
+
+    private static void fall(int yA, int yB, int yC, int xA, int xB, int xC, int shadeA, int shadeB, int shadeC) {
+        if (level)
+            recording.levelWater(yA, yB, yC, xA, xB, xC, shadeA, shadeB, shadeC, WaterLook.FALL, groundHeight);
+        else
+            recording.slopingWater(yA, yB, yC, xA, xB, xC, shadeA, shadeB, shadeC, plane[0], plane[1], plane[2], plane[3],
+                    plane[4], plane[5], plane[6], plane[7], plane[8], WaterLook.FALL);
     }
 
     /**
@@ -217,7 +246,19 @@ final class GpuRenderer {
         if (failure == null && !leavingOut) {
             try {
                 textureUsed(texture);
-                recording.texture(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ, texture);
+                boolean drifting = !ground && texture == WaterLook.DRIFTING_TEXTURE;
+                boolean spray = fountain && texture == WaterLook.DROPS_TEXTURE;
+                if (dropsOnFall && texture == WaterLook.DROPS_TEXTURE) return true;
+                if (detailedWater && ground && level && WaterLook.isGround(texture))
+                    recording.levelWater(yA, yB, yC, xA, xB, xC, cA, cB, cC, texture, groundHeight);
+                else if (detailedWater && (ground && WaterLook.isGround(texture) || drifting))
+                    recording.slopingWater(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ,
+                            drifting ? WaterLook.SEA : texture);
+                else if (detailedWater && (spray || !ground && texture == WaterLook.SEA))
+                    recording.texturedWater(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ,
+                            spray ? WaterLook.SPRAY : WaterLook.BASIN);
+                else
+                    recording.texture(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ, texture);
             } catch (RuntimeException | Error thrown) {
                 failure = thrown;
             }
@@ -230,6 +271,57 @@ final class GpuRenderer {
      */
     static void leaveOut(boolean leaveOut) {
         leavingOut = leaveOut;
+    }
+
+    /**
+     * Says that the triangles that come next are the ground of a tile, until {@link #groundEnds}. Only there water is as
+     * wide as the world: the same texture is also on sinks and fountains.
+     *
+     * @param heights the height of each corner of the tiles on the plane, by x and y.
+     */
+    static void groundStarts(int[][] heights, int x, int y) {
+        if (recording == null) return;
+        ground = true;
+        groundHeight = heights[x][y];
+        level = groundHeight == heights[x + 1][y] && groundHeight == heights[x][y + 1]
+                && groundHeight == heights[x + 1][y + 1];
+    }
+
+    static void groundEnds() {
+        ground = false;
+    }
+
+    /** Whether the ground needs {@link #groundPlane} for its triangles without a texture, too. */
+    static boolean needsGroundPlanes() {
+        return ground && detailedWater && !level;
+    }
+
+    /**
+     * Says where the next triangle of the ground lies, with three points in camera space as {@link #texture} takes them. A
+     * waterfall has no texture that would say so.
+     */
+    static void groundPlane(int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ) {
+        if (!needsGroundPlanes()) return;
+        plane[0] = pX;
+        plane[1] = mX;
+        plane[2] = nX;
+        plane[3] = pY;
+        plane[4] = mY;
+        plane[5] = nY;
+        plane[6] = pZ;
+        plane[7] = mZ;
+        plane[8] = nZ;
+    }
+
+    /**
+     * Says that the triangles that come next are of an object, until the next call.
+     *
+     * @param objectId the object, or -1 for something else.
+     */
+    static void sceneryStarts(int objectId) {
+        boolean wanted = recording != null && detailedWater;
+        fountain = wanted && WaterLook.isFountain(objectId);
+        dropsOnFall = wanted && WaterLook.isDropsOnFall(objectId);
     }
 
     /**
@@ -288,6 +380,10 @@ final class GpuRenderer {
     static void abort() {
         recording = null;
         leavingOut = false;
+        detailedWater = false;
+        ground = false;
+        fountain = false;
+        dropsOnFall = false;
         failure = null;
     }
 
@@ -298,6 +394,7 @@ final class GpuRenderer {
     static void disable(String reason) {
         Throwable thrown = close();
         farRing = null;
+        shores = null;
         if (disabled != null) return;
         // The log of a driver can have several lines.
         disabled = reason == null ? "The GPU renderer failed without giving a reason."
@@ -379,11 +476,22 @@ final class GpuRenderer {
     }
 
     /**
+     * Gives the backend the shores of the world around the scene, or takes them away. Kept and forgotten like the ring.
+     *
+     * @param shores the shores, or null for none.
+     */
+    static void setShores(ShoreMap shores) {
+        GpuRenderer.shores = disabled == null ? shores : null;
+        if (backend != null) backend.setShores(shores);
+    }
+
+    /**
      * Frees everything when the client closes. Can be called more than once, and without a backend.
      */
     static void shutdown() {
         release();
         farRing = null;
+        shores = null;
     }
 
     /**
@@ -393,6 +501,7 @@ final class GpuRenderer {
         abort();
         GpuRenderer.backend = backend;
         farRing = null;
+        shores = null;
         opener = null;
         started = backend != null;
         recorder = null;

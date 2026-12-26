@@ -92,7 +92,7 @@ the fixed or resizable layout, and a button for each category:
 | Display | Layout, Window mode (windowed, no border or fullscreen), UI scaling (100%, 125% or 150% in resizable mode), Reset window size, Brightness, Hide roofs, Draw distance, Frame limit, Show FPS, Supersampling, Render threads, GPU renderer |
 | Interfaces | Status orbs, Transparent chatbox, Click through chatbox, Chatbox shadow, Transparent side panel, XP drops, XP drop setup, Skill XP tooltips, Newer sprites, Newer models |
 | Overlays | True tile, Tile marks, Object marks, NPC area, NPC south west tile, NPC outline |
-| GPU (from GPU renderer on the Display page) | GPU renderer, Anti aliasing (off, 2x, 4x, 8x or 16x), Remove color banding, and which GPU draws the world or why none does |
+| GPU (from GPU renderer on the Display page) | GPU renderer, Anti aliasing (off, 2x, 4x, 8x or 16x), Remove color banding, Detailed water, and which GPU draws the world or why none does |
 | XP drops (from XP drop setup) | Show XP drops, Group XP drops (one drop per tick), Position (right, centre or left of the game view), Text size, Speed, Colour, Skill icons |
 | Audio | Music volume, Sound effects, Title screen music |
 | Chat | Chat effects, Split private chat, Colored messages |
@@ -115,8 +115,12 @@ The GPU renderer draws the world with OpenGL on the graphics card instead of the
 needs Windows or Linux and a driver with OpenGL 3.3. Only an NVIDIA card on Windows was tested; with
 another make the client says so once in the chat. Anti aliasing smooths the edges in the world, except those of holes
 inside a texture, such as in fences and leaves. Remove color banding (off by default) blends the visible steps in the
-shading of ground, walls, models and textures into smooth gradients; it only works while the GPU renderer is on. While
-the GPU renderer is on it takes the place of Supersampling, which does nothing then, and neither does Render threads.
+shading of ground, walls, models and textures into smooth gradients; it only works while the GPU renderer is on.
+Detailed water (off by default in released clients) draws the sea, rivers and ponds clear over sand at the shore,
+turquoise further out and blue at sea, with drifting waves and foam, instead of their texture. Waterfalls run down their
+slope, fountains and basins move, and swamps are murky. It needs the GPU renderer as well.
+While the GPU renderer is on it takes the place of Supersampling, which does nothing then, and neither does Render
+threads.
 If the renderer fails, the client draws with the processor until you start it again, and the GPU page says why. If the
 client does not start or shows no world with it, set `gpuRenderer=false` in `client.properties`.
 

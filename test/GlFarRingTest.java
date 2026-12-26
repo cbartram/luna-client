@@ -1194,9 +1194,12 @@ public final class GlFarRingTest {
                 int tiles = at + FarRing.FOOTPRINT_OFFSET;
                 builder.scenery(logicalPlane, arrayPlane, vertices.getShort(tiles), vertices.getShort(tiles + 2),
                         vertices.getShort(tiles + 4), vertices.getShort(tiles + 6));
-                // The two bits of each as a number from -1 to 1.
-                builder.decoration(face << 30 - FarRing.LOOKS_X_SHIFT >> 30, face << 30 - FarRing.LOOKS_Y_SHIFT >> 30,
-                        face >> FarRing.FORWARD_SHIFT & FarRing.FORWARD_MASK);
+                if ((face & FarRing.DROPS_BIT) != 0)
+                    builder.drops((face & FarRing.ON_FALL_BIT) != 0);
+                else
+                    // The two bits of each as a number from -1 to 1.
+                    builder.decoration(face << 30 - FarRing.LOOKS_X_SHIFT >> 30,
+                            face << 30 - FarRing.LOOKS_Y_SHIFT >> 30, face >> FarRing.FORWARD_SHIFT & FarRing.FORWARD_MASK);
             }
             int data = vertices.getInt(at + FarRing.DATA_OFFSET);
             int transparency = face >> FarRing.TRANSPARENCY_SHIFT & FarRing.TRANSPARENCY_MASK;

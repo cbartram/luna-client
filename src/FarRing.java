@@ -30,7 +30,8 @@ import java.util.Set;
  * the scene, which a bridge makes a different one. Bits 16 to 19: the priority of the face in its model, 0 for
  * terrain. Bits 20 and 21, and 22 and 23: the way a decoration on a wall looks along the world x and the world y, each as
  * a number of two bits from -1 to 1. Bits 24 to 30: how many units it has to come forward to be in front of that wall. All
- * of these are 0 for everything else.</td></tr>
+ * of these are 0 for everything else. Bit 31: set for objects with drops of water, and then bit 20 is set for
+ * {@link WaterLook#isDropsOnFall} and not for {@link WaterLook#isFountain}. Neither ever hangs on a wall.</td></tr>
  * <tr><td>{@value #TEXEL_OFFSET}</td><td>two floats</td><td>Texture: u and v in texels, 0 to 128 over the texture. Others:
  * 0.</td></tr>
  * <tr><td>{@value #FOOTPRINT_OFFSET}</td><td>four shorts</td><td>Scenery: the world tiles its object stands on, as the
@@ -68,6 +69,8 @@ final class FarRing {
     static final int LOOKS_MASK = 0x3;
     static final int FORWARD_SHIFT = 24;
     static final int FORWARD_MASK = 0x7f;
+    static final int DROPS_BIT = 1 << 31;
+    static final int ON_FALL_BIT = 1 << LOOKS_X_SHIFT;
 
     /** The tiles along one side of a chunk. */
     static final int CHUNK_TILES = 8;
@@ -230,6 +233,19 @@ final class FarRing {
                 throw new IllegalArgumentException("A decoration cannot come forward by " + forward);
             owner = owner & (1 << LOOKS_X_SHIFT) - 1 | (lookX & LOOKS_MASK) << LOOKS_X_SHIFT
                     | (lookY & LOOKS_MASK) << LOOKS_Y_SHIFT | forward << FORWARD_SHIFT;
+            return this;
+        }
+
+        /**
+         * Says that the object has drops of water. Has to come after {@link #scenery}, and the next call of that or of
+         * {@link #terrain} ends it.
+         *
+         * @param onFall whether they lie on a waterfall instead of falling from a fountain.
+         */
+        Builder drops(boolean onFall) {
+            requireCompleteFace();
+            if (owner == -1 || (owner & SCENERY_BIT) == 0) throw new IllegalStateException("There is no object with drops.");
+            owner = owner & (1 << LOOKS_X_SHIFT) - 1 | DROPS_BIT | (onFall ? ON_FALL_BIT : 0);
             return this;
         }
 

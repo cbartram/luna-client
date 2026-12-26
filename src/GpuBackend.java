@@ -62,6 +62,17 @@ interface GpuBackend {
     void setFarRing(FarRing ring);
 
     /**
+     * Gives the backend the shores of the world around the scene, for pictures with {@link GpuCamera#detailedWater}. Takes
+     * effect in the next {@link #draw} and costs next to nothing until then. A backend that draws no such water has nothing
+     * to do.
+     *
+     * @param shores the shores for all pictures from now on, or null for none, and then the camera may not ask for that
+     *         water.
+     */
+    default void setShores(ShoreMap shores) {
+    }
+
+    /**
      * Tells the backend that the pixels of one texture changed. Takes effect in the next {@link #draw} and costs next to
      * nothing until then, so it may be called at any time and for textures that are never drawn.
      *

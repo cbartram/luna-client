@@ -14,6 +14,7 @@ public final class GpuTriangleStreamTest {
     private static final int GOURAUD = 0;
     private static final int FLAT = 1;
     private static final int TEXTURE = 2;
+    private static final int WATER = 3;
 
     public static void main(String[] args) {
         int previousTransparency = ThreeDimensionalCanvas.anInt1531;
@@ -27,6 +28,7 @@ public final class GpuTriangleStreamTest {
             handComputedBasis();
             largeBasis();
             basisPlacesTexture();
+            water();
             growth();
             views();
             reuse();
@@ -43,7 +45,8 @@ public final class GpuTriangleStreamTest {
                         && GpuTriangleStream.FACE_OFFSET == 16 && GpuTriangleStream.BASIS_FLOATS == 9,
                 "the layout constants match the documented layout");
         check(GpuTriangleStream.GOURAUD == GOURAUD && GpuTriangleStream.FLAT == FLAT
-                        && GpuTriangleStream.TEXTURE == TEXTURE && GpuTriangleStream.KIND_MASK == 3
+                        && GpuTriangleStream.TEXTURE == TEXTURE && GpuTriangleStream.WATER == WATER
+                        && GpuTriangleStream.KIND_MASK == 3
                         && GpuTriangleStream.TRANSPARENCY_SHIFT == 2 && GpuTriangleStream.TRANSPARENCY_MASK == 0x1ff
                         && GpuTriangleStream.BASIS_SHIFT == 11,
                 "the face bits match the documented layout");
@@ -318,6 +321,43 @@ public final class GpuTriangleStreamTest {
                     + vertices.getFloat(at + 4) + ", value " + vertices.getFloat(at + 8) + ", data "
                     + vertices.getInt(at + 12) + ", kind " + (face & 3) + ", transparency " + (face >>> 2 & 0x1ff)
                     + ", basis " + (face >>> 11));
+    }
+
+    /** Level water has its height. For a slope the documented formula gives the points it was recorded with. */
+    private static void water() {
+        int[] p = {-120, 80, 600};
+        int[] m = {200, 60, 700};
+        int[] n = {-90, -230, 650};
+        GpuTriangleStream stream = new GpuTriangleStream();
+        stream.texture(0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 2, 2, 6, 9, 3, 8, 7, 0);
+        stream.levelWater(1, 2, 3, 10, 20, 30, 40, 50, 60, 1, -176);
+        stream.slopingWater(4, 5, 6, 70, 80, 90, 7, 8, 9, p[0], m[0], n[0], p[1], m[1], n[1], p[2], m[2], n[2], 1);
+        check(stream.triangles() == 3 && stream.bases().remaining() == 27, "water has a basis too");
+        vertex(stream, 3, 10, 1, 40, 1, WATER, 0, 1);
+        vertex(stream, 5, 30, 3, 60, 1, WATER, 0, 1);
+        vertex(stream, 7, 80, 5, 8, 1, WATER, 0, 2);
+        basis(stream, 1, 1, -176, 0, 0, 0, 0, 0, 0, 0);
+        FloatBuffer bases = stream.bases();
+        check(bases.get(18) == 0, "the slope is not level");
+        for (int[] point : new int[][] {p, m, n}) {
+            double scale = 512.0 / point[2];
+            double[] d = {point[0] * scale, point[1] * scale, 512};
+            double far = bases.get(23) / dot(bases, 20, d);
+            for (int axis = 0; axis < 3; axis++)
+                check(Math.abs(d[axis] * far - point[axis]) < 1e-2, "the line of sight meets the slope at "
+                        + d[axis] * far + " instead of " + point[axis]);
+        }
+        // Water in a basin has its place in the texture, with the vectors of a textured triangle.
+        stream.clear();
+        stream.texturedWater(1, 2, 3, 10, 20, 30, 40, 50, 60, 1, 4, 2, 2, 6, 9, 3, 8, 7, WaterLook.BASIN);
+        vertex(stream, 0, 10, 1, 40, WaterLook.BASIN, WATER, 0, 0);
+        basis(stream, 0, 13, 1, -5, -2, 4, -2, -19, -7, 17);
+        // After a longer use the numbers of an earlier frame must not be left over.
+        stream.clear();
+        stream.texture(0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 4, 2, 2, 6, 9, 3, 8, 7, 0);
+        stream.clear();
+        stream.levelWater(1, 2, 3, 10, 20, 30, 40, 50, 60, 1, 8);
+        basis(stream, 0, 1, 8, 0, 0, 0, 0, 0, 0, 0);
     }
 
     private static void basis(GpuTriangleStream stream, int basis, float... expected) {

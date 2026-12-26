@@ -30,6 +30,7 @@ final class FarSceneCache implements AutoCloseable {
         game.fileFetcher = fetcher;
         game.layout = ClientLayout.create(false, client.REGULAR_WIDTH, client.REGULAR_HEIGHT);
         game.farRing = new FarRingLifecycle(game::buildFarRing, System::nanoTime);
+        game.waterShores = new WaterShores(game::buildShores);
         fetcher.init(new Archive(stores[0].get(5)), game);
         Model.init(fetcher.method340(0), fetcher);
         Archive config = new Archive(stores[0].get(2));

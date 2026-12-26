@@ -20,11 +20,11 @@ import java.nio.FloatBuffer;
  * <tr><td>{@value #POSITION_OFFSET}</td><td>two floats</td><td>x, then y</td></tr>
  * <tr><td>{@value #VALUE_OFFSET}</td><td>float</td><td>The value to interpolate. Gouraud: the index into the palette
  * {@link ThreeDimensionalCanvas#anIntArray1548}. Texture: the shade, 0 to 127, darker as it grows. Flat: 0.</td></tr>
- * <tr><td>{@value #DATA_OFFSET}</td><td>int</td><td>Flat: the colour, 0xRRGGBB. Texture: the texture id. Gouraud:
- * 0.</td></tr>
- * <tr><td>{@value #FACE_OFFSET}</td><td>unsigned int</td><td>Bits 0 and 1: the kind, {@link #GOURAUD}, {@link #FLAT} or
- * {@link #TEXTURE}. Bits 2 to 10: the transparency, 0 (opaque) to 256 (invisible). Bits 11 to 31: the triangle's basis
- * index, 0 unless it is textured.</td></tr>
+ * <tr><td>{@value #DATA_OFFSET}</td><td>int</td><td>Flat: the colour, 0xRRGGBB. Texture: the texture id. Water:
+ * which kind it is, a number of {@link WaterLook}. Gouraud: 0.</td></tr>
+ * <tr><td>{@value #FACE_OFFSET}</td><td>unsigned int</td><td>Bits 0 and 1: the kind, {@link #GOURAUD}, {@link #FLAT},
+ * {@link #TEXTURE} or {@link #WATER}. Bits 2 to 10: the transparency, 0 (opaque) to 256 (invisible). Bits 11 to 31: the
+ * triangle's basis index, 0 unless it is textured or water.</td></tr>
  * </table>
  * The two ints are the same for all three vertices of a triangle, so it does not matter which vertex a flat varying
  * takes them from.
@@ -37,6 +37,11 @@ import java.nio.FloatBuffer;
  * {@code d = (x - centreX, y - centreY, projectionScale)} gives the texel {@code u = 128 * dot(A, d) / dot(C, d)} and
  * {@code v = 128 * dot(B, d) / dot(C, d)}. A shader for OpenGL 3.3 can read them from a buffer texture as single floats
  * ({@code GL_R32F}); texels of three floats need a newer version.
+ *
+ * <p>Water has its place in the world instead, in as many floats. The first is 1 if it is level, and then the second is its
+ * height. Otherwise the first is 0, and the third to the fifth are {@code C}, and the sixth is {@code dot(C, P)}, so the
+ * line of sight {@code d} meets it at {@code d * dot(C, P) / dot(C, d)} in camera space. Only {@link WaterLook#SPRAY} and
+ * {@link WaterLook#BASIN} are drawn by their place in the texture, and have the three vectors that give it.</p>
  *
  * <p>Both buffers are direct and kept between frames. They double when they are full, so a frame that is no larger than
  * an earlier one allocates nothing. If growing fails, the triangle that needed it is missing and everything recorded
@@ -51,6 +56,8 @@ final class GpuTriangleStream {
     static final int FLAT = 1;
     /** The kind of a textured triangle. */
     static final int TEXTURE = 2;
+    /** The kind of a triangle of water that is not drawn with its texture. */
+    static final int WATER = 3;
 
     static final int VERTEX_BYTES = 20;
     static final int POSITION_OFFSET = 0;
@@ -126,10 +133,23 @@ final class GpuTriangleStream {
      */
     void texture(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC,
             int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ, int texture) {
-        if (textured == MAX_BASES) throw new IllegalStateException("More than " + MAX_BASES + " textured triangles.");
-        int at = textured * BASIS_FLOATS;
-        if (at == bases.capacity()) growBases();
-        triangle(yA, yB, yC, xA, xB, xC, cA, cB, cC, texture, face(TEXTURE, 0, textured));
+        placed(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ, texture, TEXTURE);
+    }
+
+    /**
+     * Records a triangle of water whose waves hang on its texture, with the arguments of {@link #texture}.
+     *
+     * @param look {@link WaterLook#SPRAY} or {@link WaterLook#BASIN}.
+     */
+    void texturedWater(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC,
+            int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ, int look) {
+        placed(yA, yB, yC, xA, xB, xC, cA, cB, cC, pX, mX, nX, pY, mY, nY, pZ, mZ, nZ, look, WATER);
+    }
+
+    private void placed(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC,
+            int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ, int data, int kind) {
+        int at = nextBasis();
+        triangle(yA, yB, yC, xA, xB, xC, cA, cB, cC, data, face(kind, 0, textured));
         long mx = (long) pX - mX;
         long my = (long) pY - mY;
         long mz = (long) pZ - mZ;
@@ -143,6 +163,44 @@ final class GpuTriangleStream {
     }
 
     /**
+     * Records a triangle of level water, with the shade of its corners.
+     *
+     * @param look the kind of water, a number of {@link WaterLook}.
+     * @param height the height of the surface, which grows downwards.
+     */
+    void levelWater(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC, int look, int height) {
+        int at = nextBasis();
+        triangle(yA, yB, yC, xA, xB, xC, cA, cB, cC, look, face(WATER, 0, textured));
+        for (int index = 0; index < BASIS_FLOATS; index++) bases.put(at + index, 0);
+        bases.put(at, 1);
+        bases.put(at + 1, height);
+        textured++;
+    }
+
+    /**
+     * Records a triangle of water that runs down a slope, with the arguments of {@link #texture}, whose three points lie
+     * on its plane.
+     */
+    void slopingWater(int yA, int yB, int yC, int xA, int xB, int xC, int cA, int cB, int cC,
+            int pX, int mX, int nX, int pY, int mY, int nY, int pZ, int mZ, int nZ, int look) {
+        int at = nextBasis();
+        triangle(yA, yB, yC, xA, xB, xC, cA, cB, cC, look, face(WATER, 0, textured));
+        for (int index = 0; index < BASIS_FLOATS; index++) bases.put(at + index, 0);
+        cross(at + 2, (long) nX - pX, (long) nY - pY, (long) nZ - pZ, (long) pX - mX, (long) pY - mY,
+                (long) pZ - mZ);
+        bases.put(at + 5, bases.get(at + 2) * pX + bases.get(at + 3) * pY + bases.get(at + 4) * pZ);
+        textured++;
+    }
+
+    /** Makes room for the basis of the next triangle and says where it starts. */
+    private int nextBasis() {
+        if (textured == MAX_BASES) throw new IllegalStateException("More than " + MAX_BASES + " textured triangles.");
+        int at = textured * BASIS_FLOATS;
+        if (at == bases.capacity()) growBases();
+        return at;
+    }
+
+    /**
      * The recorded vertices from position to limit, ready to upload. The same view is returned until the buffer grows,
      * and its content is valid until the next triangle is recorded or {@link #clear()} is called. Moving its position
      * does not disturb the recording.
@@ -152,7 +210,8 @@ final class GpuTriangleStream {
     }
 
     /**
-     * The bases of the recorded textured triangles from position to limit, under the same terms as {@link #vertices()}.
+     * The bases of the recorded triangles with a texture or of water from position to limit, under the same terms as
+     * {@link #vertices()}.
      */
     FloatBuffer bases() {
         return recordedBases.clear().limit(textured * BASIS_FLOATS);

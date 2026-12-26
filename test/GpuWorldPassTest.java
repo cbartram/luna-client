@@ -269,6 +269,7 @@ public final class GpuWorldPassTest {
         check(GpuRenderer.status().contains("NVIDIA Fake") && GpuRenderer.status().contains("3.3.0"),
                 "the status names the GPU: " + GpuRenderer.status());
         camera(opened.get(0));
+        water(opened.get(0));
         client.settings.gpuRenderer = false;
         frame(false);
         check(opened.get(0).closed == 1 && GpuRenderer.available() && GpuRenderer.takeNotice() == null,
@@ -302,6 +303,80 @@ public final class GpuWorldPassTest {
         set("anInt1219", PITCH);
         set("anInt1220", 0);
         game.topLeftTileY = 3176;
+    }
+
+    /** Only the ground's own water texture becomes water, only while there are shores, and they are made once a scene. */
+    private static void water(FakeBackend backend) {
+        int water = 1 << GpuTriangleStream.WATER;
+        // In low memory mode the ground has the average colour of its texture, so there is no water to replace.
+        boolean lowMemory = SceneGraph.lowMemory;
+        SceneGraph.lowMemory = false;
+        List<Integer> made = new ArrayList<>();
+        RuntimeException[] failure = new RuntimeException[1];
+        game.waterShores = new WaterShores(padding -> {
+            made.add(padding);
+            if (failure[0] != null) throw failure[0];
+            return ShoreMap.ofScene(scene, 3168, 3176);
+        });
+        game.drawWorldScene(0);
+        check(made.isEmpty() && !backend.detailedWater, "nobody looks for shores while the setting is off");
+        client.settings.detailedWater = true;
+        game.drawWorldScene(0);
+        game.drawWorldScene(0);
+        check(made.equals(List.of(0)) && backend.detailedWater && backend.shores != null, "the shores are made once: " + made);
+        check((backend.kinds & water) == 0, "another texture stays a texture");
+        int triangles = backend.triangles;
+        pond(WATER, WaterLook.SEA);
+        game.drawWorldScene(0);
+        check((backend.kinds & water) != 0 && backend.triangles == triangles, "the pond is water now: kinds "
+                + backend.kinds + ", " + backend.triangles + " triangles instead of " + triangles);
+        client.settings.detailedWater = false;
+        game.drawWorldScene(0);
+        check((backend.kinds & water) == 0 && !backend.detailedWater && backend.triangles == triangles,
+                "without the setting it is a texture again");
+        falls(backend, water, triangles);
+        client.settings.detailedWater = true;
+        game.waterShores.drop();
+        check(backend.shores == null, "a new scene forgets the shores");
+        failure[0] = new IllegalStateException("no files");
+        List<String> errors = errorsOf(() -> {
+            game.drawWorldScene(0);
+            game.drawWorldScene(0);
+        });
+        check(made.size() == 2 && errors.size() == 1 && errors.get(0).contains("no files") && !backend.detailedWater
+                && (backend.kinds & water) == 0, "without shores the pond keeps its texture, and it says so once: " + errors);
+        failure[0] = null;
+        game.waterShores.drop();
+        game.drawWorldScene(0);
+        check(made.size() == 3 && backend.detailedWater, "the next scene tries again");
+        pond(WaterLook.SEA, WATER);
+        client.settings.detailedWater = false;
+        SceneGraph.lowMemory = lowMemory;
+    }
+
+    /** Sloping ground in the colour of a waterfall is water without a texture, and in any other colour it is not. */
+    private static void falls(FakeBackend backend, int water, int triangles) {
+        pond(WaterLook.SEA, WATER);
+        ScenegraphMember3 dry = scene.tiles[0][50][49].class3;
+        for (int hue : new int[] {WaterLook.FALL_HUE, WaterLook.FALL_HUE + 1}) {
+            int colour = hue << 7 | 40;
+            scene.tiles[0][50][49].class3 = new ScenegraphMember3(colour, colour + 9, colour + 4, colour + 13, -1, 0, false);
+            for (boolean wanted : new boolean[] {true, false}) {
+                client.settings.detailedWater = wanted;
+                game.drawWorldScene(0);
+                boolean expected = wanted && hue == WaterLook.FALL_HUE;
+                check((backend.kinds & water) != 0 == expected && backend.triangles == triangles,
+                        "hue " + hue + " is water: " + expected + ", " + backend.kinds + " with " + backend.triangles);
+            }
+        }
+        scene.tiles[0][50][49].class3 = dry;
+        pond(WATER, WaterLook.SEA);
+    }
+
+    private static void pond(int from, int to) {
+        for (Tile[] row : scene.tiles[0])
+            for (Tile tile : row)
+                if (tile != null && tile.class3 != null && tile.class3.anInt99 == from) tile.class3.anInt99 = to;
     }
 
     /** A whole frame of a player in the world, from the client's own start of it. */
@@ -716,6 +791,8 @@ public final class GpuWorldPassTest {
         private int kinds;
         private int samples;
         private boolean removeBanding;
+        private boolean detailedWater;
+        private ShoreMap shores;
         private int answered;
         private int closed;
         /** What the last picture was drawn with: the camera's position, angles, plane and scene. */
@@ -769,6 +846,7 @@ public final class GpuWorldPassTest {
                         + GpuTriangleStream.FACE_OFFSET) & GpuTriangleStream.KIND_MASK);
             this.samples = samples;
             this.removeBanding = removeBanding;
+            detailedWater = camera.detailedWater;
             this.camera = List.of(camera.x, camera.height, camera.y, camera.yaw, camera.pitch, camera.renderPlane,
                     camera.baseX, camera.baseY);
             Arrays.fill(target, 0, width * height, PICTURE);
@@ -776,6 +854,11 @@ public final class GpuWorldPassTest {
 
         @Override
         public void setFarRing(FarRing ring) {
+        }
+
+        @Override
+        public void setShores(ShoreMap shores) {
+            this.shores = shores;
         }
 
         @Override

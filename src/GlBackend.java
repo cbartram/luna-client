@@ -42,7 +42,8 @@ final class GlBackend implements GpuBackend {
 
     private static final String HEADER = "#version 330 core\n"
             + "const int GOURAUD = " + GpuTriangleStream.GOURAUD + ";\n"
-            + "const int TEXTURE = " + GpuTriangleStream.TEXTURE + ";\n";
+            + "const int TEXTURE = " + GpuTriangleStream.TEXTURE + ";\n"
+            + "const int WATER = " + GlWater.WATER + ";\n";
 
     /**
      * How every vertex shader starts. {@code passFace()} hands on all that a vertex has besides its place, for the
@@ -214,7 +215,7 @@ final class GlBackend implements GpuBackend {
      * The texel of a recorded triangle is not interpolated. It follows from the pixel itself and the three vectors of the
      * triangle's basis, as {@link GpuTriangleStream} describes.
      */
-    private static final String FRAGMENT_SHADER = PAINT
+    private static final String FRAGMENT_SHADER = PAINT + GlWater.SHADER
             + "const int BASIS_FLOATS = " + GpuTriangleStream.BASIS_FLOATS + ";\n"
             + """
 
@@ -238,9 +239,29 @@ final class GlBackend implements GpuBackend {
                         : float(SIDE) * vec2(dot(basisVector(0), direction), dot(basisVector(1), direction)) / depth;
             }
 
+            // The surface of the water of a recorded triangle, see GpuTriangleStream.
+            Surface surface() {
+                vec3 first = basisVector(0);
+                if (first.x != 0.0) return level(first.y - eyeHeight);
+                vec3 second = basisVector(1);
+                vec3 upright = vec3(first.z, second.xy);
+                float size = length(upright);
+                return Surface(toWorld(upright / size), second.z / size);
+            }
+
             void main() {
                 vec2 shift = shiftTo(covered);
                 paint(shift, kind == TEXTURE ? placeInTexture(shift) : vec2(0.0));
+                if (kind != WATER) return;
+                float shade = clamp(lightness, range.x, range.y);
+                if (layer < SPRAY) {
+                    pixel = vec4(water(gl_FragCoord.xy - 0.5 + shift, surface(), shade), 1.0);
+                    return;
+                }
+                vec2 place = placeInTexture(shift);
+                vec2 right = placeInTexture(shift + vec2(1.0, 0.0)) - place;
+                vec2 down = placeInTexture(shift + vec2(0.0, 1.0)) - place;
+                pixel = vec4(layer == SPRAY ? spray(place, right, down) : basin(place, right, down, shade), 1.0);
             }
             """;
 
@@ -249,6 +270,8 @@ final class GlBackend implements GpuBackend {
     private final GlTextures textures;
     /** Made with the first ring that is drawn, or null, so nobody else needs a driver that takes its shaders. */
     private GlFarRing farRing;
+    /** Made with the first picture that needs it, or null. */
+    private GlWater water;
     /** What the recorded triangles are drawn with. The ring has its own. */
     private final int program;
     private final int vertexArray;
@@ -258,12 +281,15 @@ final class GlBackend implements GpuBackend {
     private final int projectionLocation;
     private final int multisampledLocation;
     private final int removeBandingLocation;
+    private final GlWater.Program waterProgram;
     private final int maxBasisFloats;
     /** Asks the GPU for the time it spends on the drawing, only while a performance capture runs. */
     private final int drawingTimer;
     private boolean paletteStale = true;
     /** The world around the scene as it was given last, or null. The next picture that shows it uploads it. */
     private FarRing latestRing;
+    /** The shores as they were given last, or null. The next picture with detailed water uploads them. */
+    private ShoreMap latestShores;
     private boolean closed;
 
     /**
@@ -282,6 +308,7 @@ final class GlBackend implements GpuBackend {
             projectionLocation = GL33C.glGetUniformLocation(program, "projection");
             multisampledLocation = GL33C.glGetUniformLocation(program, "multisampled");
             removeBandingLocation = GL33C.glGetUniformLocation(program, "removeBanding");
+            waterProgram = new GlWater.Program(program);
             setSamplers(program);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "bases"), BASIS_UNIT);
             maxBasisFloats = GL33C.glGetInteger(GL33C.GL_MAX_TEXTURE_BUFFER_SIZE);
@@ -423,10 +450,11 @@ final class GlBackend implements GpuBackend {
         if (paletteStale) uploadPalette();
         textures.upload();
         prepareFarRing(withRing);
+        ShoreMap shores = camera.detailedWater ? prepareWater() : null;
         if (timed) GL33C.glBeginQuery(GL33C.GL_TIME_ELAPSED, drawingTimer);
         clear(withRing ? camera.skyColour : 0);
         if (withRing)
-            farRing.draw(camera, width, height, multisampled, removeBanding, centreX, centreY, projectionScale);
+            farRing.draw(camera, shores, width, height, multisampled, removeBanding, centreX, centreY, projectionScale);
         GL33C.glUseProgram(program);
         GL33C.glBindVertexArray(vertexArray);
         GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, vertexBuffer);
@@ -434,6 +462,7 @@ final class GlBackend implements GpuBackend {
         GL33C.glUniform3f(projectionLocation, centreX, centreY, projectionScale);
         GL33C.glUniform1i(multisampledLocation, multisampled ? GL33C.GL_TRUE : GL33C.GL_FALSE);
         GL33C.glUniform1i(removeBandingLocation, removeBanding ? GL33C.GL_TRUE : GL33C.GL_FALSE);
+        if (shores != null) waterProgram.set(camera, shores, centreX, centreY, projectionScale);
         // New storage for each picture, so the driver never waits for the one before.
         ByteBuffer vertices = stream.vertices();
         GL33C.glBufferData(GL33C.GL_ARRAY_BUFFER, (long) vertices.remaining() + PADDING, GL33C.GL_STREAM_DRAW);
@@ -466,6 +495,14 @@ final class GlBackend implements GpuBackend {
         if (farRing != null && (shown || latestRing == null)) farRing.upload(latestRing);
     }
 
+    /** Uploads the shores if they are new ones and returns them. */
+    private ShoreMap prepareWater() {
+        if (latestShores == null) throw new IllegalStateException("There are no shores to draw the water with.");
+        if (water == null) water = new GlWater();
+        water.upload(latestShores);
+        return latestShores;
+    }
+
     private void uploadPalette() {
         GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + PALETTE_UNIT);
         GL33C.glTexSubImage2D(GL33C.GL_TEXTURE_2D, 0, 0, 0, PALETTE_SIDE, PALETTE_SIDE, GL33C.GL_BGRA,
@@ -476,6 +513,11 @@ final class GlBackend implements GpuBackend {
     @Override
     public void setFarRing(FarRing ring) {
         latestRing = ring;
+    }
+
+    @Override
+    public void setShores(ShoreMap shores) {
+        latestShores = shores;
     }
 
     @Override

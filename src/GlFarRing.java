@@ -79,6 +79,8 @@ final class GlFarRing {
             + "const int ARRAY_PLANE_SHIFT = " + FarRing.ARRAY_PLANE_SHIFT + ";\n"
             + "const int SCENE_SIDE = " + SceneGraph.ADMITTED_SIDE + ";\n"
             + "const int DRAWN_SIDE = " + GpuCamera.DRAWN_SIDE + ";\n"
+            + "const int ON_FALL_BIT = " + FarRing.ON_FALL_BIT + ";\n"
+            + GlWater.LOOKS
             + "layout(location = " + FOOTPRINT + ") in ivec4 footprint;\n"
             + "layout(location = " + GlBackend.POSITION + ") in ivec3 position;\n"
             + "layout(location = " + PLACE + ") in vec2 placeInTexture;\n"
@@ -98,11 +100,16 @@ final class GlFarRing {
             uniform ivec2 scene;
             // GpuCamera.drawnTiles, with y across and x going up through all planes.
             uniform isampler2D drawnTiles;
+            uniform bool detailedWater;
+
+            bool leftOut;
 
             centroid out vec3 covered;
             // How many tiles east and north of the camera.
             centroid out vec2 tilesAway;
-            out vec2 place;
+            // How many units below the camera.
+            centroid out float below;
+            out vec2 texel;
             noperspective out vec2 cutOff;
 
             // first * p + second * q >> 16
@@ -136,11 +143,33 @@ final class GlFarRing {
                         - drawnBefore(plane, last.x + 1, first.y) + drawnBefore(plane, first.x, first.y) != 0;
             }
 
+            // Goes by the same rules as GpuRenderer. The corners of a tile all have one hue, so each finds the same. The
+            // highest bit of the face is FarRing.DROPS_BIT.
+            void findWater() {
+                bool scenery = (int(face) & SCENERY_BIT) != 0;
+                if (kind == TEXTURE) {
+                    leftOut = scenery && layer == DROPS_TEXTURE && int(face) < 0 && (int(face) & ON_FALL_BIT) != 0;
+                    int look = !scenery ? (layer == SEA || layer == SWAMP ? layer : 0)
+                            : layer == SEA ? BASIN : layer == DRIFTING_TEXTURE ? SEA
+                            : layer == DROPS_TEXTURE && int(face) < 0 ? SPRAY : 0;
+                    if (look == 0) return;
+                    layer = look;
+                } else if (kind == GOURAUD && !scenery && hue == FALL_HUE) {
+                    layer = FALL;
+                    lightness = 127.0 - min(127.0, floor(lightness * 128.0 / FALL_LIGHTNESS));
+                    range = vec2(0.0, 127.0);
+                } else return;
+                kind = WATER;
+            }
+
             void main() {
                 passFace();
-                place = placeInTexture;
+                leftOut = false;
+                if (detailedWater) findWater();
+                texel = placeInTexture;
                 ivec3 away = position - camera;
                 tilesAway = vec2(away.xz) / 128.0;
+                below = float(away.y);
                 int level = turn(away.z, yaw.y, away.x, -yaw.x);
                 ivec2 seen = ivec2(turn(away.z, yaw.x, away.x, yaw.y), turn(away.y, pitch.y, level, -pitch.x));
                 int depth = turn(away.y, pitch.x, level, pitch.y);
@@ -158,7 +187,7 @@ final class GlFarRing {
                 gl_Position = vec4(2.0 * covered.xy / size - w,
                         ((farPlane + near) * w - 2.0 * farPlane * near * inFront(w, away)) / (farPlane - near), w);
                 // Behind the far plane, as all three corners of the triangle are then.
-                if ((int(face) >> LOGICAL_PLANE_SHIFT & PLANE_MASK) > renderPlane || drawnByScene())
+                if ((int(face) >> LOGICAL_PLANE_SHIFT & PLANE_MASK) > renderPlane || leftOut || drawnByScene())
                     gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
             }
             """;
@@ -172,7 +201,7 @@ final class GlFarRing {
      * <p>The distance for the fog and for the end of the ring is the larger one of the ways along the two axes, so both are
      * squares, like the scene.</p>
      */
-    private static final String FRAGMENT_SHADER = GlBackend.PAINT
+    private static final String FRAGMENT_SHADER = GlBackend.PAINT + GlWater.SHADER
             + """
 
             const float TO_POINT = -63.0 / 64.0;
@@ -185,16 +214,31 @@ final class GlFarRing {
 
             centroid in vec3 covered;
             centroid in vec2 tilesAway;
-            in vec2 place;
+            centroid in float below;
+            in vec2 texel;
             noperspective in vec2 cutOff;
 
             void main() {
                 vec2 shift = shiftTo(covered.xy / covered.z);
                 vec2 way = shift + vec2(TO_POINT, 0.0) - cutOff;
-                vec3 here = vec3(place, 1.0) * gl_FragCoord.w;
+                vec3 here = vec3(texel, 1.0) * gl_FragCoord.w;
                 vec3 there = here + dFdx(here) / dFdx(gl_FragCoord.x) * way.x
                         + dFdy(here) / dFdy(gl_FragCoord.y) * way.y;
-                paint(shift, there.xy / max(there.z, FURTHEST));
+                vec2 place = there.xy / max(there.z, FURTHEST);
+                paint(shift, place);
+                // Not inside the if, as the language defines these only for all pixels alike.
+                vec3 spot = vec3(tilesAway.x * 128.0, below, tilesAway.y * 128.0);
+                vec3 upright = cross(dFdx(spot), dFdy(spot));
+                vec3 nextRight = there + dFdx(here);
+                vec3 nextDown = there + dFdy(here);
+                if (kind == WATER) {
+                    float shade = clamp(lightness, range.x, range.y);
+                    vec2 right = nextRight.xy / max(nextRight.z, FURTHEST) - place;
+                    vec2 down = nextDown.xy / max(nextDown.z, FURTHEST) - place;
+                    pixel = vec4(layer == SPRAY ? spray(place, right, down)
+                            : layer == BASIN ? basin(place, right, down, shade)
+                            : water(gl_FragCoord.xy - 0.5 + shift, surfaceAt(spot, upright), shade), 1.0);
+                }
                 float tiles = max(abs(tilesAway.x), abs(tilesAway.y));
                 if (tiles > fog.y) discard;
                 if (tiles > fog.x) pixel.rgb = mix(pixel.rgb, sky, (tiles - fog.x) / (fog.y - fog.x));
@@ -217,6 +261,8 @@ final class GlFarRing {
     private final int scene;
     private final int fog;
     private final int sky;
+    private final int detailedWater;
+    private final GlWater.Program water;
 
     /** The {@link FarRing#generation()} of the ring in the buffer, or {@link #NO_RING}. */
     private long generation = NO_RING;
@@ -245,6 +291,8 @@ final class GlFarRing {
         scene = GL33C.glGetUniformLocation(program, "scene");
         fog = GL33C.glGetUniformLocation(program, "fog");
         sky = GL33C.glGetUniformLocation(program, "sky");
+        detailedWater = GL33C.glGetUniformLocation(program, "detailedWater");
+        water = new GlWater.Program(program);
         GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "drawnTiles"), GlBackend.DRAWN_TILES_UNIT);
         makeDrawnTiles();
         vertexArray = GL33C.glGenVertexArrays();
@@ -331,11 +379,12 @@ final class GlFarRing {
      * buffer has to be clear. The textures of the chunks it draws count as used. Leaves its own program and vertex array in
      * use, and the depth test and the culling off.
      *
+     * @param shores the shores that are uploaded, or null to draw water with its texture.
      * @param multisampled whether that framebuffer has several samples for each pixel.
      * @param centreX the x of the projection's centre, and the same for {@code centreY}.
      */
-    void draw(GpuCamera camera, int width, int height, boolean multisampled, boolean removeBanding, int centreX,
-            int centreY, int projectionScale) {
+    void draw(GpuCamera camera, ShoreMap shores, int width, int height, boolean multisampled, boolean removeBanding,
+            int centreX, int centreY, int projectionScale) {
         view.look(camera, width, height, centreX, centreY, projectionScale);
         for (long left = view.textures(); left != 0; left &= left - 1)
             GpuRenderer.textureUsed(Long.numberOfTrailingZeros(left));
@@ -356,6 +405,8 @@ final class GlFarRing {
         GL33C.glUniform2f(fog, fogStart(camera.ringDistance, camera.fogDepth), camera.ringDistance);
         GL33C.glUniform3f(sky, (camera.skyColour >> 16 & 255) / 255f, (camera.skyColour >> 8 & 255) / 255f,
                 (camera.skyColour & 255) / 255f);
+        GL33C.glUniform1i(detailedWater, shores == null ? GL33C.GL_FALSE : GL33C.GL_TRUE);
+        if (shores != null) water.set(camera, shores, centreX, centreY, projectionScale);
         GL33C.glActiveTexture(GL33C.GL_TEXTURE0 + GlBackend.DRAWN_TILES_UNIT);
         GL33C.glTexSubImage2D(GL33C.GL_TEXTURE_2D, 0, 0, 0, GpuCamera.DRAWN_SIDE, 4 * GpuCamera.DRAWN_SIDE,
                 GL33C.GL_RED_INTEGER, GL33C.GL_INT, camera.drawnTiles == null ? NO_TILES : camera.drawnTiles);

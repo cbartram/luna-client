@@ -75,6 +75,8 @@ public final class ClientSettings {
     public int antiAliasing = ClientConfiguration.get().antiAliasing();
     /** The GPU renderer blends the shades of a face into each other instead of drawing them as visible bands. */
     public boolean removeColorBanding = ClientConfiguration.get().bool("removeColorBanding");
+    /** The GPU renderer draws water with waves, foam and a depth instead of its texture, see {@link WaterLook}. */
+    public boolean detailedWater = ClientConfiguration.get().bool("detailedWater");
     /** How many tiles the GPU renderer draws in the resizable layout, see {@link ClientConfiguration#farDrawDistance}. */
     public int farDrawDistance = ClientConfiguration.get().farDrawDistance();
     /** The colour behind the world while the far draw distance is on, 0xRRGGBB. */
@@ -157,6 +159,7 @@ public final class ClientSettings {
         settings.gpuRenderer = configuration.bool("gpuRenderer");
         settings.antiAliasing = configuration.antiAliasing();
         settings.removeColorBanding = configuration.bool("removeColorBanding");
+        settings.detailedWater = configuration.bool("detailedWater");
         settings.farDrawDistance = configuration.farDrawDistance();
         settings.skyColour = configuration.skyColour();
         settings.fogDepth = configuration.fogDepth();
@@ -208,6 +211,7 @@ public final class ClientSettings {
                     Map.entry("gpuRenderer", String.valueOf(gpuRenderer)),
                     Map.entry("antiAliasing", String.valueOf(antiAliasing)),
                     Map.entry("removeColorBanding", String.valueOf(removeColorBanding)),
+                    Map.entry("detailedWater", String.valueOf(detailedWater)),
                     Map.entry("farDrawDistance", String.valueOf(farDrawDistance)),
                     Map.entry("skyColour", ClientConfiguration.colourName(skyColour)),
                     Map.entry("fogDepth", String.valueOf(fogDepth)),

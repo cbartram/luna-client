@@ -74,6 +74,8 @@ final class FarSceneExtractor {
     /** The type of an object that is a wall across its tile, in the lowest bits of {@link ScenegraphRelated5#aByte126}. */
     private static final int DIAGONAL_WALL = 9;
     private static final int TYPE_MASK = 0x1f;
+    /** The id of an object in its identity, above the 14 bits for its tile. */
+    private static final int OBJECT_MASK = 0x7fff;
     /** What is further in front of the back of a decoration than this is not the wall it hangs on. */
     private static final int THICKEST_WALL = 64;
     /** The units a decoration comes forward more than it has to, because whoever draws it rounds the depths. */
@@ -107,6 +109,8 @@ final class FarSceneExtractor {
     /** The way a decoration looks, or 0 and 0. */
     private int lookX;
     private int lookY;
+    /** The id of the object, or -1 where it makes no difference. */
+    private int objectId = -1;
     /** What that decoration hangs on. */
     private final List<Wall> walls = new ArrayList<>();
 
@@ -258,9 +262,12 @@ final class FarSceneExtractor {
         }
         if (tile.aClass35_1404 != null) decoration(tile, plane, x, y);
         ScenegraphMember28 ground = tile.aClass28_1405;
-        if (ground != null && (tile.class3 != null || tile.class20 != null))
+        if (ground != null && (tile.class3 != null || tile.class20 != null)) {
+            objectId = ground.anInt571 >> 14 & OBJECT_MASK;
             entity(Part.GROUND_DECORATIONS, ground.aClass50_Sub1_Sub4_570, 0, ground.anInt568, ground.anInt567,
                     ground.anInt569);
+            objectId = -1;
+        }
         objects(tile, x, y);
     }
 
@@ -411,7 +418,9 @@ final class FarSceneExtractor {
             maxTileX = scene.baseX() + object.anInt120;
             maxTileY = scene.baseY() + object.anInt122;
             logicalPlane = lowestPlane(object);
+            objectId = object.anInt125 >> 14 & OBJECT_MASK;
             entity(Part.OBJECTS, object.entity, object.anInt118, object.anInt115, object.anInt114, object.anInt116);
+            objectId = -1;
         }
     }
 
@@ -460,6 +469,8 @@ final class FarSceneExtractor {
             model = (Model) entity;
         }
         builder.scenery(logicalPlane, arrayPlane, minTileX, minTileY, maxTileX, maxTileY);
+        boolean onFall = WaterLook.isDropsOnFall(objectId);
+        if (onFall || WaterLook.isFountain(objectId)) builder.drops(onFall);
         place(model, yaw, x, height, y);
         if (lookX != 0 || lookY != 0) {
             builder.decoration(lookX, lookY, forward(model));

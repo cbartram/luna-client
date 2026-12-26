@@ -232,7 +232,11 @@ public class ThreeDimensionalCanvas extends Drawable {
 		return ai;
 	}
 
+	/** The exponent the colours are made with, from 0.9 for dark to 0.6 for very bright. */
+	static double brightness = 0.8D;
+
 	public static void initColorTable(double d, byte byte0) {
+		brightness = d;
 		ParallelRasterizer.flushBeforeTextureChange();
 		d += Math.random() * 0.029999999999999999D - 0.014999999999999999D;
 		int i = 0;

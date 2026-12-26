@@ -1503,6 +1503,7 @@ public class SceneGraph {
 	 */
 	private static void renderScenery(Entity entity, int yaw, int relativeX, int relativeY,
 			int relativeZ, int uid, boolean classicVisible) {
+		GpuRenderer.sceneryStarts(isCachedScenery(uid) ? uid >> 14 & 0x7fff : -1);
 		if ((terrainDrawRadius > CLASSIC_SCENE_RADIUS || admittedTiles != null) && isCachedScenery(uid)) {
 			// The far ring leaves out the scenery of every tile that is drawn here, so none may be clipped.
 			entity.render(yaw, anInt473, anInt474, anInt475, anInt476, relativeX, relativeY,
@@ -1511,6 +1512,7 @@ public class SceneGraph {
 			entity.render(yaw, anInt473, anInt474, anInt475, anInt476, relativeX, relativeY,
 					relativeZ, uid);
 		}
+		GpuRenderer.sceneryStarts(-1);
 	}
 
 	public void method281(Tile class50_sub3, boolean flag) {
@@ -1568,11 +1570,13 @@ public class SceneGraph {
 					Tile class50_sub3_7 = class50_sub3_1.aClass50_Sub3_1419;
 					if (ringGround)
 						GpuRenderer.leaveOut(true);
+					GpuRenderer.groundStarts(anIntArrayArrayArray455[0], i, j);
 					if (class50_sub3_7.class3 != null) {
 						if (!method287(0, i, j))
 							method282(class50_sub3_7.class3, 0, anInt473, anInt474, anInt475, anInt476, i, j);
 					} else if (class50_sub3_7.class20 != null && !method287(0, i, j))
 						method283(anInt474, anInt476, class50_sub3_7.class20, anInt473, j, i, anInt475, (byte) 3);
+					GpuRenderer.groundEnds();
 					if (ringGround)
 						GpuRenderer.leaveOut(false);
 					ScenegraphMember44 class44 = class50_sub3_7.aClass44_1403;
@@ -1593,6 +1597,7 @@ public class SceneGraph {
 				boolean flag1 = false;
 				if (ringGround)
 					GpuRenderer.leaveOut(true);
+				GpuRenderer.groundStarts(anIntArrayArrayArray455[l], i, j);
 				if (class50_sub3_1.class3 != null) {
 					if (!method287(l, i, j)) {
 						flag1 = true;
@@ -1602,6 +1607,7 @@ public class SceneGraph {
 					flag1 = true;
 					method283(anInt474, anInt476, class50_sub3_1.class20, anInt473, j, i, anInt475, (byte) 3);
 				}
+				GpuRenderer.groundEnds();
 				if (ringGround)
 					GpuRenderer.leaveOut(false);
 				int j1 = 0;
@@ -2019,6 +2025,7 @@ public class SceneGraph {
 		int l6 = ThreeDimensionalCanvas.halfParentHeight + k4 * ThreeDimensionalCanvas.projectionScale / j3;
 		ThreeDimensionalCanvas.anInt1531 = 0;
 		if ((i6 - k6) * (l5 - l6) - (j6 - l6) * (k5 - k6) > 0) {
+			GpuRenderer.groundPlane(l2, l1, i3, j4, k4, i4, k3, j3, j2);
 			ThreeDimensionalCanvas.hClip = false;
 			if (i6 < 0 || k6 < 0 || k5 < 0 || i6 > Drawable.lastPixelX || k6 > Drawable.lastPixelX
 					|| k5 > Drawable.lastPixelX)
@@ -2045,6 +2052,7 @@ public class SceneGraph {
 			}
 		}
 		if ((i5 - k5) * (l6 - l5) - (j5 - l5) * (k6 - k5) > 0) {
+			GpuRenderer.groundPlane(i2, i3, l1, l3, i4, k4, k2, j2, j3);
 			ThreeDimensionalCanvas.hClip = false;
 			if (i5 < 0 || k5 < 0 || k6 < 0 || i5 > Drawable.lastPixelX || k5 > Drawable.lastPixelX
 					|| k6 > Drawable.lastPixelX)
@@ -2086,7 +2094,7 @@ public class SceneGraph {
 			k2 = k3;
 			if (i3 < 50)
 				return;
-			if (class20.anIntArray412 != null) {
+			if (class20.anIntArray412 != null || GpuRenderer.needsGroundPlanes()) {
 				ScenegraphMember20.anIntArray420[l1] = i2;
 				ScenegraphMember20.anIntArray421[l1] = k2;
 				ScenegraphMember20.anIntArray422[l1] = i3;
@@ -2110,6 +2118,11 @@ public class SceneGraph {
 			int i5 = ScenegraphMember20.anIntArray419[j3];
 			int j5 = ScenegraphMember20.anIntArray419[l3];
 			if ((i4 - j4) * (j5 - i5) - (l4 - i5) * (k4 - j4) > 0) {
+				GpuRenderer.groundPlane(ScenegraphMember20.anIntArray420[l2], ScenegraphMember20.anIntArray420[j3],
+						ScenegraphMember20.anIntArray420[l3], ScenegraphMember20.anIntArray421[l2],
+						ScenegraphMember20.anIntArray421[j3], ScenegraphMember20.anIntArray421[l3],
+						ScenegraphMember20.anIntArray422[l2], ScenegraphMember20.anIntArray422[j3],
+						ScenegraphMember20.anIntArray422[l3]);
 				ThreeDimensionalCanvas.hClip = false;
 				if (i4 < 0 || j4 < 0 || k4 < 0 || i4 > Drawable.lastPixelX || j4 > Drawable.lastPixelX
 						|| k4 > Drawable.lastPixelX)

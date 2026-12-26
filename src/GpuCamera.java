@@ -29,6 +29,10 @@ final class GpuCamera {
     int fogDepth;
     /** The colour behind the world while a ring is drawn, 0xRRGGBB. Without a ring that is black, whatever is in here. */
     int skyColour;
+    /** Whether water gets waves, foam and a depth instead of its texture. That needs a {@link ShoreMap}. */
+    boolean detailedWater;
+    /** How long the waves have been drifting, in seconds from any start. */
+    double waterSeconds;
     /**
      * Which tiles the scene itself drew in this frame, so that the ring leaves out the scenery on them, or null for none.
      * {@link GpuRenderer} fills it in when the pass ends. The number at {@code (plane * DRAWN_SIDE + x) * DRAWN_SIDE + y}
@@ -38,7 +42,7 @@ final class GpuCamera {
     int[] drawnTiles;
 
     /**
-     * Sets where the camera is and looks, and leaves the ring, the fog and the sky alone.
+     * Sets where the camera is and looks, and leaves the ring, the fog, the sky and the water alone.
      */
     void set(int x, int height, int y, int yaw, int pitch, int renderPlane, int baseX, int baseY) {
         this.x = x;

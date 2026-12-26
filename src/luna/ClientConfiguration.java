@@ -48,9 +48,9 @@ public final class ClientConfiguration {
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
-            "gpuRenderer", "antiAliasing", "removeColorBanding", "farDrawDistance", "skyColour", "fogDepth",
-            "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile",
-            "npcOutline", "xpCounter", "xpProgressBar");
+            "gpuRenderer", "antiAliasing", "removeColorBanding", "detailedWater", "farDrawDistance", "skyColour",
+            "fogDepth", "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea",
+            "npcSouthWestTile", "npcOutline", "xpCounter", "xpProgressBar");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     /**
@@ -77,6 +77,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("gpuRenderer", "false");
         values.putIfAbsent("antiAliasing", "4");
         values.putIfAbsent("removeColorBanding", "false");
+        values.putIfAbsent("detailedWater", "false");
         values.putIfAbsent("farDrawDistance", "0");
         values.putIfAbsent("skyColour", "#87B4DC");
         values.putIfAbsent("fogDepth", String.valueOf(DEFAULT_FOG_DEPTH));
@@ -545,9 +546,9 @@ public final class ClientConfiguration {
                 "graphicsD3d", "graphicsOpenGl", "graphicsNoDraw", "statusOrbs", "transparentChatbox", "modernSprites",
                 "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "hideRoofs", "middleMouseCamera",
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
-                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "modernModels",
-                "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile", "npcOutline",
-                "xpProgressBar"))
+                "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "detailedWater",
+                "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile",
+                "npcOutline", "xpProgressBar"))
             bool(key);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

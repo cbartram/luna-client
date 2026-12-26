@@ -22,6 +22,7 @@ public final class FarRingTest {
         manyTriangles();
         generations();
         refusals();
+        drops();
         try (ClientConfigurationFixture fixture = ClientConfigurationFixture.install()) {
             handoff();
             failure();
@@ -200,6 +201,21 @@ public final class FarRingTest {
         check(first.generation() > 0, "0 is free for a backend without a ring");
     }
 
+    /** The drops of an object take the highest bit, and one more on a waterfall, and end with the object. */
+    private static void drops() {
+        FarRing.Builder builder = new FarRing.Builder().chunk(1, 1);
+        triangle(builder.scenery(3, 2, 9, 9, 9, 9).drops(false));
+        triangle(builder.scenery(3, 2, 9, 9, 9, 9).drops(true));
+        triangle(builder.scenery(3, 2, 9, 9, 9, 9));
+        triangle(builder.terrain(3, 2));
+        ByteBuffer vertices = builder.build().vertices();
+        int[] faces = new int[4];
+        for (int triangle = 0; triangle < 4; triangle++)
+            faces[triangle] = vertices.getInt(3 * triangle * FarRing.VERTEX_BYTES + FarRing.FACE_OFFSET);
+        check(faces[0] == (faces[2] | 1 << 31) && faces[1] == (faces[2] | 1 << 31 | 1 << 20) && faces[2] > 0
+                && faces[3] > 0, "the bits of drops: " + Arrays.toString(faces));
+    }
+
     private static void refusals() {
         refused("a tile without a chunk", builder -> builder.terrain(0, 0));
         refused("a face without a chunk", builder -> builder.flat(1, 0, 0));
@@ -215,6 +231,8 @@ public final class FarRingTest {
                 builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).decoration(0, -2, 5));
         refused("a decoration that goes back",
                 builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).decoration(1, 0, -1));
+        refused("drops without an object", builder -> builder.chunk(1, 1).drops(false));
+        refused("ground with drops of its own", builder -> builder.chunk(1, 1).terrain(0, 0).drops(true));
         refused("ground that hangs on a wall", builder -> builder.chunk(1, 1).terrain(0, 0).decoration(1, 0, 0));
         refused("two vertices and a decoration",
                 builder -> builder.chunk(1, 1).scenery(0, 0, 1, 1, 1, 1).flat(1, 0, 0).vertex(0, 0, 0).vertex(1, 0, 0)

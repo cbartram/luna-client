@@ -418,7 +418,7 @@ public final class OptionsPanelTest {
                 "Inventory", "Logout", "Music", "Player attack", "NPC attack", "Show XP drops", "Position", "Text size", "Speed", "Colour",
                 "Skill icons", "XP counter", "Progress bar", "Transparent side panel", "Keys close side panel",
                 "Shift click walk here", "GPU renderer", "Anti aliasing",
-                "Remove color banding", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
+                "Remove color banding", "Detailed water", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
                 "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline")) {
             check(labels.contains(label), "a page has the " + label + " row");
         }
@@ -594,6 +594,11 @@ public final class OptionsPanelTest {
         check(client.settings.removeColorBanding
                 && panel.page().rows.get(OptionsRows.row(panel, "Remove color banding")).value.getAsInt() == 1,
                 "the color banding row removes it");
+        check(!client.settings.detailedWater, "water keeps its texture until the row is used");
+        panel.use(OptionsRows.element(panel, "Detailed water", 0), false);
+        check(client.settings.detailedWater && ClientSettings.load().detailedWater
+                && panel.page().rows.get(OptionsRows.row(panel, "Detailed water")).value.getAsInt() == 1,
+                "the detailed water row turns it on and saves it");
 
         OptionsRows.open(panel, "Interfaces");
         boolean transparent = client.settings.transparentChatbox;

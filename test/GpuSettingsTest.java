@@ -9,8 +9,8 @@ import luna.ClientConfigurationFixture;
 
 /**
  * Verifies the saved settings of the GPU renderer, {@code gpuRenderer}, {@code antiAliasing},
- * {@code removeColorBanding}, {@code farDrawDistance}, {@code skyColour} and {@code fogDepth}: their defaults, what is
- * refused, what is pulled into its range, and that they survive a save and a reload.
+ * {@code removeColorBanding}, {@code detailedWater}, {@code farDrawDistance}, {@code skyColour} and {@code fogDepth}:
+ * their defaults, what is refused, what is pulled into its range, and that they survive a save and a reload.
  */
 public final class GpuSettingsTest {
 
@@ -30,12 +30,14 @@ public final class GpuSettingsTest {
     private static void defaults(ClientConfigurationFixture fixture) throws Exception {
         Properties file = ClientConfigurationFixture.read(fixture.path());
         check(!file.containsKey("gpuRenderer") && !file.containsKey("antiAliasing")
-                && !file.containsKey("removeColorBanding") && !file.containsKey("farDrawDistance")
+                && !file.containsKey("removeColorBanding") && !file.containsKey("detailedWater")
+                && !file.containsKey("farDrawDistance")
                 && !file.containsKey("skyColour") && !file.containsKey("fogDepth"), "the file has none of the keys");
         ClientSettings settings = ClientSettings.load();
         check(!settings.gpuRenderer && settings.antiAliasing == 4 && !new ClientSettings().gpuRenderer
                 && new ClientSettings().antiAliasing == 4 && !settings.removeColorBanding
-                && !new ClientSettings().removeColorBanding, "a file without the keys loads the defaults");
+                && !new ClientSettings().removeColorBanding && !settings.detailedWater
+                && !new ClientSettings().detailedWater, "a file without the keys loads the defaults");
         for (ClientSettings loaded : new ClientSettings[] {settings, new ClientSettings()})
             check(loaded.farDrawDistance == 0 && loaded.skyColour == 0x87b4dc && loaded.fogDepth == 10,
                     "no far draw distance, a day sky and ten tiles of fog are the defaults");
@@ -51,6 +53,8 @@ public final class GpuSettingsTest {
                 && !load(fixture, "gpuRenderer", "false").bool("gpuRenderer"), "both renderer values load");
         check(load(fixture, "removeColorBanding", "true").bool("removeColorBanding")
                 && !load(fixture, "removeColorBanding", "false").bool("removeColorBanding"), "both banding values load");
+        check(load(fixture, "detailedWater", "true").bool("detailedWater")
+                && !load(fixture, "detailedWater", "false").bool("detailedWater"), "both water values load");
     }
 
     private static void refused(ClientConfigurationFixture fixture) throws Exception {
@@ -59,7 +63,7 @@ public final class GpuSettingsTest {
             check(message.contains("Invalid client setting 'antiAliasing'"), "the message names the setting: " + message);
             check(value.isBlank() || message.contains("[0, 2, 4, 8, 16]"), "the message lists the values: " + message);
         }
-        for (String key : new String[] {"gpuRenderer", "removeColorBanding"})
+        for (String key : new String[] {"gpuRenderer", "removeColorBanding", "detailedWater"})
             for (String value : new String[] {"yes", "1", ""})
                 check(refusal(fixture, key, value).contains("Invalid client setting '" + key + "'"),
                         "the message names the setting " + key);
@@ -139,15 +143,17 @@ public final class GpuSettingsTest {
                 settings.gpuRenderer = renderer;
                 settings.antiAliasing = samples;
                 settings.removeColorBanding = !renderer;
+                settings.detailedWater = renderer;
                 settings.save();
                 Properties file = ClientConfigurationFixture.read(fixture.path());
                 check(file.getProperty("gpuRenderer").equals(String.valueOf(renderer))
                         && file.getProperty("antiAliasing").equals(String.valueOf(samples))
-                        && file.getProperty("removeColorBanding").equals(String.valueOf(!renderer)),
+                        && file.getProperty("removeColorBanding").equals(String.valueOf(!renderer))
+                        && file.getProperty("detailedWater").equals(String.valueOf(renderer)),
                         "all values are written");
                 ClientSettings reloaded = ClientSettings.load();
                 check(reloaded.gpuRenderer == renderer && reloaded.antiAliasing == samples
-                                && reloaded.removeColorBanding == !renderer,
+                                && reloaded.removeColorBanding == !renderer && reloaded.detailedWater == renderer,
                         "all values survive a save and a reload");
                 check(new ClientSettings().gpuRenderer == renderer && new ClientSettings().antiAliasing == samples
                                 && new ClientSettings().removeColorBanding == !renderer,

@@ -103,6 +103,7 @@ final class OptionsPages {
                         index -> game.setAntiAliasing(ClientConfiguration.ANTI_ALIASING_SAMPLES.get(index)))
                 .toggle("Remove color banding", () -> client.settings.removeColorBanding,
                         game::setRemoveColorBanding)
+                .toggle("Detailed water", () -> client.settings.detailedWater, game::setDetailedWater)
                 .slider("Far draw distance", farDrawDistances(), () -> farStep(client.settings.farDrawDistance),
                         step -> game.setFarDrawDistance(farDistance(step)))
                 .buttons(panel.link(SKY, sky))

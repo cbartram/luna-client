@@ -197,6 +197,17 @@ final class WorldMapRenderer {
         }
     }
 
+    /**
+     * Whether the overlay of a tile covers one of its sixteen parts.
+     *
+     * @param shape the shape of the overlay as {@link WorldMapTerrain#shape} gives it, 0 for all of the tile.
+     * @param east  how far east the part is, from 0 to 3, and the same for {@code north}.
+     */
+    static boolean covers(int shape, int rotation, int east, int north) {
+        if (shape == 0 || shape + 1 >= SHAPES.length) return true;
+        return SHAPES[shape + 1][TURNS[rotation & 3][(TILE_PIXELS - 1 - north) * TILE_PIXELS + east]] != 0;
+    }
+
     private static void fill(int[] into, int start, int colour) {
         for (int row = 0; row < TILE_PIXELS; row++) {
             int pixel = start + row * SIZE;
