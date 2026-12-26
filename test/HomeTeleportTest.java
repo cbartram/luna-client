@@ -77,7 +77,7 @@ public final class HomeTeleportTest {
         JagFont[] fonts;
         try (RandomAccessFile file = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            FileStore store = new FileStore(1, 0x927c0, file, index);
+            FileStore store = new FileStore(1, FileStore.MOST_BYTES, file, index);
             Archive title = new Archive(store.get(1));
             fonts = new JagFont[] {new JagFont(title, "p11_full", false), new JagFont(title, "p12_full", false),
                     new JagFont(title, "b12_full", false), new JagFont(title, "q8_full", true)};

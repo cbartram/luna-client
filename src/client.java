@@ -7400,7 +7400,7 @@ public class client extends JagApplet {
         }
         if (signlink.cache_dat != null) {
             for (int type = 0; type < 5; type++)
-                stores[type] = new FileStore(type + 1, 0x927c0, signlink.cache_dat, signlink.cache_idx[type]);
+                stores[type] = new FileStore(type + 1, FileStore.MOST_BYTES, signlink.cache_dat, signlink.cache_idx[type]);
         }
         try {
             //connectUpdateServer(false);

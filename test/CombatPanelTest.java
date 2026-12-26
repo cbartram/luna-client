@@ -89,7 +89,7 @@ public final class CombatPanelTest {
         IndexedSprite combatIcon, spellbookIcon;
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            FileStore store = new FileStore(1, 0x927c0, data, index);
+            FileStore store = new FileStore(1, FileStore.MOST_BYTES, data, index);
             Archive titles = new Archive(store.get(1)), media = new Archive(store.get(4));
             small = new JagFont(titles, "p11_full", false);
             medium = new JagFont(titles, "p12_full", false);

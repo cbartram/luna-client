@@ -568,8 +568,8 @@ public final class WorldMapTest {
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index0 = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r");
              RandomAccessFile index4 = new RandomAccessFile(cache.resolve("main_file_cache.idx4").toFile(), "r")) {
-            FileStore archives = new FileStore(1, 0x927c0, data, index0);
-            FileStore maps = new FileStore(5, 0x927c0, data, index4);
+            FileStore archives = new FileStore(1, FileStore.MOST_BYTES, data, index0);
+            FileStore maps = new FileStore(5, FileStore.MOST_BYTES, data, index4);
             Archive config = new Archive(archives.get(2));
             Archive versionList = new Archive(archives.get(5));
             byte[] mapIndex = versionList.get("map_index");

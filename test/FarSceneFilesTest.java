@@ -143,7 +143,7 @@ public final class FarSceneFilesTest {
 
     /** A store that has the same file under every number. */
     private static FileStore store(byte[] file) {
-        return new FileStore(5, 0x927c0, null, null) {
+        return new FileStore(5, FileStore.MOST_BYTES, null, null) {
             @Override
             public byte[] get(int id) {
                 return file;
@@ -215,7 +215,7 @@ public final class FarSceneFilesTest {
 
         // a damaged model leaves the others alone
         Arrays.fill(Model.modelHeaders, null);
-        FarSceneFiles damaged = new FarSceneFiles(stores[4], new FileStore(2, 0x927c0, null, null) {
+        FarSceneFiles damaged = new FarSceneFiles(stores[4], new FileStore(2, FileStore.MOST_BYTES, null, null) {
             @Override
             public byte[] get(int id) {
                 return id == first ? new byte[50] : stores[1].get(id);

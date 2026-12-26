@@ -493,7 +493,7 @@ public final class XpDropsTest {
         }
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            FileStore store = new FileStore(1, 0x927c0, data, index);
+            FileStore store = new FileStore(1, FileStore.MOST_BYTES, data, index);
             Archive media = new Archive(store.get(4));
             RgbSprite[] icons = XpDrops.loadIcons(media, 25);
             for (int skill = 0; skill <= 20; skill++) {

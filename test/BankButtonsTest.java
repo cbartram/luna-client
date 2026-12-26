@@ -255,7 +255,7 @@ public final class BankButtonsTest {
         JagFont small;
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            FileStore store = new FileStore(1, 0x927c0, data, index);
+            FileStore store = new FileStore(1, FileStore.MOST_BYTES, data, index);
             Archive titleArchive = new Archive(store.get(1));
             small = new JagFont(titleArchive, "p11_full", false);
             JagFont[] fonts = {small, new JagFont(titleArchive, "p12_full", false),

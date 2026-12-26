@@ -398,7 +398,7 @@ public final class FarSceneTest {
 
     /** The files of a store, some of them changed. */
     private static FileStore store(int store, java.util.function.IntFunction<byte[]> files) {
-        return new FileStore(store + 1, 0x927c0, null, null) {
+        return new FileStore(store + 1, FileStore.MOST_BYTES, null, null) {
             @Override
             public byte[] get(int id) {
                 return files.apply(id);

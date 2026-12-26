@@ -7,6 +7,12 @@ import java.io.RandomAccessFile;
 
 public class FileStore {
 
+	/**
+	 * The largest file that the client reads, in bytes. The definitions of all objects, items, NPCs and animations are
+	 * one file. The map importer of the server stops before a cache has a larger one.
+	 */
+	public static final int MOST_BYTES = 2_000_000;
+
 	public FileStore(int _type, int _maxSize, RandomAccessFile _data, RandomAccessFile _index) {
 		type = _type;
 		data = _data;

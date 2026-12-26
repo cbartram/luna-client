@@ -179,7 +179,7 @@ public final class EquipmentButtonsTest {
         }
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            FileStore store = new FileStore(1, 0x927c0, data, index);
+            FileStore store = new FileStore(1, FileStore.MOST_BYTES, data, index);
             JagInterface.interfaces = null;
             JagInterface.unpack(-845, new JagFont[4], new Archive(store.get(3)), new Archive(store.get(4)));
         }

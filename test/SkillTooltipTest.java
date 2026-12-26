@@ -121,7 +121,7 @@ public final class SkillTooltipTest {
         byte[][] previousData = JagInterface.data;
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            FileStore store = new FileStore(1, 0x927c0, data, index);
+            FileStore store = new FileStore(1, FileStore.MOST_BYTES, data, index);
             JagInterface.unpack(-845, new JagFont[4], new Archive(store.get(3)), new Archive(store.get(4)));
             JagInterface tab = JagInterface.forId(3917);
             List<SkillTooltip.Cell> cells = SkillTooltip.findCells(tab);

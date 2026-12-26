@@ -92,7 +92,7 @@ final class GlScene {
         if (cache == null) return null;
         try (RandomAccessFile data = new RandomAccessFile(cache.resolve("main_file_cache.dat").toFile(), "r");
              RandomAccessFile index = new RandomAccessFile(cache.resolve("main_file_cache.idx0").toFile(), "r")) {
-            return new Archive(new FileStore(1, 0x927c0, data, index).get(6));
+            return new Archive(new FileStore(1, FileStore.MOST_BYTES, data, index).get(6));
         }
     }
 

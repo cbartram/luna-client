@@ -22,7 +22,7 @@ final class FarSceneCache implements AutoCloseable {
     private FarSceneCache(Path folder) throws IOException, ReflectiveOperationException {
         RandomAccessFile data = open(folder.resolve("main_file_cache.dat"));
         for (int store = 0; store < stores.length; store++)
-            stores[store] = new FileStore(store + 1, 0x927c0, data, open(folder.resolve("main_file_cache.idx" + store)));
+            stores[store] = new FileStore(store + 1, FileStore.MOST_BYTES, data, open(folder.resolve("main_file_cache.idx" + store)));
         Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafe.setAccessible(true);
         game = (client) ((sun.misc.Unsafe) unsafe.get(null)).allocateInstance(Game.class);
