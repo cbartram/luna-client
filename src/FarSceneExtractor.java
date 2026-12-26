@@ -111,6 +111,8 @@ final class FarSceneExtractor {
     private int lookY;
     /** The id of the object, or -1 where it makes no difference. */
     private int objectId = -1;
+    /** The identity of the object in the scene, which is above 0 only if the player can use it. */
+    private int uid;
     /** What that decoration hangs on. */
     private final List<Wall> walls = new ArrayList<>();
 
@@ -157,6 +159,7 @@ final class FarSceneExtractor {
     }
 
     private Extraction extract() {
+        builder.route(new FarRoute(scene.baseX(), scene.baseY(), scene.collision()));
         for (int x = 0; x < scene.size(); x += FarRing.CHUNK_TILES)
             for (int y = 0; y < scene.size(); y += FarRing.CHUNK_TILES) chunk(x, y);
         Map<Part, Integer> parts = new EnumMap<>(Part.class);
@@ -250,20 +253,24 @@ final class FarSceneExtractor {
         if (below != null) {
             onTile(tile, x, y);
             ScenegraphMember44 wall = below.aClass44_1403;
-            if (wall != null)
+            if (wall != null) {
+                uid = wall.uid;
                 entity(Part.WALLS, wall.aClass50_Sub1_Sub4_724, 0, wall.anInt720, wall.anInt719, wall.anInt721);
+            }
             objects(below, x, y);
         }
         onTile(tile, x, y);
         ScenegraphMember44 wall = tile.aClass44_1403;
         if (wall != null) {
+            uid = wall.uid;
             entity(Part.WALLS, wall.aClass50_Sub1_Sub4_724, 0, wall.anInt720, wall.anInt719, wall.anInt721);
             entity(Part.WALLS, wall.aClass50_Sub1_Sub4_725, 0, wall.anInt720, wall.anInt719, wall.anInt721);
         }
         if (tile.aClass35_1404 != null) decoration(tile, plane, x, y);
         ScenegraphMember28 ground = tile.aClass28_1405;
         if (ground != null && (tile.class3 != null || tile.class20 != null)) {
-            objectId = ground.anInt571 >> 14 & OBJECT_MASK;
+            uid = ground.anInt571;
+            objectId = uid >> 14 & OBJECT_MASK;
             entity(Part.GROUND_DECORATIONS, ground.aClass50_Sub1_Sub4_570, 0, ground.anInt568, ground.anInt567,
                     ground.anInt569);
             objectId = -1;
@@ -283,6 +290,7 @@ final class FarSceneExtractor {
         int height = decoration.anInt603;
         int y = decoration.anInt605;
         Entity entity = decoration.aClass50_Sub1_Sub4_608;
+        uid = decoration.anInt609;
         walls.clear();
         if ((sides & (OFF_THE_WALL | OFF_THE_WALL_BACKWARDS)) == 0) {
             lookX = sides == WEST ? 1 : sides == EAST ? -1 : 0;
@@ -418,7 +426,8 @@ final class FarSceneExtractor {
             maxTileX = scene.baseX() + object.anInt120;
             maxTileY = scene.baseY() + object.anInt122;
             logicalPlane = lowestPlane(object);
-            objectId = object.anInt125 >> 14 & OBJECT_MASK;
+            uid = object.anInt125;
+            objectId = uid >> 14 & OBJECT_MASK;
             entity(Part.OBJECTS, object.entity, object.anInt118, object.anInt115, object.anInt114, object.anInt116);
             objectId = -1;
         }
@@ -469,6 +478,7 @@ final class FarSceneExtractor {
             model = (Model) entity;
         }
         builder.scenery(logicalPlane, arrayPlane, minTileX, minTileY, maxTileX, maxTileY);
+        if (uid > 0) builder.object(uid >> 14 & OBJECT_MASK);
         boolean onFall = WaterLook.isDropsOnFall(objectId);
         if (onFall || WaterLook.isFountain(objectId)) builder.drops(onFall);
         place(model, yaw, x, height, y);

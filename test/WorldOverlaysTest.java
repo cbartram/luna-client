@@ -673,6 +673,7 @@ public final class WorldOverlaysTest {
     /** A client on flat ground with the player on a tile and the camera above and south of it. */
     private static client newClient(int playerX, int playerY) throws Exception {
         client game = (client) unsafe().allocateInstance(client.class);
+        game.farWalk = new FarWalk(game.new FarWalker());
         game.anInt921 = 8;
         game.outBuffer = new JagBuffer(new byte[5000]);
         game.keyCodeHeld = new boolean[256];

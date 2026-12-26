@@ -702,6 +702,9 @@ public final class InterfaceKeysTest {
         if (JagInterface.interfaces == null || JagInterface.interfaces.length < 20000)
             JagInterface.interfaces = new JagInterface[20000];
         client game = (client) unsafe().allocateInstance(client.class);
+        game.farRing = new FarRingLifecycle(game::buildFarRing, System::nanoTime);
+        game.farPicker = new FarRingPicker();
+        game.farWalk = new FarWalk(game.new FarWalker());
         // field initializers do not run in an allocated client; the menu reads the bank tabs and search every frame
         Field bankTabs = client.class.getDeclaredField("bankTabs");
         bankTabs.setAccessible(true);

@@ -1294,6 +1294,7 @@ public final class OptionsPanelTest {
         Varp.varpTable[OptionsPages.MOUSE_BUTTONS_VARP].type = 5;
         Varp.varpTable[OptionsPages.SPLIT_CHAT_VARP].type = 8;
         client game = (client) unsafe().allocateInstance(client.class);
+        game.farWalk = new FarWalk(game.new FarWalker());
         // field initializers do not run in an allocated client; the menu reads the bank tabs and search every frame
         Field bankTabs = client.class.getDeclaredField("bankTabs");
         bankTabs.setAccessible(true);

@@ -686,7 +686,10 @@ public final class GpuWorldPassTest {
     private static Game game() throws ReflectiveOperationException {
         Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
         unsafe.setAccessible(true);
-        return (Game) ((sun.misc.Unsafe) unsafe.get(null)).allocateInstance(Game.class);
+        Game game = (Game) ((sun.misc.Unsafe) unsafe.get(null)).allocateInstance(Game.class);
+        game.farPicker = new FarRingPicker();
+        game.farWalk = new FarWalk(game.new FarWalker());
+        return game;
     }
 
     @SuppressWarnings("unchecked")

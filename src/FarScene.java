@@ -17,9 +17,10 @@ import java.util.List;
  * @param size the tiles along one side.
  * @param modelHeaders how many models had to be read from the cache first.
  * @param cullingClusters how many occluders the build made, over all planes. None of them are kept.
+ * @param collision where one can walk on each plane, with its places counted from the corner of this scene too.
  */
 record FarScene(SceneGraph sceneGraph, int[][][] heights, int baseX, int baseY, int size, int modelHeaders,
-        int cullingClusters) {
+        int cullingClusters, ClippingPlane[] collision) {
 
     /** The tiles along one side of the scene the game plays in. */
     private static final int CLASSIC_SIZE = 104;
@@ -84,10 +85,12 @@ record FarScene(SceneGraph sceneGraph, int[][][] heights, int baseX, int baseY, 
 
             int[][][] heights = new int[PLANES][size + 1][size + 1];
             SceneGraph sceneGraph = new SceneGraph(heights, size, PLANES, size, (byte) 5);
-            decode(squares, sceneGraph, heights, size, baseX, baseY, chunkY < UNDERGROUND_CHUNK);
+            ClippingPlane[] collision = new ClippingPlane[PLANES];
+            for (int plane = 0; plane < PLANES; plane++) collision[plane] = new ClippingPlane(size, 0, size);
+            decode(squares, sceneGraph, heights, collision, size, baseX, baseY, chunkY < UNDERGROUND_CHUNK);
             int used = 0;
             for (int count : SceneGraph.anIntArray488) used += count;
-            return new FarScene(sceneGraph, heights, baseX, baseY, size, modelHeaders, used);
+            return new FarScene(sceneGraph, heights, baseX, baseY, size, modelHeaders, used, collision);
         } finally {
             SceneGraph.aClass39ArrayArray489 = classicClusters;
             SceneGraph.anIntArray488 = classicClusterCounts;
@@ -99,11 +102,9 @@ record FarScene(SceneGraph sceneGraph, int[][][] heights, int baseX, int baseY, 
         }
     }
 
-    /** Fills the scene with the calls {@code client.loadRegion} does it with. The collision flags are thrown away. */
-    private static void decode(List<Square> squares, SceneGraph sceneGraph, int[][][] heights, int size, int baseX,
-            int baseY, boolean fillMissing) {
-        ClippingPlane[] collision = new ClippingPlane[PLANES];
-        for (int plane = 0; plane < PLANES; plane++) collision[plane] = new ClippingPlane(size, 0, size);
+    /** Fills the scene and its collision with the calls {@code client.loadRegion} does it with. */
+    private static void decode(List<Square> squares, SceneGraph sceneGraph, int[][][] heights, ClippingPlane[] collision,
+            int size, int baseX, int baseY, boolean fillMissing) {
         Region region = new Region(heights, 14290, new byte[PLANES][size][size], size, size);
         for (Square square : squares)
             if (square.terrain != null)

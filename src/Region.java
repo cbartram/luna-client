@@ -290,8 +290,8 @@ public class Region {
 
     public void method167(ClippingPlane[] class46s, int i, SceneGraph class22) {
         for (int i_46_ = 0; i_46_ < 4; i_46_++) {
-            for (int i_47_ = 0; i_47_ < 104; i_47_++) {
-                for (int i_48_ = 0; i_48_ < 104; i_48_++) {
+            for (int i_47_ = 0; i_47_ < anInt151; i_47_++) {
+                for (int i_48_ = 0; i_48_ < anInt152; i_48_++) {
                     if ((aByteArrayArrayArray138[i_46_][i_47_][i_48_] & 0x1) == 1) {
                         int i_49_ = i_46_;
                         if ((aByteArrayArrayArray138[1][i_47_][i_48_] & 0x2) == 2)
@@ -1035,7 +1035,8 @@ public class Region {
         for (int i_214_ = 0; i_214_ < 4; i_214_++) {
             for (int i_215_ = 0; i_215_ < 64; i_215_++) {
                 for (int i_216_ = 0; i_216_ < 64; i_216_++) {
-                    if (i_212_ + i_215_ > 0 && i_212_ + i_215_ < 103 && i + i_216_ > 0 && i + i_216_ < 103)
+                    if (i_212_ + i_215_ > 0 && i_212_ + i_215_ < anInt151 - 1 && i + i_216_ > 0
+                            && i + i_216_ < anInt152 - 1)
                         class46s[i_214_].masks[i_212_ + i_215_][i + i_216_] &= ~0x1000000;
                 }
             }

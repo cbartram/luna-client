@@ -101,6 +101,9 @@ public class client extends JagApplet {
     private static final GpuCamera GPU_CAMERA = new GpuCamera();
     /** The world around the scene for the far draw distance. */
     FarRingLifecycle farRing = new FarRingLifecycle(this::buildFarRing, System::nanoTime);
+    /** Finds what the player points at in that world, and brings them there. */
+    FarRingPicker farPicker = new FarRingPicker();
+    FarWalk farWalk = new FarWalk(new FarWalker());
     WaterShores waterShores = new WaterShores(this::buildShores);
     /** The room for a message in the chatbox, which starts four pixels from the edge and has a shadow of one, in pixels. */
     static final int CHAT_TEXT_WIDTH = ClientLayout.CHAT_MESSAGES_WIDTH - 5;
@@ -112,6 +115,12 @@ public class client extends JagApplet {
     private static final int ESCAPE_KEY = 27, CTRL_KEY = 5;
     /** The menu action of Walk here. */
     static final int WALK_ACTION = 14;
+    /** The menu actions of the options of an object in the scene, and the first of those of an object around it. */
+    private static final int[] OBJECT_ACTIONS = {35, 389, 888, 892, 1280};
+    static final int FAR_OBJECT_ACTION = 970;
+    private static final int EXAMINE_OBJECT_ACTION = 1412;
+    /** The crosses that a click leaves behind. */
+    private static final int YELLOW_CROSS = 1, RED_CROSS = 2;
     private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
     private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
     /** 1 while the player is poisoned, which turns the hitpoints orb green. Unused by the 377 cache. */
@@ -3278,6 +3287,7 @@ public class client extends JagApplet {
                 anInt1022 = 0;
             }
         }
+        if (farWalk.active()) farWalk.update(farSituation());
         if (super.anInt28 == 1 && aString1058 != null) {
             aString1058 = null;
             aBoolean1240 = true;
@@ -5387,6 +5397,7 @@ public class client extends JagApplet {
 
     public boolean walk(boolean flag, boolean flag1, int dstY, int srcY, int k, int l, int packetType, int j1, int dstX, int l1,
                         int i2, int srcX) {
+        farWalk.playerWalks();
         if (loadingStage != 2 || mapLoading)
             return false;
         byte byte0 = 104;
@@ -5577,7 +5588,7 @@ public class client extends JagApplet {
                 outBuffer.putByte(walkingPathSize + walkingPathSize + 3);
             }
             outBuffer.putLEShortAdded(clickedX + nextTopLeftTileX);
-            outBuffer.putByte(super.keyStatus[5] != 1 ? 0 : 1);
+            outBuffer.putByte(farWalk.invertsRun(super.keyStatus[CTRL_KEY] == 1) ? 1 : 0);
             outBuffer.putLEShortAdded(clickedY + nextTopLeftTileY);
             anInt1120 = walkingPathX[0];
             anInt1121 = walkingPathY[0];
@@ -5896,6 +5907,7 @@ public class client extends JagApplet {
             anIntArray979[anInt1183] = viewportInterfaceRaster == null ? super.mouseX : super.screenMouseX;
             anIntArray980[anInt1183] = viewportInterfaceRaster == null ? super.mouseY : super.screenMouseY;
             anInt1183++;
+            addFarObjectOptions();
         }
         int i = -1;
         if (byte0 != 7)
@@ -6889,6 +6901,7 @@ public class client extends JagApplet {
         // no frame is drawn while the login waits for the server
         GpuRenderer.release();
         farRing.drop();
+        farWalk.stop();
         anInt850 = 0;
         login(thisPlayerName, thisPlayerPassword, true);
         if (!isLoggedIn)
@@ -12143,6 +12156,7 @@ public class client extends JagApplet {
         int interfaceId = anIntArray980[i];
         int i1 = anIntArray981[i];
         int id = anIntArray982[i];
+        farWalk.playerActs();
         if (i1 == GAME_MESSAGE_COLORS_ACTION) {
             if (isContextMenuActive && anInt1304 == ClientLayout.AREA_CHATBOX && canToggleGameMessageColors()) {
                 setColoredGameMessages(!settings.coloredGameMessages);
@@ -12241,6 +12255,12 @@ public class client extends JagApplet {
         }
         if (i1 == COMPASS_ACTION) {
             faceNorth();
+            return;
+        }
+        if (i1 >= FAR_OBJECT_ACTION && i1 < FAR_OBJECT_ACTION + OBJECT_ACTIONS.length) {
+            walkFar(new FarWalk.Target(slot, interfaceId, plane, id, i1 - FAR_OBJECT_ACTION, super.keyStatus[CTRL_KEY] == 1),
+                    RED_CROSS);
+            finishClientAction();
             return;
         }
         if (WorldOverlays.isAction(i1)) {
@@ -13415,6 +13435,7 @@ public class client extends JagApplet {
             clippingPlanes[plane].clear();
         }
         farRing.drop();
+        farWalk.stop();
         System.gc();
         method50(false);
     }
@@ -15502,9 +15523,12 @@ public class client extends JagApplet {
     void drawWorldScene(int renderPlane) {
         GpuCamera camera = gpuCamera(renderPlane);
         SceneGraph.setFarRingDrawn(camera.ringDistance > 0);
+        farPicker.lookAway();
         if (settings.gpuRenderer && GpuRenderer.render(gameViewportImage.pixels, Drawable.width, Drawable.height,
-                settings.antiAliasing, settings.removeColorBanding, camera, () -> renderGpuScene(renderPlane)))
+                settings.antiAliasing, settings.removeColorBanding, camera, () -> renderGpuScene(renderPlane))) {
+            if (Model.isPickingEnabled) lookThroughFarPicker();
             return;
+        }
         SceneGraph.setFarRingDrawn(false);
         int supersample = SceneSupersampler.factorFor(Drawable.width, Drawable.height);
         if (supersample == 1) {
@@ -15515,9 +15539,9 @@ public class client extends JagApplet {
     }
 
     /**
-     * The scene of a frame that the GPU draws. A far ring makes the scene stop at its classic range, and the ring cannot be
-     * clicked. So a click that finds no tile there looks for one as far out as the scene is drawn without a ring, in a
-     * second pass that draws nothing.
+     * The scene of a frame that the GPU draws. A far ring makes the scene stop at its classic range. So a click that finds no
+     * tile there looks for one as far out as the scene is drawn without a ring, in a second pass that draws nothing, and
+     * then in the ring.
      */
     private void renderGpuScene(int renderPlane) {
         boolean clicked = SceneGraph.aBoolean482;
@@ -15540,6 +15564,99 @@ public class client extends JagApplet {
         SceneGraph.setFarRingDrawn(true);
         // The ring still needs to know what the first pass drew.
         System.arraycopy(drawn, 0, SceneGraph.admittedTiles(), 0, drawn.length);
+        if (SceneGraph.anInt485 != -1)
+            return;
+        lookThroughFarPicker();
+        FarRingPicker.Spot spot = farPicker.ground(farRing.ring(), SceneGraph.anInt483, SceneGraph.anInt484);
+        if (spot != null)
+            walkFar(new FarWalk.Target(spot.x(), spot.y(), plane, FarRing.NO_OBJECT, 0, super.keyStatus[CTRL_KEY] == 1),
+                    YELLOW_CROSS);
+    }
+
+    /** Lets the picker see the world as this frame shows it. */
+    private void lookThroughFarPicker() {
+        farPicker.look(GPU_CAMERA, ThreeDimensionalCanvas.halfParentWidth, ThreeDimensionalCanvas.halfParentHeight,
+                ThreeDimensionalCanvas.projectionScale);
+    }
+
+    /** Sends the player to a place that can lie outside of the scene, and marks the click with a cross. */
+    private void walkFar(FarWalk.Target target, int cross) {
+        farWalk.start(target, thisPlayer.walkingQueueX[0] + topLeftTileX, thisPlayer.walkingQueueY[0] + topLeftTileY);
+        anInt1020 = super.anInt29;
+        anInt1021 = super.anInt30;
+        anInt1023 = cross;
+        anInt1022 = 0;
+    }
+
+    /** What a walk to a far place has to know, or null while a scene is on its way. */
+    private FarWalk.Situation farSituation() {
+        if (loadingStage != 2 || mapLoading) return null;
+        FarRing ring = farRing.ring();
+        return new FarWalk.Situation(ring == null ? null : ring.route(), clippingPlanes[plane].masks, topLeftTileX,
+                topLeftTileY, thisPlayer.walkingQueueX[0] + topLeftTileX, thisPlayer.walkingQueueY[0] + topLeftTileY, plane,
+                anInt1169 != -1 || anInt988 != -1 || anInt1191 != -1);
+    }
+
+    /**
+     * Adds the options of the object under the mouse if it stands in the world around the scene, with its world tile. They
+     * come before those of the scene, which is closer, so a left click takes what is there first.
+     */
+    private void addFarObjectOptions() {
+        FarRingPicker.Spot spot = farPicker.object(farRing.ring(), Model.mouseX, Model.mouseY);
+        if (spot == null || spot.plane() != plane) return;
+        ObjectDefinition shown = ObjectDefinition.forId(spot.objectId());
+        if (shown.anIntArray805 != null) shown = shown.method424(0);
+        if (shown == null) return;
+        for (int option = OBJECT_ACTIONS.length - 1; option >= 0 && shown.options != null; option--)
+            if (shown.options[option] != null)
+                addFarObjectOption(shown.options[option] + " @cya@" + shown.name, FAR_OBJECT_ACTION + option,
+                        spot.objectId(), spot);
+        addFarObjectOption("Examine @cya@" + shown.name, EXAMINE_OBJECT_ACTION, shown.id << 14, spot);
+    }
+
+    private void addFarObjectOption(String text, int action, int id, FarRingPicker.Spot spot) {
+        rightClickOptions[anInt1183] = text;
+        anIntArray981[anInt1183] = action;
+        anIntArray982[anInt1183] = id;
+        anIntArray979[anInt1183] = spot.x();
+        anIntArray980[anInt1183] = spot.y();
+        anInt1183++;
+    }
+
+    /** Does for {@link FarWalk} what clicks on the scene do. */
+    final class FarWalker implements FarWalk.Walker {
+
+        @Override
+        public boolean walk(int x, int y) {
+            return client.this.walk(true, false, y - topLeftTileY, thisPlayer.walkingQueueY[0], 0, 0, 0, 0,
+                    x - topLeftTileX, 0, 0, thisPlayer.walkingQueueX[0]);
+        }
+
+        /** Does nothing if the scene has another object there than the map files, such as the stump of a tree. */
+        @Override
+        public void use(FarWalk.Target target) {
+            int x = target.x() - topLeftTileX;
+            int y = target.y() - topLeftTileY;
+            int uid = 0x40000000 | target.objectId() << 14 | y << 7 | x;
+            if (sceneGraph.method271(plane, x, y, uid) < 0) return;
+            int selectedItem = anInt1146;
+            int selectedSpell = anInt1171;
+            // the row behind the last one, so that an open menu stays as it is
+            anIntArray981[anInt1183] = OBJECT_ACTIONS[target.option()];
+            anIntArray982[anInt1183] = uid;
+            anIntArray979[anInt1183] = x;
+            anIntArray980[anInt1183] = y;
+            sendOutgoingPackets(anInt1183, 8);
+            anInt1146 = selectedItem;
+            anInt1171 = selectedSpell;
+            // the mouse is somewhere else by now
+            anInt1023 = 0;
+        }
+
+        @Override
+        public void outOfReach() {
+            pushMessage("", (byte) -123, "I can't reach that!", 0);
+        }
     }
 
     /** The camera of this frame, with the ring, the fog and the sky. */

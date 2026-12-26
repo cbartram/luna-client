@@ -32,7 +32,8 @@ final class FarRingLifecycle {
     private long wantedSince;
     /** The distance of the last build, also if it failed, or 0 if there was none since the ring was dropped. */
     private int tried;
-    private boolean hasRing;
+    /** The ring that is drawn, or null. */
+    private FarRing ring;
     /** The last ring that was built, to see whether it still takes up memory. */
     private WeakReference<FarRing> last = new WeakReference<>(null);
 
@@ -86,7 +87,7 @@ final class FarRingLifecycle {
     void update(int distance, boolean sceneLoaded, int chunkX, int chunkY) {
         want(distance);
         if (distance == 0) {
-            boolean had = hasRing;
+            boolean had = ring != null;
             drop();
             if (had) System.gc();
         } else if (distance != tried && sceneLoaded && clock.getAsLong() - wantedSince >= SETTLED_NANOS) {
@@ -102,14 +103,19 @@ final class FarRingLifecycle {
     void drop() {
         wanted = 0;
         tried = 0;
-        if (!hasRing) return;
-        hasRing = false;
+        if (ring == null) return;
+        ring = null;
         GpuRenderer.setFarRing(null);
     }
 
     /** How far to draw the ring in the next picture, which is not further than it was built for, and 0 without one. */
     int ringDistance(int distance) {
-        return hasRing ? Math.min(distance, tried) : 0;
+        return ring != null ? Math.min(distance, tried) : 0;
+    }
+
+    /** The ring around the scene, or null without one. Nobody may keep it, because the next one needs its memory. */
+    FarRing ring() {
+        return ring;
     }
 
     private void want(int distance) {
@@ -126,10 +132,10 @@ final class FarRingLifecycle {
         try {
             // There may be no room for two rings, and Java only frees the old one when it collects the garbage.
             if (!last.refersTo(null)) System.gc();
-            FarRing ring = builder.build(chunkX, chunkY, padding(distance));
-            last = new WeakReference<>(ring);
-            GpuRenderer.setFarRing(ring);
-            hasRing = true;
+            FarRing built = builder.build(chunkX, chunkY, padding(distance));
+            last = new WeakReference<>(built);
+            GpuRenderer.setFarRing(built);
+            ring = built;
         } catch (RuntimeException | Error thrown) {
             GpuRenderer.setFarRing(null);
             System.err.println("The world around the scene could not be built for a distance of " + distance + " tiles: "

@@ -2,6 +2,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +45,10 @@ import java.util.Set;
  * All opaque triangles come first and all transparent ones after them, and in both parts the triangles of a chunk of 8 by
  * 8 tiles are next to each other. {@link #chunks()} says where, in the order the chunks were built in. Together its
  * chunks cover every triangle once. A chunk without any triangle is not listed.
+ *
+ * <h2>For the player</h2>
+ * Beside what there is to see, a ring knows which object a triangle belongs to ({@link #objectOf}) and where one can walk
+ * ({@link #route()}), so that the player can click on it.
  */
 final class FarRing {
 
@@ -72,6 +77,9 @@ final class FarRing {
     static final int DROPS_BIT = 1 << 31;
     static final int ON_FALL_BIT = 1 << LOOKS_X_SHIFT;
 
+    /** For triangles that belong to nothing the player can use. */
+    static final int NO_OBJECT = -1;
+
     /** The tiles along one side of a chunk. */
     static final int CHUNK_TILES = 8;
 
@@ -85,11 +93,19 @@ final class FarRing {
     private final int triangles;
     private final List<Chunk> chunks;
     private final long generation;
+    /** The triangles from which on another object id counts, in rising order, and those ids. */
+    private final int[] objectStarts;
+    private final int[] objectIds;
+    private final FarRoute route;
 
-    private FarRing(ByteBuffer vertices, int triangles, List<Chunk> chunks) {
+    private FarRing(ByteBuffer vertices, int triangles, List<Chunk> chunks, int[] objectStarts, int[] objectIds,
+            FarRoute route) {
         this.vertices = vertices;
         this.triangles = triangles;
         this.chunks = chunks;
+        this.objectStarts = objectStarts;
+        this.objectIds = objectIds;
+        this.route = route;
         generation = ++lastGeneration;
     }
 
@@ -134,6 +150,21 @@ final class FarRing {
     }
 
     /**
+     * The id of the object that a triangle belongs to, or {@link #NO_OBJECT} for the ground and for objects that the player
+     * cannot use. The object stands on the footprint of the triangle.
+     */
+    int objectOf(int triangle) {
+        int found = Arrays.binarySearch(objectStarts, triangle);
+        if (found < 0) found = -found - 2;
+        return found < 0 ? NO_OBJECT : objectIds[found];
+    }
+
+    /** Where one can walk in and around the scene, or null if nobody said so. */
+    FarRoute route() {
+        return route;
+    }
+
+    /**
      * Collects the triangles of one ring. The calls follow the structure of the data: {@link #chunk}, then for each tile
      * or object {@link #terrain} or {@link #scenery}, then for each face {@link #gouraud}, {@link #flat} or
      * {@link #texture} with three times {@link #vertex} after it. Any other order throws an
@@ -166,6 +197,9 @@ final class FarRing {
 
         /** The bits of the face that the tile or object decides, or -1 without one. */
         private int owner = -1;
+        /** The object that the player can use, or {@link #NO_OBJECT}. */
+        private int objectId = NO_OBJECT;
+        private FarRoute route;
         /** The footprint of the owner, its two lowest and its two highest tiles as the bytes of two shorts each. */
         private int firstTiles;
         private int lastTiles;
@@ -249,12 +283,30 @@ final class FarRing {
             return this;
         }
 
+        /**
+         * Says that the player can use the object. Has to come after {@link #scenery}, and the next call of that or of
+         * {@link #terrain} ends it.
+         */
+        Builder object(int id) {
+            requireCompleteFace();
+            if (owner == -1 || (owner & SCENERY_BIT) == 0) throw new IllegalStateException("There is no object to use.");
+            objectId = id;
+            return this;
+        }
+
+        /** Says where one can walk in and around the scene. */
+        Builder route(FarRoute route) {
+            this.route = route;
+            return this;
+        }
+
         private Builder owner(int kind, int logicalPlane, int arrayPlane, int minTileX, int minTileY, int maxTileX,
                 int maxTileY) {
             requireCompleteFace();
             if (!inChunk) throw new IllegalStateException("There is no chunk for this tile.");
             owner = kind | (logicalPlane & PLANE_MASK) << LOGICAL_PLANE_SHIFT
                     | (arrayPlane & PLANE_MASK) << ARRAY_PLANE_SHIFT;
+            objectId = NO_OBJECT;
             firstTiles = shorts(minTileX, minTileY);
             lastTiles = shorts(maxTileX, maxTileY);
             return this;
@@ -288,6 +340,7 @@ final class FarRing {
                 throw new IllegalArgumentException("The transparency is not 0 to 256: " + transparency);
             Triangles kept = transparency == 0 ? opaque : transparent;
             page = kept.next();
+            kept.belongsTo(objectId);
             at = (kept.count - 1) % Triangles.PAGE_TRIANGLES * TRIANGLE_INTS;
             this.data = data;
             face = owner | kind | transparency << TRANSPARENCY_SHIFT | (priority & PRIORITY_MASK) << PRIORITY_SHIFT;
@@ -353,7 +406,13 @@ final class FarRing {
                 placed.add(new Chunk(chunk.x, chunk.y, chunk.firstOpaque, chunk.opaqueCount,
                         opaque.count + chunk.firstTransparent, chunk.transparentCount, chunk.minX, chunk.maxX,
                         chunk.minY, chunk.maxY, chunk.minHeight, chunk.maxHeight, chunk.textures));
-            return new FarRing(vertices, triangles, List.copyOf(placed));
+            int[] objectStarts = Arrays.copyOf(opaque.objectStarts, opaque.objects + transparent.objects);
+            int[] objectIds = Arrays.copyOf(opaque.objectIds, objectStarts.length);
+            for (int index = 0; index < transparent.objects; index++) {
+                objectStarts[opaque.objects + index] = opaque.count + transparent.objectStarts[index];
+                objectIds[opaque.objects + index] = transparent.objectIds[index];
+            }
+            return new FarRing(vertices, triangles, List.copyOf(placed), objectStarts, objectIds, route);
         }
 
         /** The int that lies in memory like these two shorts. */
@@ -390,12 +449,27 @@ final class FarRing {
 
         private final List<int[]> pages = new ArrayList<>();
         private int count;
+        /** Like the fields of the ring, with room for more. */
+        private int[] objectStarts = new int[1024];
+        private int[] objectIds = new int[1024];
+        private int objects;
 
         /** The page that has room for one more triangle, which the caller fills before it asks for the next. */
         int[] next() {
             if (count % PAGE_TRIANGLES == 0) pages.add(new int[PAGE_TRIANGLES * TRIANGLE_INTS]);
             count++;
             return pages.get(pages.size() - 1);
+        }
+
+        /** Says which object the last triangle belongs to. */
+        void belongsTo(int objectId) {
+            if (objects > 0 && objectIds[objects - 1] == objectId) return;
+            if (objects == objectIds.length) {
+                objectStarts = Arrays.copyOf(objectStarts, 2 * objects);
+                objectIds = Arrays.copyOf(objectIds, 2 * objects);
+            }
+            objectStarts[objects] = count - 1;
+            objectIds[objects++] = objectId;
         }
 
         void moveTo(IntBuffer target) {

@@ -315,6 +315,7 @@ public final class FarSeamTest {
         for (int corner = 0; corner < 3; corner++) builder.vertex(corner, 0, corner * corner);
         FarRing ring = builder.build();
         game.farRing = new FarRingLifecycle((chunkX, chunkY, padding) -> ring, () -> 0);
+        game.farPicker = new FarRingPicker();
 
         check(reach(game, scene) == CLASSIC_RADIUS + 27 && tables.get(0) == null,
                 "before there is a ring the client draws the chosen distance: " + reach(game, scene));

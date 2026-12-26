@@ -168,6 +168,11 @@ public final class FarSceneTest {
                     if (!expected.equals(actual))
                         throw new AssertionError(name + ", plane " + plane + ", tile " + x + "," + y + " is\n" + actual
                                 + "\nand in the scene of the game\n" + expected);
+                    int walkable = cache.game.clippingPlanes[plane].masks[x][y];
+                    // The game marks the outermost tiles as such.
+                    if (x > 0 && y > 0 && x < CLASSIC_SIZE - 1 && y < CLASSIC_SIZE - 1)
+                        check(far.collision()[plane].masks[x + cornerX][y + cornerY] == walkable, name + ", plane " + plane
+                                + ", one can walk on tile " + x + "," + y + " like in the scene of the game");
                     if (!expected.isEmpty()) filled++;
                 }
             }
