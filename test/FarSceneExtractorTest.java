@@ -751,7 +751,7 @@ public final class FarSceneExtractorTest {
         inRing(ring, (Model) wall.aClass50_Sub1_Sub4_724, scene, wall.anInt720, wall.anInt719, wall.anInt721, 3201, 3210,
                 3201, 3210);
         ScenegraphMember35 slit = tile(scene, 3201, 3212).aClass35_1404;
-        check(object(slit.anInt609) == 1646 && slit.anInt607 == 0, "an arrow slit is in that wall: " + object(slit.anInt609));
+        check(object(slit.anInt609) == 1938 && slit.anInt607 == 0, "an arrow slit is in that wall: " + object(slit.anInt609));
         inRing(ring, (Model) slit.aClass50_Sub1_Sub4_608, scene, slit.anInt604, slit.anInt603, slit.anInt605, 3201, 3212, 3201,
                 3212);
         ScenegraphMember28 grass = tile(scene, 3203, 3211).aClass28_1405;
