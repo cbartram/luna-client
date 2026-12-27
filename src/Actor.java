@@ -22,6 +22,8 @@ public abstract class Actor extends Entity {
 	public int lastHitCycle;
 	public int hitType;
 	public int hitAmount;
+	/** The unscaled health of the last hit block, or 0 where the server sent only the bytes above. */
+	int exactHealth, exactTotalHealth;
 	public int nextStepX;
 	public int nextStepY;
 	public int anInt1600;

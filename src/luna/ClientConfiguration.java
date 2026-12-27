@@ -45,7 +45,7 @@ public final class ClientConfiguration {
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
             "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "tabKeybinds", "hideRoofs",
             "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
-            "tintedHitsplats", "maxHitsplats",
+            "tintedHitsplats", "maxHitsplats", "targetHealth",
             "xpDropsPosition", "xpDropsSize", "xpDropsSpeed", "xpDropsColour", "xpDropsIcons", "playerAttackOptions",
             "npcAttackOptions", "brightness", "musicVolume", "soundVolume", "mouseButtons", "chatEffects",
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
@@ -102,6 +102,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("skillTooltips", "true");
         values.putIfAbsent("tintedHitsplats", "true");
         values.putIfAbsent("maxHitsplats", "1");
+        values.putIfAbsent("targetHealth", "true");
         values.putIfAbsent("transparentSidePanel", "false");
         values.putIfAbsent("sidePanelHotkeyCloses", "false");
         values.putIfAbsent("xpDropsPosition", "0");
@@ -561,6 +562,7 @@ public final class ClientConfiguration {
         integer("groundItemMinValue", 0, Integer.MAX_VALUE);
         integer("groundItemColours", 0, 2);
         bool("tintedHitsplats");
+        bool("targetHealth");
         integer("maxHitsplats", 0, 2);
         tabKeybinds();
         for (String key : List.of("xpDropsPosition", "xpDropsSize", "xpDropsSpeed")) integer(key, 0, 2);

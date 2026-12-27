@@ -23,7 +23,9 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.Calendar;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
 import java.util.zip.CRC32;
 
@@ -765,6 +767,38 @@ public class client extends JagApplet {
     private String newerCacheFailure;
     /** The experience gained each tick, drawn rising in the top right corner of the game view. */
     final XpDrops xpDrops = newXpDrops(settings);
+    private final TargetHealth targetHealth = new TargetHealth();
+    private final TargetHealth.World targetWorld = new TargetHealth.World() {
+        @Override
+        public Actor faced(Actor actor) {
+            int id = actor.transformationId;
+            if (id < 0) return null;
+            if (id < 32768) return npcs[id];
+            int player = id - 32768;
+            return player == thisPlayerServerId ? thisPlayer : players[player];
+        }
+
+        @Override
+        public List<Actor> facing() {
+            List<Actor> facing = new ArrayList<>();
+            for (int i = 0; i < localNpcCount; i++) {
+                Npc npc = npcs[anIntArray1134[i]];
+                if (npc != null && faced(npc) == thisPlayer) facing.add(npc);
+            }
+            for (int i = 0; i < localPlayerCount; i++) {
+                Player player = players[localPlayers[i]];
+                if (player != null && player != thisPlayer && faced(player) == thisPlayer) facing.add(player);
+            }
+            return facing;
+        }
+
+        @Override
+        public boolean present(Actor actor) {
+            for (int i = 0; i < localNpcCount; i++) if (npcs[anIntArray1134[i]] == actor) return true;
+            for (int i = 0; i < localPlayerCount; i++) if (players[localPlayers[i]] == actor) return true;
+            return false;
+        }
+    };
     /** The highlights in the game world, built on first use, see {@link #worldOverlays()}. */
     private WorldOverlays worldOverlays;
     /** Whether the menu rows are about the game world alone, and not also about a button or an interface over it. */
@@ -2414,6 +2448,12 @@ public class client extends JagApplet {
         settings.save();
     }
 
+    void setTargetHealth(boolean shown) {
+        if (settings.targetHealth == shown) return;
+        settings.targetHealth = shown;
+        settings.save();
+    }
+
     void setMaxHitsplats(int choice) {
         if (settings.maxHitsplats == choice) return;
         settings.maxHitsplats = choice;
@@ -3311,7 +3351,10 @@ public class client extends JagApplet {
             outBuffer.putShort(Hitsplats.CLIENT_BUTTON);
             outBuffer.putOpcode(79);
             outBuffer.putShort(GroundItem.CLIENT_BUTTON);
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(TargetHealth.CLIENT_BUTTON);
         }
+        if (thisPlayer != null) targetHealth.update(thisPlayer, targetWorld, pulseCycle);
         if (super.awtFocus && !aBoolean1275) {
             aBoolean1275 = true;
             outBuffer.putOpcode(187);
@@ -7223,10 +7266,11 @@ public class client extends JagApplet {
             if ((updateMask & 0x80) != 0) {
                 int j1 = buf.getByteAdded();
                 int j2 = buf.getByteAdded();
-                npc.applyHit(pulseCycle, false, j1, j2);
+                npc.applyHit(pulseCycle, false, j1, j2 & ~TargetHealth.EXACT_HEALTH);
                 npc.lastHitCycle = pulseCycle + 300;
                 npc.hitType = buf.getByte();
                 npc.hitAmount = buf.getByteSubtracted();
+                npcHit(npc, j2, buf);
             }
             if ((updateMask & 4) != 0) {
                 npc.anInt1614 = buf.getShort();
@@ -7287,13 +7331,22 @@ public class client extends JagApplet {
             if ((updateMask & 0x10) != 0) {
                 int facingX = buf.getByteSubtracted();
                 int facingY = buf.getByteSubtracted();
-                npc.applyHit(pulseCycle, false, facingX, facingY);
+                npc.applyHit(pulseCycle, false, facingX, facingY & ~TargetHealth.EXACT_HEALTH);
                 npc.lastHitCycle = pulseCycle + 300;
                 npc.hitType = buf.getByte();
                 npc.hitAmount = buf.getByteNegated();
+                npcHit(npc, facingY, buf);
             }
         }
 
+    }
+
+    /** Reads what follows an NPC's hit block when the hitsplat number says so, and records the hit. */
+    private void npcHit(Npc npc, int type, JagBuffer buf) {
+        boolean exact = (type & TargetHealth.EXACT_HEALTH) != 0;
+        npc.exactHealth = exact ? buf.getShort() : 0;
+        npc.exactTotalHealth = exact ? buf.getShort() : 0;
+        targetHealth.hit(npc, false, type & ~TargetHealth.EXACT_HEALTH);
     }
 
     public void parsePlayerBlock(int id, Player plr, int mask, JagBuffer vec) {
@@ -7385,6 +7438,7 @@ public class client extends JagApplet {
             int l1 = vec.getByteAdded();
             int l2 = vec.getByteSubtracted();
             plr.applyHit(pulseCycle, false, l1, l2);
+            targetHealth.hit(plr, plr == thisPlayer, l2);
             plr.lastHitCycle = pulseCycle + 300;
             plr.hitType = vec.getByteNegated();
             plr.hitAmount = vec.getByte();
@@ -7433,6 +7487,7 @@ public class client extends JagApplet {
             int j2 = vec.getByteSubtracted();
             int j3 = vec.getByteNegated();
             plr.applyHit(pulseCycle, false, j2, j3);
+            targetHealth.hit(plr, plr == thisPlayer, j3);
             plr.lastHitCycle = pulseCycle + 300;
             plr.hitType = vec.getByteSubtracted();
             plr.hitAmount = vec.getByte();
@@ -9413,6 +9468,7 @@ public class client extends JagApplet {
 
                 worldOverlays().marks.forgetSingleNpcs();
                 thisPlayer = players[thisPlayerId] = new Player();
+                targetHealth.reset();
                 projectileQueue.clear();
                 aClass6_1210.clear();
                 for (int l2 = 0; l2 < 4; l2++) {
@@ -9562,6 +9618,7 @@ public class client extends JagApplet {
                 aLong1229 = System.currentTimeMillis();
                 // the server sends every skill again after a reconnect, which must not show as drops
                 xpDrops.reset();
+                targetHealth.reset();
                 // the server leaves quick prayer setup on a reconnect and sends the active prayers again
                 quickPrayerSetup = false;
                 accepted = true;
@@ -11646,6 +11703,26 @@ public class client extends JagApplet {
         }
     }
 
+    /** Draws the name and health of the player's opponent at the top of the game view, below the XP counter. */
+    private void drawTargetHealth() {
+        Actor target = targetHealth.target();
+        if (target == null || !settings.targetHealth) return;
+        String name;
+        if (target instanceof Npc npc) {
+            NpcDefinition definition = npc.def;
+            // some NPCs look and are named as a setting of the player says
+            if (definition != null && definition.anIntArray622 != null) definition = definition.method363(false);
+            name = definition == null ? null : definition.name;
+        } else {
+            name = ((Player) target).username;
+        }
+        if (name == null) return;
+        int width = layout.viewport.width;
+        int left = TargetHealth.left(width, layout.resizable ? layout.orbs.x - layout.viewport.x - 4 : width);
+        int counter = xpDrops.counter.heightWithin(xpDropsFont(), xpDropsAnchor(), left, left + TargetHealth.WIDTH);
+        targetHealth.draw(loginScreenFont, name, left, Math.max(TargetHealth.TOP, XP_DROPS_TOP + counter + 2));
+    }
+
     public void draw3dScreen() {
         InterfaceRaster raster = viewportInterfaceRaster;
         if (raster != null) raster.bind(gameViewportImage.pixels);
@@ -11669,6 +11746,8 @@ public class client extends JagApplet {
             if (walkableInterfaceId == WildernessBracket.INTERFACE && thisPlayer != null)
                 WildernessBracket.draw(layout, thisPlayer.anInt1753);
         }
+        // under the experience drops, which rise through where it stands
+        drawTargetHealth();
         xpDrops.counter.draw(xpDropsFont(), xpDropIconLookup, modernSprites.xpCounterArtwork(), xpDropsAnchor(),
                 XP_DROPS_TOP);
         xpDrops.draw(xpDropsFont(), xpDropIconLookup, xpDropsAnchor(), XP_DROPS_TOP + xpDrops.counter.height(),

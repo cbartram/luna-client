@@ -142,6 +142,7 @@ final class OptionsPages {
                 .toggle("NPC area", () -> client.settings.npcArea, game::setNpcArea)
                 .toggle("NPC south west tile", () -> client.settings.npcSouthWestTile, game::setNpcSouthWestTile)
                 .toggle("NPC outline", () -> client.settings.npcOutline, game::setNpcOutline)
+                .toggle("Target health", () -> client.settings.targetHealth, game::setTargetHealth)
                 .text(() -> "Hold Shift and right click an NPC, an object or the ground to mark it. The NPC rows are "
                         + "about marked NPCs.")
                 .buttons(panel.link("Ground items", groundItems));

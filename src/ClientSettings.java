@@ -67,6 +67,7 @@ public final class ClientSettings {
     public boolean skillTooltips = ClientConfiguration.get().bool("skillTooltips");
     /** Hitsplats of hits between others are drawn faded. */
     public boolean tintedHitsplats = ClientConfiguration.get().bool("tintedHitsplats");
+    public boolean targetHealth = ClientConfiguration.get().bool("targetHealth");
     /** Which of the player's max hits get their own hitsplat: none, those of 10 or more, or all. */
     public int maxHitsplats = ClientConfiguration.get().integer("maxHitsplats", 0, 2);
     /** The resizable side panel shows the game view behind its contents instead of its stone background. */
@@ -167,6 +168,7 @@ public final class ClientSettings {
         settings.chatboxShadow = configuration.bool("chatboxShadow");
         settings.skillTooltips = configuration.bool("skillTooltips");
         settings.tintedHitsplats = configuration.bool("tintedHitsplats");
+        settings.targetHealth = configuration.bool("targetHealth");
         settings.maxHitsplats = configuration.integer("maxHitsplats", 0, 2);
         settings.transparentSidePanel = configuration.bool("transparentSidePanel");
         settings.sidePanelHotkeyCloses = configuration.bool("sidePanelHotkeyCloses");
@@ -225,6 +227,7 @@ public final class ClientSettings {
                     Map.entry("chatboxShadow", String.valueOf(chatboxShadow)),
                     Map.entry("skillTooltips", String.valueOf(skillTooltips)),
                     Map.entry("tintedHitsplats", String.valueOf(tintedHitsplats)),
+                    Map.entry("targetHealth", String.valueOf(targetHealth)),
                     Map.entry("maxHitsplats", String.valueOf(maxHitsplats)),
                     Map.entry("transparentSidePanel", String.valueOf(transparentSidePanel)),
                     Map.entry("sidePanelHotkeyCloses", String.valueOf(sidePanelHotkeyCloses)),
