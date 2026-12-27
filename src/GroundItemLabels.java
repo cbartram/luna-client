@@ -1,3 +1,4 @@
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -14,6 +15,10 @@ import java.util.WeakHashMap;
  * can hide the line.
  * <p>
  * The lines of a tile are worked out when its pile or a setting changes, not for each frame.
+ * <p>
+ * The labels of neighbouring tiles do not overlap. Each goes where its pile is on the screen, unless a label of a pile
+ * that is lower on the screen is there; then it moves up above that one. Which label gives way is kept from frame to
+ * frame, so that labels do not change places back and forth while the camera moves.
  *
  * @author cbartram
  */
@@ -22,7 +27,10 @@ final class GroundItemLabels {
     static final int MAX_LINES = 6;
     /** The most lines of a frame. The nearest piles get them, so a crowded floor does not slow the frames down. */
     static final int MAX_FRAME_LINES = 250;
-    /** The most an amount can be in the server's ground item packets, so a pile of this many may be larger. */
+    /**
+     * The most an amount can be in the two byte ground item packets. A server that knows no larger ones sends every
+     * larger stack as this many.
+     */
     static final int LARGEST_SENT_AMOUNT = 0xffff;
     static final int COINS = 995;
     /** The values of the choices for the lowest value that is shown, in the order of their names. */
@@ -34,6 +42,12 @@ final class GroundItemLabels {
     /** The colours of the tiers: blue, green, orange and pink. */
     static final int[] TIER_COLOURS = {0x66b2ff, 0x99ff99, 0xff9600, 0xff66b2};
     static final int LINE_HEIGHT = 12;
+    /** The room between two labels that stand beside each other. */
+    private static final int GAP = 2;
+    /** How much further than {@link #GAP} a label that had to move stays clear, so that it does not flicker back. */
+    private static final int SLACK = 6;
+    /** How much lower on the screen a pile has to be than the one before it to take its place. */
+    private static final int SWAP_MARGIN = LINE_HEIGHT;
     /** How far above the ground, or above a table that holds the items, the lowest line is. 128 units are a tile. */
     private static final int LIFT = 20;
     private static final int SCENE = 104;
@@ -46,16 +60,40 @@ final class GroundItemLabels {
     private record Style(int minimum, boolean values, int colours, boolean modernModels) {
     }
 
-    /** A pile that is in view: where its lowest line goes and how far it is from the camera. */
-    private record Placed(List<Line> lines, int x, int y, double depth) {
+    /** The label of a pile, which is kept from frame to frame while the pile is in view. */
+    private static final class Label {
+        /** Null until they are worked out. */
+        List<Line> lines;
+        int[] widths;
+        int width;
+        /** Where the lowest line goes when nothing is in the way. */
+        int x, anchor;
+        double depth;
+        /** How far above {@link #anchor} the label was drawn. */
+        int shift;
+        /** The last frame that drew the label, -1 before the first. */
+        int frame = -1;
+
+        int bottom() {
+            return anchor - shift;
+        }
+
+        int top() {
+            return bottom() - lines.size() * LINE_HEIGHT;
+        }
     }
 
     private final client game;
     /** Keyed by the pile's list, which moves with its tile when the scene is loaded around another place. */
-    private final Map<LinkedList, List<Line>> piles = new WeakHashMap<>();
+    private final Map<LinkedList, Label> piles = new WeakHashMap<>();
     private final WorldProjection camera = new WorldProjection();
-    private final List<Placed> placed = new ArrayList<>();
+    private final List<Label> visible = new ArrayList<>();
+    /** The labels of the last frame, the ones that keep their place first. */
+    private final List<Label> order = new ArrayList<>();
+    /** The labels of this frame that have their place, the lowest on the screen first. */
+    private final List<Label> placed = new ArrayList<>();
     private Style style;
+    private int frame;
 
     GroundItemLabels(client game) {
         this.game = game;
@@ -63,7 +101,8 @@ final class GroundItemLabels {
 
     /** Forgets the lines of a pile whose items changed. */
     void changed(LinkedList pile) {
-        piles.remove(pile);
+        Label label = piles.get(pile);
+        if (label != null) label.lines = null;
     }
 
     /**
@@ -84,25 +123,29 @@ final class GroundItemLabels {
         camera.set(game.anInt1216, game.anInt1217, game.anInt1218, game.anInt1219, game.anInt1220,
                 ThreeDimensionalCanvas.halfParentWidth, ThreeDimensionalCanvas.halfParentHeight,
                 SceneGraph.viewportProjectionScale());
-        collect(radius, highest);
-        // the near ones last, so that they are on top
-        placed.sort(Comparator.comparingDouble(Placed::depth).reversed());
-        int from = placed.size();
-        for (int lines = 0; from > 0 && lines + placed.get(from - 1).lines.size() <= MAX_FRAME_LINES; from--)
-            lines += placed.get(from - 1).lines.size();
-        for (Placed label : placed.subList(from, placed.size())) {
-            int y = label.y;
+        collect(font, radius, highest);
+        arrange();
+        // the ones that had to give way first, so that the others are on top where their letters touch
+        for (int at = order.size() - 1; at >= 0; at--) {
+            Label label = order.get(at);
+            int y = label.bottom();
             // the last line is the lowest
             for (int index = label.lines.size() - 1; index >= 0; index--, y -= LINE_HEIGHT) {
                 Line line = label.lines.get(index);
-                font.drawString(line.text, line.colour, label.x - font.method473(line.text, (byte) -53) / 2, y, true,
-                        false);
+                font.drawString(line.text, line.colour, label.x - label.widths[index] / 2, y, true, false);
             }
         }
-        placed.clear();
     }
 
-    private void collect(int radius, int highest) {
+    /** Where the labels of the last frame were drawn, each as wide as its widest line. */
+    List<Rectangle> drawn() {
+        return order.stream()
+                .map(label -> new Rectangle(label.x - label.width / 2, label.top(), label.width,
+                        label.lines.size() * LINE_HEIGHT))
+                .toList();
+    }
+
+    private void collect(JagFont font, int radius, int highest) {
         int plane = game.plane;
         int width = ThreeDimensionalCanvas.halfParentWidth * 2, height = ThreeDimensionalCanvas.halfParentHeight * 2;
         int lastX = Math.min(SCENE - 1, camera.cameraTileX() + radius);
@@ -120,12 +163,82 @@ final class GroundItemLabels {
                 // a wide name can reach into the view from a little outside it
                 if (screenX < -100 || screenX > width + 100 || screenY < 0
                         || screenY > height + (MAX_LINES + 1) * LINE_HEIGHT) continue;
-                List<Line> lines = piles.computeIfAbsent(pile, this::lines);
-                if (!lines.isEmpty())
-                    placed.add(new Placed(lines, game.overheadX((int) Math.round(screenX)),
-                            game.overheadY((int) Math.round(screenY)), camera.depth()));
+                Label label = piles.computeIfAbsent(pile, key -> new Label());
+                if (label.lines == null) measure(label, pile, font);
+                if (label.lines.isEmpty()) continue;
+                label.x = game.overheadX((int) Math.round(screenX));
+                label.anchor = game.overheadY((int) Math.round(screenY));
+                label.depth = camera.depth();
+                visible.add(label);
             }
         }
+    }
+
+    private void measure(Label label, LinkedList pile, JagFont font) {
+        label.lines = lines(pile);
+        label.widths = new int[label.lines.size()];
+        label.width = 0;
+        for (int index = 0; index < label.widths.length; index++) {
+            label.widths[index] = font.method473(label.lines.get(index).text, (byte) -53);
+            label.width = Math.max(label.width, label.widths[index]);
+        }
+    }
+
+    /**
+     * Picks the labels of this frame and moves those that would cover another one up. The work grows with the square of
+     * their number, which {@link #MAX_FRAME_LINES} bounds.
+     */
+    private void arrange() {
+        visible.sort(Comparator.comparingDouble(label -> label.depth));
+        frame++;
+        int newcomers = 0;
+        for (int at = 0, lines = 0; at < visible.size(); at++) {
+            Label label = visible.get(at);
+            lines += label.lines.size();
+            if (lines > MAX_FRAME_LINES) break;
+            if (label.frame != frame - 1) {
+                label.shift = 0;
+                visible.set(newcomers++, label);
+            }
+            label.frame = frame;
+        }
+        order.removeIf(label -> label.frame != frame);
+        order.addAll(visible.subList(0, newcomers));
+        visible.clear();
+        // a label goes ahead of the first one that its pile is clearly lower than, so piles of about the same height
+        // stay as they were
+        for (int at = 1; at < order.size(); at++) {
+            Label label = order.get(at);
+            int to = 0;
+            while (to < at && label.anchor <= order.get(to).anchor + SWAP_MARGIN) to++;
+            if (to < at) {
+                order.remove(at);
+                order.add(to, label);
+            }
+        }
+        for (Label label : order) place(label);
+        placed.clear();
+    }
+
+    /** Puts a label at the lowest place above its pile that is free of the labels that have their places. */
+    private void place(Label label) {
+        int clear = label.shift > 0 ? GAP + SLACK : GAP;
+        int height = label.lines.size() * LINE_HEIGHT;
+        int bottom = label.anchor;
+        // one pass from the lowest one up is enough, because this label only ever moves up
+        for (Label other : placed) {
+            if (other.top() < bottom && other.bottom() > bottom - height
+                    && Math.abs(other.x - label.x) * 2 < other.width + label.width + clear * 2)
+                bottom = other.top();
+        }
+        label.shift = label.anchor - bottom;
+        int low = 0, high = placed.size();
+        while (low < high) {
+            int middle = (low + high) / 2;
+            if (placed.get(middle).bottom() > bottom) low = middle + 1;
+            else high = middle;
+        }
+        placed.add(low, label);
     }
 
     /** The lines of a pile from the top one down. */
@@ -136,7 +249,8 @@ final class GroundItemLabels {
         for (GroundItem item = (GroundItem) pile.first(); item != null; item = (GroundItem) pile.next()) {
             long[] total = amounts.computeIfAbsent(item.id, id -> new long[2]);
             total[0] += Math.max(1, item.amount);
-            if (item.amount >= LARGEST_SENT_AMOUNT) total[1] = 1;
+            // a stack of this many from a server without the larger packets may be larger
+            if (item.amount == LARGEST_SENT_AMOUNT && !item.fullAmount) total[1] = 1;
         }
         List<Stack> stacks = new ArrayList<>();
         amounts.forEach((id, total) -> {

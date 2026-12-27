@@ -3118,6 +3118,31 @@ public class client extends JagApplet {
 
     }
 
+    /**
+     * Gives a ground item its new amount. An item that was added in the two byte form holds the most that form can, and
+     * stands for any larger amount.
+     */
+    private void updateFullAmount(int x, int y, int id, int amount, int newAmount) {
+        LinkedList list = groundItems[plane][x][y];
+        if (list == null) return;
+        GroundItem match = null;
+        for (GroundItem item = (GroundItem) list.first(); item != null; item = (GroundItem) list.next()) {
+            if (item.id != id) continue;
+            // an item in the two byte form that holds its most is the one that a change from that number is about
+            if (item.amount == amount && (!item.fullAmount || amount != GroundItemLabels.LARGEST_SENT_AMOUNT)) {
+                match = item;
+                break;
+            }
+            if (match == null && (item.amount == amount || amount > GroundItemLabels.LARGEST_SENT_AMOUNT
+                    && !item.fullAmount && item.amount == GroundItemLabels.LARGEST_SENT_AMOUNT))
+                match = item;
+        }
+        if (match == null) return;
+        match.amount = newAmount;
+        match.fullAmount = true;
+        method26(x, y);
+    }
+
     public void method26(int x, int y) {
         LinkedList class6 = groundItems[plane][x][y];
         if (class6 == null) {
@@ -3125,14 +3150,14 @@ public class client extends JagApplet {
             return;
         }
         groundItemLabels().changed(class6);
-        int k = 0xfa0a1f01;
+        long k = Long.MIN_VALUE;
         Object obj = null;
         for (GroundItem class50_sub1_sub4_sub1 = (GroundItem) class6.first(); class50_sub1_sub4_sub1 != null; class50_sub1_sub4_sub1 = (GroundItem) class6
                 .next()) {
             ItemDefinition class16 = ItemDefinition.forId(class50_sub1_sub4_sub1.id);
-            int l = class16.value;
+            long l = class16.value;
             if (class16.stackable)
-                l *= class50_sub1_sub4_sub1.amount + 1;
+                l *= class50_sub1_sub4_sub1.amount + 1L;
             if (l > k) {
                 k = l;
                 obj = class50_sub1_sub4_sub1;
@@ -3284,6 +3309,8 @@ public class client extends JagApplet {
             outBuffer.putShort(BankTabs.LAYOUT_CLIENT_BUTTON);
             outBuffer.putOpcode(79);
             outBuffer.putShort(Hitsplats.CLIENT_BUTTON);
+            outBuffer.putOpcode(79);
+            outBuffer.putShort(GroundItem.CLIENT_BUTTON);
         }
         if (super.awtFocus && !aBoolean1275) {
             aBoolean1275 = true;
@@ -14292,6 +14319,36 @@ public class client extends JagApplet {
                     groundItems[plane][x][y] = new LinkedList();
                 groundItems[plane][x][y].addLast(item);
                 method26(x, y);
+            }
+            return;
+        }
+        if (opcode == 11) { // add ground item with an amount that does not fit in two bytes
+            int id = buf.getShort();
+            int offset = buf.getByteNegated();
+            int x = placementX + (offset >> 4 & 7);
+            int y = placementY + (offset & 7);
+            int amount = buf.getInt();
+            if (x >= 0 && y >= 0 && x < 104 && y < 104) {
+                GroundItem item = new GroundItem();
+                item.id = id;
+                item.amount = amount;
+                item.fullAmount = true;
+                if (groundItems[plane][x][y] == null)
+                    groundItems[plane][x][y] = new LinkedList();
+                groundItems[plane][x][y].addLast(item);
+                method26(x, y);
+            }
+            return;
+        }
+        if (opcode == 12) { // update amount of ground item, from or to one that does not fit in two bytes
+            int offset = buf.getByte();
+            int x = placementX + (offset >> 4 & 7);
+            int y = placementY + (offset & 7);
+            int id = buf.getShort();
+            int amount = buf.getInt();
+            int newAmount = buf.getInt();
+            if (x >= 0 && y >= 0 && x < 104 && y < 104) {
+                updateFullAmount(x, y, id & 0x7fff, amount, newAmount);
             }
             return;
         }

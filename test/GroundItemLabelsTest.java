@@ -1,6 +1,7 @@
 import luna.ClientConfiguration;
 import luna.ClientConfigurationFixture;
 
+import java.awt.Rectangle;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -35,6 +36,9 @@ public final class GroundItemLabelsTest {
                 recomputed();
                 drawing();
                 crowd();
+                neighbours();
+                turning();
+                fullAmounts();
                 settingsRows(fixture);
             } finally {
                 client.settings = previousSettings;
@@ -222,6 +226,139 @@ public final class GroundItemLabelsTest {
         check(Arrays.equals(all, nearest), "the farthest piles are left out");
         check(Arrays.stream(all).anyMatch(pixel -> pixel != 0), "the others are drawn");
         ThreeDimensionalCanvas.init3D(WIDTH, HEIGHT);
+    }
+
+    /** The names of piles side by side do not cover each other, and a lone pile's name stays where the pile is. */
+    private static void neighbours() throws Exception {
+        Path cache = InterfaceKeysTest.bootstrapCache();
+        if (cache == null) return;
+        JagFont font = font(cache);
+        client game = newClient();
+        put(game, 0, 50, 52, WHIP, 1);
+        frame(game, 25, font);
+        Rectangle alone = game.groundItemLabels().drawn().get(0);
+        put(game, 0, 51, 52, PARTYHAT, 1);
+        frame(game, 25, font);
+        List<Rectangle> two = game.groundItemLabels().drawn();
+        check(two.contains(alone), "one of two keeps its place: " + two);
+        apart(two, 2, "two piles side by side");
+
+        game = newClient();
+        for (int x = 48; x < 53; x++)
+            for (int y = 49; y < 54; y++) {
+                put(game, 0, x, y, WHIP, 1);
+                put(game, 0, x, y, COINS, 1_000);
+            }
+        frame(game, 25, font);
+        List<Rectangle> block = game.groundItemLabels().drawn();
+        apart(block, 25, "a block of piles");
+        for (int again = 0; again < 3; again++) {
+            frame(game, 25, font);
+            equal(block, game.groundItemLabels().drawn(), "nothing moves while the camera stands still");
+        }
+    }
+
+    /** While the camera turns, the names stay apart, and turning there and back does not make them change places. */
+    private static void turning() throws Exception {
+        Path cache = InterfaceKeysTest.bootstrapCache();
+        if (cache == null) return;
+        JagFont font = font(cache);
+        client game = newClient();
+        for (int x = 48; x < 53; x++)
+            for (int y = 49; y < 54; y++) put(game, 0, x, y, (x + y) % 2 == 0 ? WHIP : BONES, 1);
+        for (int yaw = 0; yaw < 2048; yaw += 16) {
+            lookAt(game, yaw);
+            frame(game, 25, font);
+            apart(game.groundItemLabels().drawn(), 25, "turned to " + yaw);
+            lookAt(game, yaw + 2 & 2047);
+            frame(game, 25, font);
+            lookAt(game, yaw);
+            frame(game, 25, font);
+            List<Rectangle> here = game.groundItemLabels().drawn();
+            lookAt(game, yaw + 2 & 2047);
+            frame(game, 25, font);
+            lookAt(game, yaw);
+            frame(game, 25, font);
+            equal(here, game.groundItemLabels().drawn(), "no flicker at " + yaw);
+        }
+    }
+
+    private static void apart(List<Rectangle> labels, int count, String what) {
+        equal(count, labels.size(), what + ", labels");
+        for (int first = 0; first < labels.size(); first++)
+            for (int second = first + 1; second < labels.size(); second++)
+                check(!labels.get(first).intersects(labels.get(second)),
+                        what + ": " + labels.get(first) + " covers " + labels.get(second));
+    }
+
+    /** The packets with four byte amounts, which the server sends for stacks of 65,535 and more. */
+    private static void fullAmounts() throws Exception {
+        client game = newClient();
+        game.placementX = 48;
+        game.placementY = 48;
+        // coins as 107 sends them to a client that has not said that it reads more
+        put(game, 0, 50, 52, COINS, 65_535);
+        equal(List.of("Coins (65,535+)"), texts(game.groundItemLabels(), game.groundItems[0][50][52]),
+                "a capped stack");
+        int offset = 2 << 4 | 4;
+        packet(game, 12, out -> {
+            out.putByte(offset);
+            out.putShort(COINS);
+            out.putInt(65_535);
+            out.putInt(100_000);
+        });
+        equal(List.of("Coins (100K)"), texts(game.groundItemLabels(), game.groundItems[0][50][52]),
+                "the true amount");
+        packet(game, 12, out -> {
+            out.putByte(offset);
+            out.putShort(COINS);
+            out.putInt(100_000);
+            out.putInt(70_000);
+        });
+        equal(70_000, ((GroundItem) game.groundItems[0][50][52].first()).amount, "a change of a large stack");
+
+        // one stack of exactly the limit and a larger one, both added in the two byte form
+        game.groundItems[0][50][52] = null;
+        put(game, 0, 50, 52, COINS, 65_535);
+        put(game, 0, 50, 52, COINS, 65_535);
+        for (int amount : new int[] {65_535, 100_000}) {
+            packet(game, 12, out -> {
+                out.putByte(offset);
+                out.putShort(COINS);
+                out.putInt(65_535);
+                out.putInt(amount);
+            });
+        }
+        equal(List.of("Coins (165K)"), texts(game.groundItemLabels(), game.groundItems[0][50][52]),
+                "each of two capped stacks gets its own amount");
+
+        game.groundItems[0][50][52] = null;
+        packet(game, 11, out -> {
+            out.putShort(COINS);
+            out.putByte(-offset);
+            out.putInt(65_535);
+        });
+        equal(List.of("Coins (65,535)"), texts(game.groundItemLabels(), game.groundItems[0][50][52]),
+                "exactly the limit");
+        game.groundItems[0][50][52] = null;
+        packet(game, 11, out -> {
+            out.putShort(COINS);
+            out.putByte(-offset);
+            out.putInt(Integer.MAX_VALUE);
+        });
+        equal(Integer.MAX_VALUE, ((GroundItem) game.groundItems[0][50][52].first()).amount, "the largest stack");
+    }
+
+    private static List<String> texts(GroundItemLabels labels, LinkedList pile) {
+        labels.draw(null, 0, 0);
+        return labels.lines(pile).stream().map(GroundItemLabels.Line::text).toList();
+    }
+
+    private static void packet(client game, int opcode, java.util.function.Consumer<JagBuffer> body) {
+        JagBuffer buffer = new JagBuffer(new byte[64]);
+        body.accept(buffer);
+        buffer.position = 0;
+        game.parsePlacementPacket(buffer, opcode);
     }
 
     private static void settingsRows(ClientConfigurationFixture fixture) throws Exception {
