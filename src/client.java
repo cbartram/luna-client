@@ -9386,8 +9386,10 @@ public class client extends JagApplet {
                 tempBuffer.putByte(255);
                 tempBuffer.putShort(377);
                 tempBuffer.putByte(lowMemory ? 1 : 0);
+                // The first of these numbers is how many widgets this cache has, so that the server knows which of its
+                // screens this client can draw.
                 for (int i = 0; i < 9; i++)
-                    tempBuffer.putInt(archiveHashes[i]);
+                    tempBuffer.putInt(i == 0 ? JagInterface.cacheCount : archiveHashes[i]);
 
                 tempBuffer.putBytes(outBuffer.buffer, 0, outBuffer.position);
                 outBuffer.random = new IsaacRandom(seed);

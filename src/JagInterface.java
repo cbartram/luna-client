@@ -11,6 +11,8 @@ public class JagInterface {
 	public int anIntArray213[];
 	public static Archive aClass2_214;
 	public static JagInterface interfaces[];
+	/** How many widgets the cache has, without those that the client adds behind them. The login tells the server. */
+	static int cacheCount;
 	public boolean aBoolean217;
 	public int anInt218;
 	public boolean aBoolean219;
@@ -351,6 +353,7 @@ public class JagInterface {
 		int j = -1;
 		JagBuffer buf = new JagBuffer(archive.get("data"));
 		int count = buf.getShort();
+		cacheCount = count;
 		interfaces = new JagInterface[count];
 		data = new byte[count][];
 		while (buf.position < buf.buffer.length) {

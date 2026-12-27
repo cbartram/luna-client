@@ -82,6 +82,10 @@ public final class HomeTeleportTest {
             fonts = new JagFont[] {new JagFont(title, "p11_full", false), new JagFont(title, "p12_full", false),
                     new JagFont(title, "b12_full", false), new JagFont(title, "q8_full", true)};
             JagInterface.unpack(-845, fonts, new Archive(store.get(3)), new Archive(store.get(4)));
+            // The login tells the server the widgets of the cache, not those that the client adds behind them.
+            check(JagInterface.cacheCount == new JagBuffer(new Archive(store.get(3)).get("data")).getShort()
+                            && JagInterface.cacheCount < JagInterface.interfaces.length,
+                    "the cache has " + JagInterface.cacheCount + " widgets");
         }
         for (int round = 0; round < 2; round++) {
             spellbook(HomeTeleport.REGULAR_SPELLS, REGULAR_COUNT, WIND_STRIKE);
