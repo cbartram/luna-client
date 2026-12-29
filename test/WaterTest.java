@@ -197,7 +197,9 @@ public final class WaterTest {
             FarSceneFiles files = cache.files();
             int fountains = 0;
             for (int id = 0; id < ObjectDefinition.count; id++) {
-                if (!WaterLook.isFountain(id) && !WaterLook.isDropsOnFall(id) && !WaterLook.isDrifting(id)) continue;
+                boolean spot = WaterLook.isFishingSpot(null, id);
+                if (!WaterLook.isFountain(id) && !WaterLook.isDropsOnFall(id) && !WaterLook.isDrifting(id) && !spot)
+                    continue;
                 files.loadModelHeaders(placementOf(id));
                 ObjectDefinition definition = ObjectDefinition.forId(id);
                 int wanted = WaterLook.isDrifting(id) ? WaterLook.DRIFTING_TEXTURE : WaterLook.DROPS_TEXTURE;
@@ -209,12 +211,43 @@ public final class WaterTest {
                         found |= (model.faceRenderTypes[face] & 2) != 0 && model.colors[face] == wanted;
                 }
                 check(found, "object " + id + ", " + definition.name + ", has texture " + wanted);
+                check(!spot || definition.name.toLowerCase().contains("fishing spot"), id + " is a " + definition.name);
                 if (!WaterLook.isFountain(id)) continue;
                 fountains++;
                 check(definition.name.toLowerCase().contains("fountain"), "object " + id + " is a " + definition.name);
             }
             check(fountains == 11, "all fountains exist: " + fountains);
+            fishingNpcs();
         }
+    }
+
+    /** The NPCs that the water shows as rings are fishing spots, and those with another model keep it. */
+    private static void fishingNpcs() {
+        int spots = 0;
+        Npc npc = new Npc();
+        check(!WaterLook.isFishingSpot(npc, -1), "an NPC that is not there is no fishing spot");
+        for (int id = 0; id < NpcDefinition.length; id++) {
+            npc.def = NpcDefinition.forId(id);
+            if (!WaterLook.isFishingSpot(npc, -1)) continue;
+            spots++;
+            check("Fishing spot".equals(npc.def.name), "NPC " + id + " is a " + npc.def.name);
+        }
+        check(spots >= 55, "the fishing spots are known: " + spots);
+        for (int id : new int[] {309, 312, 316, 334, 1174, 1236, 3848}) {
+            npc.def = NpcDefinition.forId(id);
+            check(WaterLook.isFishingSpot(npc, -1), "NPC " + id + " is a fishing spot");
+        }
+        // a whirlpool, a spot in lava and one in the caves of Lumbridge
+        for (int id : new int[] {403, 800, 2067}) {
+            npc.def = NpcDefinition.forId(id);
+            check(!WaterLook.isFishingSpot(npc, -1), "NPC " + id + " keeps its model");
+        }
+        GpuCamera camera = new GpuCamera();
+        for (int spot = 0; spot < GpuCamera.MOST_FISHING_SPOTS; spot++)
+            check(camera.addFishingSpot(spot * 128, -64), "there is room for spot " + spot);
+        check(!camera.addFishingSpot(0, 0) && camera.fishingSpotCount == GpuCamera.MOST_FISHING_SPOTS,
+                "a spot too many is not taken");
+        check(camera.fishingSpots[3] == 1 && camera.fishingSpots[4] == -0.5f, "their places are in tiles");
     }
 
     /** An object file with one object, in the format of {@code Region.method179}. */

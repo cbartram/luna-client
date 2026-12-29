@@ -6,7 +6,7 @@ import org.lwjgl.opengl.GL33C;
  * Paints water for the two programs of the GPU renderer, {@link GlBackend}'s and {@link GlFarRing}'s, so that it looks the
  * same on both sides of the edge between them: the sea clear over sand at a beach, then turquoise, and blue further out,
  * with waves that drift, foam that rolls in and a glint of the sun. Rivers are calmer, swamps are murky, waterfalls run down
- * their slope into churned water, and fountains have falling water over a moving basin.
+ * their slope into churned water, and fountains have falling water over a moving basin. Rings run out from fishing spots.
  *
  * <p>Only the colour changes. The surface stays as flat as the ground it is, so the waves have no height and what can be
  * clicked stays the same. How deep the water seems follows from a {@link ShoreMap}, because the map has no sea floor. What
@@ -31,9 +31,15 @@ final class GlWater {
             {71, 31, 0.25, 0.1}, {8.3, 23, 0.05, 0.03}, {13, -61, -0.03, 0.02}, {2.9, 104, 0.02, 0.03}};
     /**
      * How often things that are not a layer repeat in a second: the broad and the fine streaks of falling water run through
-     * the picture, and a line of foam rolls in at the shore.
+     * the picture, a line of foam rolls in at the shore, and a ring leaves a fishing spot.
      */
-    private static final double[] RUNS = {0.28, 0.85, 0.16};
+    private static final double[] RUNS = {0.28, 0.85, 0.16, 0.55};
+    /**
+     * How many times in a second something splashes at a fishing spot, and after how many of them the count begins again, so
+     * that it stays small enough for a float.
+     */
+    private static final double SPLASHES_A_SECOND = 0.7;
+    private static final int SPLASHES = 1000;
     /** How many times the broad streaks of falling water repeat in a tile, across the slope and down the height. */
     private static final double STREAKS_ACROSS = 0.23;
 
@@ -71,6 +77,8 @@ final class GlWater {
             + "const float REACH = " + ShoreMap.REACH + ".0;\n"
             + "const int LAYERS = " + LAYERS.length + ";\n"
             + "const float STREAKS_ACROSS = " + STREAKS_ACROSS + ";\n"
+            + "const float SPLASHES = " + SPLASHES + ".0;\n"
+            + "const int MOST_FISHING_SPOTS = " + GpuCamera.MOST_FISHING_SPOTS + ";\n"
             + """
             const vec3 SAND = vec3(0.80, 0.73, 0.54);
             const vec3 AQUA = vec3(0.40, 0.79, 0.78);
@@ -88,6 +96,11 @@ final class GlWater {
             const vec3 SUNLIGHT = vec3(1.0, 0.97, 0.86);
             // Towards the sun: east, up and north.
             const vec3 SUN = normalize(vec3(-0.55, 0.75, -0.45));
+            // How far the rings of a fishing spot go, and how far they are apart, in tiles.
+            const float RINGS_REACH = 1.35;
+            const float RINGS_APART = 0.36;
+            // What is left of the light in the water between two rings.
+            const vec3 BETWEEN_RINGS = vec3(0.45, 0.66, 0.74);
             // The shade of level ground in the open.
             const float USUAL_SHADE = 31.0;
 
@@ -105,8 +118,13 @@ final class GlWater {
             uniform vec3 shoreArea;
             // For each layer the way through it for one tile to the east, and its place at the camera.
             uniform vec4 layers[LAYERS];
-            // How far the broad and the fine streaks have run, and a line of foam, from 0 to 1.
-            uniform vec3 runs;
+            // How far the broad and the fine streaks have run, a line of foam, and a ring of a fishing spot, from 0 to 1.
+            uniform vec4 runs;
+            // How far they are to the east and north of the camera in tiles, and how far along their rings are.
+            uniform vec3 fishingSpots[MOST_FISHING_SPOTS];
+            // How many splashes there were at a fishing spot, from 0 again after a while.
+            uniform float splashes;
+            uniform int fishingSpotCount;
             // The place of the camera across the streaks, from east to west and from north to south.
             uniform vec2 streaksAtEye;
             uniform float gamma;
@@ -169,13 +187,60 @@ final class GlWater {
                 return pow(clamp(colour, 0.0, 1.0), vec3(gamma));
             }
 
+            float random(vec2 seed) {
+                return fract(sin(dot(seed, vec2(12.9898, 78.233))) * 43758.5453);
+            }
+
+            // Where a fish touches the surface near the middle of a fishing spot: one small ring that grows and fades, and
+            // drops at first. It is at another place every time.
+            float splash(vec2 way, float number, float own, float pixel) {
+                float time = splashes + own * 7.0 + number * 0.5;
+                vec2 seed = vec2(mod(floor(time), SPLASHES) + number * 31.0, own * 97.0);
+                float age = fract(time);
+                float turn = 6.2832 * random(seed);
+                float far = length(way - vec2(cos(turn), sin(turn)) * (0.15 + 0.45 * random(seed + 3.7)));
+                float wide = max(0.035, pixel);
+                float ring = 1.0 - smoothstep(0.0, wide, abs(far - 0.30 * sqrt(age)));
+                float drops = 1.0 - smoothstep(0.03, 0.03 + wide, far);
+                return max(ring * (1.0 - age), drops * (1.0 - smoothstep(0.0, 0.25, age))) * 0.035 / wide;
+            }
+
+            // The slope of the rings around fishing spots to the east and north, how light the water is on them, and how
+            // much of it they take up. The noise, from 0 to 1, keeps them from being perfectly round.
+            vec4 rings(vec2 at, vec2 right, vec2 down, float noise) {
+                vec4 all = vec4(0.0);
+                for (int number = 0; number < fishingSpotCount; number++) {
+                    vec2 way = at - fishingSpots[number].xy;
+                    float far = length(way);
+                    if (far >= RINGS_REACH) continue;
+                    way /= max(far, 0.001);
+                    float strength = 1.0 - smoothstep(0.30 * RINGS_REACH, RINGS_REACH, far);
+                    float own = fishingSpots[number].z;
+                    float turn = 6.2832 * ((far + (noise - 0.5) * 0.13) / RINGS_APART - runs.w - own);
+                    // Rings that are too narrow for the pixels run into an even patch.
+                    float pixel = abs(dot(way, right)) + abs(dot(way, down));
+                    float clear = 1.0 - smoothstep(0.25, 0.75, pixel / RINGS_APART);
+                    float height = 0.5 + 0.5 * cos(turn);
+                    all.xy -= way * sin(turn) * height * strength * clear * smoothstep(0.0, 0.08, far);
+                    float light = mix(0.375, height * height * (0.65 + 0.7 * noise), clear) * strength;
+                    vec2 from = way * far;
+                    all.z += max(light, max(splash(from, 0.0, own, pixel), splash(from, 1.0, own, pixel)));
+                    all.w += strength;
+                }
+                return vec4(all.xy, min(all.zw, 1.0));
+            }
+
             vec3 swamp(vec2 at, vec2 right, vec2 down, float shore, vec3 towardsEye) {
                 vec4 slow = wave(4, at, right, down);
                 vec4 scum = wave(5, at, right, down);
                 vec4 grain = wave(6, at, right, down);
                 vec3 colour = mix(MUD, MURK, smoothstep(0.0, 2.5, shore + slow.z - 0.5));
                 float covered = smoothstep(0.52, 0.66, scum.z * 0.75 + grain.z * 0.25);
-                vec3 upright = normalize(vec3(-slow.x, 3.0, -slow.y) + vec3(-grain.x, 0.0, -grain.y) * 0.5);
+                vec4 ring = rings(at, right, down, grain.z);
+                covered *= 1.0 - ring.w;
+                colour = mix(colour, FOAM * 0.8, ring.z * 0.45);
+                vec3 upright = normalize(vec3(-slow.x, 3.0, -slow.y) + vec3(-grain.x, 0.0, -grain.y) * 0.5
+                        - vec3(ring.x, 0.0, ring.y) * 1.5);
                 colour *= 1.0 + 0.9 * (dot(upright, SUN) - SUN.y);
                 float facing = clamp(dot(upright, towardsEye), 0.0, 1.0);
                 colour = mix(colour, SKY * 0.75, 0.06 + 0.45 * pow(1.0 - facing, 3.5));
@@ -205,7 +270,8 @@ final class GlWater {
                 // The waves push the bands of colour about, which hides that the shore is made of tiles.
                 vec2 pushed = place + (swell.xy + across.xy) * 0.35 * shoreArea.z;
                 float shore = textureLod(shoreDistance, pushed, 0.0).r * REACH;
-                vec2 slope = swell.xy * 0.5 + across.xy * 0.4 + small.xy * 0.45 * mix(0.7, 1.0, open);
+                vec4 ring = rings(at, right, down, small.z);
+                vec2 slope = swell.xy * 0.5 + across.xy * 0.4 + small.xy * 0.45 * mix(0.7, 1.0, open) + ring.xy;
 
                 float deep = shore + patches * 4.0 * smoothstep(2.0, 6.0, shore);
                 vec3 sea = mix(AQUA, TURQUOISE, smoothstep(0.3, 5.0, deep));
@@ -220,6 +286,8 @@ final class GlWater {
                 colour = mix(colour, bed * mix(vec3(1.0), colour * 1.35, 0.55), clear * 0.8);
                 colour += light * 0.10 * (1.0 - smoothstep(0.0, 8.0, shore)) * (1.0 - clear);
 
+                // The water is darker between the rings, so that they stand out from sand and from foam.
+                colour *= mix(vec3(1.0), BETWEEN_RINGS, ring.w * (1.0 - ring.z));
                 // The sides of the waves that face the sun are lighter, and their tops as well.
                 vec3 upright = normalize(vec3(-slope.x, 2.2, -slope.y));
                 colour *= 1.0 + 0.9 * (dot(upright, SUN) - SUN.y);
@@ -239,6 +307,7 @@ final class GlWater {
                 float line = (1.0 - smoothstep(0.0, 0.20, abs(shore - mix(1.9, 0.15, rolled)))) * sin(3.1416 * rolled)
                         * smoothstep(0.38, 0.62, torn);
                 float foam = mix(edge * 0.25, max(edge * (0.25 + 0.6 * torn), line * 0.5), open);
+                foam = max(foam * (1.0 - ring.w), ring.z * 0.68);
                 // Where a waterfall comes down, or leaves over its edge.
                 if (layer != FALL) foam = max(foam, smoothstep(0.30, 0.75, around.g * 1.5 + (torn - 0.5) * 1.3) * 0.85);
 
@@ -292,6 +361,9 @@ final class GlWater {
         private final int runs;
         private final int streaksAtEye;
         private final int gamma;
+        private final int splashes;
+        private final int fishingSpots;
+        private final int fishingSpotCount;
 
         /** For a program whose fragment shader holds {@link #SHADER}. Leaves it in use. */
         Program(int program) {
@@ -304,6 +376,9 @@ final class GlWater {
             runs = GL33C.glGetUniformLocation(program, "runs");
             streaksAtEye = GL33C.glGetUniformLocation(program, "streaksAtEye");
             gamma = GL33C.glGetUniformLocation(program, "gamma");
+            splashes = GL33C.glGetUniformLocation(program, "splashes");
+            fishingSpots = GL33C.glGetUniformLocation(program, "fishingSpots");
+            fishingSpotCount = GL33C.glGetUniformLocation(program, "fishingSpotCount");
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "ripples"), RIPPLES_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "shoreDistance"), SHORE_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "surroundings"), SURROUNDINGS_UNIT);
@@ -331,8 +406,11 @@ final class GlWater {
                 GL33C.glUniform4f(layers + layer, (float) east, (float) north, fraction(east * atX - north * atY),
                         fraction(north * atX + east * atY));
             }
-            GL33C.glUniform3f(runs, fraction(RUNS[0] * camera.waterSeconds), fraction(RUNS[1] * camera.waterSeconds),
-                    fraction(RUNS[2] * camera.waterSeconds));
+            GL33C.glUniform4f(runs, fraction(RUNS[0] * camera.waterSeconds), fraction(RUNS[1] * camera.waterSeconds),
+                    fraction(RUNS[2] * camera.waterSeconds), fraction(RUNS[3] * camera.waterSeconds));
+            GL33C.glUniform1f(splashes, (float) (SPLASHES_A_SECOND * camera.waterSeconds % SPLASHES));
+            GL33C.glUniform3fv(fishingSpots, camera.fishingSpots);
+            GL33C.glUniform1i(fishingSpotCount, camera.fishingSpotCount);
             GL33C.glUniform2f(streaksAtEye, fraction(x * STREAKS_ACROSS), fraction(y * STREAKS_ACROSS));
             GL33C.glUniform1f(gamma, (float) (ThreeDimensionalCanvas.brightness / NORMAL_BRIGHTNESS));
         }

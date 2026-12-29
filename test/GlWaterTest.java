@@ -13,6 +13,8 @@ public final class GlWaterTest {
     private static final int WIDTH = 800;
     private static final int HEIGHT = 500;
     private static final int RING = 60;
+    /** As the client numbers an NPC, the first of its list. */
+    private static final int FISHING_SPOT_UID = 0x20000000;
     private static final int NEARLY = 3;
     private static final Path PICTURES = Path.of("gl-water");
 
@@ -32,6 +34,7 @@ public final class GlWaterTest {
                     river();
                     sea();
                     slope();
+                    fishingSpot();
                     place("falls", 2511, 3457, 0, 200, 0.95);
                     place("rapids", 2505, 3466, 900, 170, 0.95);
                     place("swamp", 3190, 3180, 200, 200, 0.95);
@@ -176,6 +179,96 @@ public final class GlWaterTest {
         ThreeDimensionalCanvas.textureTriangle(y[a], y[b], y[c], x[a], x[b], x[c], 31, 31, 31, corners[0][0], corners[1][0],
                 corners[3][0], corners[0][1], corners[1][1], corners[3][1], corners[0][2], corners[1][2], corners[3][2],
                 WaterLook.SEA);
+    }
+
+    /** The shore of Draynor with a fishing spot in the sea, and then with one on the grass. */
+    private static void fishingSpot() throws Exception {
+        // The aquarium of Catherby has the model of a fishing spot, which the pictures without detailed water need.
+        cache.files().loadModelHeaders(cache.files().objects(44, 53));
+        go(3087, 3229, 300, 230);
+        int[] texture = picture(false, 0, false, 0);
+        int[] water = picture(true, 0, false, 0);
+        check(camera.fishingSpotCount == 0, "there is no fishing spot yet");
+        int triangles = GpuRenderer.trianglesDrawn();
+        addFishingSpot(3086, 3227);
+        int[] drops = picture(false, 0, false, 0);
+        check(camera.fishingSpotCount == 0 && different(texture, drops) > 0, "without detailed water it has its drops: "
+                + different(texture, drops));
+        int[] rings = picture(true, 0, false, 0);
+        check(camera.fishingSpotCount == 1 && GpuRenderer.trianglesDrawn() == triangles,
+                "the water shows it, and nothing draws its drops");
+        GpuTests.save(PICTURES, "fishing-spot-drops", drops, WIDTH);
+        GpuTests.save(PICTURES, "fishing-spot-rings", rings, WIDTH);
+        int[] later = picture(true, 0.5, false, 0);
+        cache.game.sceneGraph.method255(1);
+        int[] waterLater = picture(true, 0.5, false, 0);
+        check(camera.fishingSpotCount == 0, "the spot is gone");
+        int changed = 0;
+        int moved = 0;
+        for (int index = 0; index < rings.length; index++) {
+            if (rings[index] == water[index]) continue;
+            changed++;
+            check(texture[index] != water[index], "the rings are on water at " + index % WIDTH + "," + index / WIDTH);
+            // Only what the rings do to the water counts, because the waves under them move as well.
+            int before = (rings[index] >> 8 & 0xff) - (water[index] >> 8 & 0xff);
+            int after = (later[index] >> 8 & 0xff) - (waterLater[index] >> 8 & 0xff);
+            if (Math.abs(before - after) > 8) moved++;
+        }
+        check(changed > 1500 && changed < 15_000, "the rings are around the spot: " + changed + " pixels");
+        check(moved > changed / 3, "they move: " + moved + " of " + changed);
+        addFishingSpot(3086, 3227);
+        check(hovered(3086, 3227), "the mouse finds the spot under the rings");
+        cache.game.sceneGraph.method255(1);
+
+        int[] shore = picture(true, 0, false, 0);
+        addFishingSpot(3090, 3227);
+        int[] onLand = picture(true, 0, false, 0);
+        check(camera.fishingSpotCount == 0 && different(shore, onLand) > 0, "one on land keeps its drops: "
+                + different(shore, onLand));
+        System.out.println("Fishing spot: " + changed + " pixels changed, " + moved + " of them move");
+    }
+
+    private static int different(int[] first, int[] second) {
+        int different = 0;
+        for (int index = 0; index < first.length; index++) if (first[index] != second[index]) different++;
+        return different;
+    }
+
+    private static void addFishingSpot(int x, int y) {
+        Npc spot = new Npc();
+        spot.def = NpcDefinition.forId(316);
+        spot.unitX = (x - camera.baseX) * 128 + 64;
+        spot.unitY = (y - camera.baseY) * 128 + 64;
+        check(cache.game.sceneGraph.method252(FISHING_SPOT_UID, spot, spot.unitX, cache.game.getFloorDrawHeight(spot.unitY,
+                spot.unitX, 0), false, 0, 0, 60, spot.unitY, 0), "the scene takes the spot");
+    }
+
+    /** Whether the client finds the spot under a mouse that points at its middle, while the water shows it. */
+    private static boolean hovered(int x, int y) {
+        int east = (x - camera.baseX) * 128 + 64 - camera.x;
+        int north = (y - camera.baseY) * 128 + 64 - camera.y;
+        int down = cache.game.getFloorDrawHeight(north + camera.y, east + camera.x, 0) - camera.height;
+        double yaw = 2 * Math.PI * camera.yaw / 2048;
+        double pitch = 2 * Math.PI * camera.pitch / 2048;
+        double right = north * Math.sin(yaw) + east * Math.cos(yaw);
+        double ahead = north * Math.cos(yaw) - east * Math.sin(yaw);
+        double depth = down * Math.sin(pitch) + ahead * Math.cos(pitch);
+        double below = down * Math.cos(pitch) - ahead * Math.sin(pitch);
+        Model.mouseX = ThreeDimensionalCanvas.halfParentWidth
+                + (int) (right * ThreeDimensionalCanvas.projectionScale / depth);
+        Model.mouseY = ThreeDimensionalCanvas.halfParentHeight
+                + (int) (below * ThreeDimensionalCanvas.projectionScale / depth);
+        Model.isPickingEnabled = true;
+        Model.hoveredCount = 0;
+        try {
+            picture(true, 0, false, 0);
+            for (int index = 0; index < Model.hoveredCount; index++)
+                if (Model.hoveredModels[index] == FISHING_SPOT_UID) return true;
+            return false;
+        } finally {
+            Model.isPickingEnabled = false;
+            Model.hoveredCount = 0;
+        }
     }
 
     /** Builds the scene, the ring and the shores around a tile and looks at it. */

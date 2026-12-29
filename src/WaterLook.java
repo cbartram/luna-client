@@ -40,6 +40,11 @@ final class WaterLook {
     private static final Set<Integer> DRIFTING = Set.of(754, 10459);
     private static final Set<Integer> FOUNTAINS = Set.of(153, 879, 880, 2638, 2654, 2864, 6232, 10827, 11759, 12089, 18215);
 
+    /** The model with drops that NPCs have as fishing spots. Whirlpools, and the spots in lava and caves, have others. */
+    private static final int FISHING_SPOT_MODEL = 1491;
+    /** The fishing spots that are scenery with that model. */
+    private static final Set<Integer> FISHING_SPOTS = Set.of(2026, 8986, 10087, 10088, 10089);
+
     private WaterLook() {
     }
 
@@ -78,5 +83,12 @@ final class WaterLook {
     /** Whether the {@link #DROPS_TEXTURE} of an object is left out. */
     static boolean isDropsOnFall(int objectId) {
         return DROPS_ON_FALLS.contains(objectId);
+    }
+
+    /** Whether something in the scene is a fishing spot, which is rings on the water it lies in. */
+    static boolean isFishingSpot(Entity entity, int objectId) {
+        if (!(entity instanceof Npc npc)) return FISHING_SPOTS.contains(objectId);
+        int[] models = npc.def == null ? null : npc.def.anIntArray626;
+        return models != null && models.length == 1 && models[0] == FISHING_SPOT_MODEL;
     }
 }

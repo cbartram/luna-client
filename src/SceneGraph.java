@@ -1503,7 +1503,9 @@ public class SceneGraph {
 	 */
 	private static void renderScenery(Entity entity, int yaw, int relativeX, int relativeY,
 			int relativeZ, int uid, boolean classicVisible) {
-		GpuRenderer.sceneryStarts(isCachedScenery(uid) ? uid >> 14 & 0x7fff : -1);
+		int objectId = isCachedScenery(uid) ? uid >> 14 & 0x7fff : -1;
+		GpuRenderer.sceneryStarts(objectId);
+		if (WaterLook.isFishingSpot(entity, objectId)) GpuRenderer.fishingSpotStarts(relativeX, relativeZ);
 		if ((terrainDrawRadius > CLASSIC_SCENE_RADIUS || admittedTiles != null) && isCachedScenery(uid)) {
 			// The far ring leaves out the scenery of every tile that is drawn here, so none may be clipped.
 			entity.render(yaw, anInt473, anInt474, anInt475, anInt476, relativeX, relativeY,

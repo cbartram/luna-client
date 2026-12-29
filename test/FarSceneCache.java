@@ -38,6 +38,7 @@ final class FarSceneCache implements AutoCloseable {
         Archive config = new Archive(stores[0].get(2));
         Animation.unpack(config);
         ObjectDefinition.unpack(config);
+        NpcDefinition.unpack(config);
         TileDefinition.unpack(config);
         // Some objects take their shape from a value of the player.
         Varp.unpack(config);

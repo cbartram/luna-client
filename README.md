@@ -118,7 +118,8 @@ inside a texture, such as in fences and leaves. Remove color banding (off by def
 shading of ground, walls, models and textures into smooth gradients; it only works while the GPU renderer is on.
 Detailed water (off by default in released clients) draws the sea, rivers and ponds clear over sand at the shore,
 turquoise further out and blue at sea, with drifting waves and foam, instead of their texture. Waterfalls run down their
-slope, fountains and basins move, and swamps are murky. It needs the GPU renderer as well.
+slope, fountains and basins move, and swamps are murky. Fishing spots are rings that spread over the water instead of a few
+white drops. It needs the GPU renderer as well.
 While the GPU renderer is on it takes the place of Supersampling, which does nothing then, and neither does Render
 threads.
 If the renderer fails, the client draws with the processor until you start it again, and the GPU page says why. If the

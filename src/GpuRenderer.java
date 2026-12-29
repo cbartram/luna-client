@@ -54,6 +54,8 @@ final class GpuRenderer {
     /** Whether the triangles that come next are of a fountain, or of the drops that lie on a waterfall. */
     private static boolean fountain;
     private static boolean dropsOnFall;
+    /** Whether the triangles that come next are of a fishing spot that the water shows. */
+    private static boolean fishingSpot;
 
     private GpuRenderer() {
     }
@@ -159,6 +161,7 @@ final class GpuRenderer {
         GpuRenderer.removeBanding = removeBanding;
         GpuRenderer.camera = camera;
         detailedWater = camera != null && camera.detailedWater;
+        if (camera != null) camera.fishingSpotCount = 0;
         recording = recorder;
         return true;
     }
@@ -248,7 +251,7 @@ final class GpuRenderer {
                 textureUsed(texture);
                 boolean drifting = !ground && texture == WaterLook.DRIFTING_TEXTURE;
                 boolean spray = fountain && texture == WaterLook.DROPS_TEXTURE;
-                if (dropsOnFall && texture == WaterLook.DROPS_TEXTURE) return true;
+                if ((dropsOnFall || fishingSpot) && texture == WaterLook.DROPS_TEXTURE) return true;
                 if (detailedWater && ground && level && WaterLook.isGround(texture))
                     recording.levelWater(yA, yB, yC, xA, xB, xC, cA, cB, cC, texture, groundHeight);
                 else if (detailedWater && (ground && WaterLook.isGround(texture) || drifting))
@@ -322,6 +325,20 @@ final class GpuRenderer {
         boolean wanted = recording != null && detailedWater;
         fountain = wanted && WaterLook.isFountain(objectId);
         dropsOnFall = wanted && WaterLook.isDropsOnFall(objectId);
+        fishingSpot = false;
+    }
+
+    /**
+     * Says that the triangles that come next are of a fishing spot, until the next {@link #sceneryStarts}. The water shows
+     * rings in their place. They are drawn as they are if there is no water, or none that is detailed.
+     *
+     * @param east how many units the spot is to the east of the camera, and the same for {@code north}.
+     */
+    static void fishingSpotStarts(int east, int north) {
+        if (recording == null || !detailedWater || shores == null) return;
+        double x = camera.baseX + (camera.x + east) / 128.0;
+        double y = camera.baseY + (camera.y + north) / 128.0;
+        fishingSpot = shores.distance(x, y) > 0 && camera.addFishingSpot(east, north);
     }
 
     /**
@@ -384,6 +401,7 @@ final class GpuRenderer {
         ground = false;
         fountain = false;
         dropsOnFall = false;
+        fishingSpot = false;
         failure = null;
     }
 
