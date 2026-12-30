@@ -2303,6 +2303,26 @@ public class client extends JagApplet {
         settings.save();
     }
 
+    /**
+     * Changes the lowest value of one colour, 0 to leave it out. The other colours keep the values they have now, or
+     * get the player's own ones back when the colours were off.
+     */
+    void setGroundItemTier(int tier, int value) {
+        int[] tiers = GroundItemLabels.tiers(settings);
+        if (value == (tiers.length == 0 ? 0 : tiers[tier])) return;
+        if (tiers.length == 0) tiers = settings.groundItemTiers.clone();
+        tiers[tier] = value;
+        settings.groundItemTiers = tiers;
+        settings.groundItemColours = GroundItemLabels.CUSTOM;
+        settings.save();
+    }
+
+    void setGroundItemMenuColours(boolean enabled) {
+        if (settings.groundItemMenuColours == enabled) return;
+        settings.groundItemMenuColours = enabled;
+        settings.save();
+    }
+
     void setTrueTile(boolean enabled) {
         if (settings.trueTile == enabled) return;
         settings.trueTile = enabled;
@@ -3308,6 +3328,10 @@ public class client extends JagApplet {
             }
         }
         if (super.anInt28 != 0) {
+            if (optionsPanel != null && optionsPanel.typing()) {
+                optionsPanel.finishTyping();
+                aBoolean1181 = true;
+            }
             cancelKeyCapture();
             long l = (super.aLong31 - aLong902) / 50L;
             if (l > 4095L)
@@ -3675,9 +3699,13 @@ public class client extends JagApplet {
      */
     private int heldArrows;
 
-    /** True while a row of the settings panel waits for a key and the panel is on screen. */
+    /**
+     * True while a row of the settings panel waits for a key and the panel is on screen. An amount that is being typed
+     * keeps the keys when an interface opens.
+     */
     private boolean capturingKey() {
-        return optionsPanel != null && optionsPanel.capturing() && optionsPanelShown() && anInt1053 == -1;
+        return optionsPanel != null && optionsPanel.capturing() && optionsPanelShown()
+                && (anInt1053 == -1 || optionsPanel.typing());
     }
 
     private void cancelKeyCapture() {
@@ -3690,9 +3718,14 @@ public class client extends JagApplet {
     /**
      * Hands a key to the settings row that waits for one: Esc cancels, Backspace clears the binding, and a key that
      * cannot open a tab is refused with a message while the row keeps waiting. Shift, Ctrl and the like are ignored, and
-     * so are the repeats of a held key.
+     * so are the repeats of a held key. A row that waits for an amount gets every key but Esc.
      */
     private void pressCapturedKey(int key) {
+        if (optionsPanel.typing() && key != ESCAPE_KEY) {
+            optionsPanel.typeKey(key);
+            aBoolean1181 = true;
+            return;
+        }
         if (key == CTRL_KEY || key == KeyEvent.CHAR_UNDEFINED || super.keyRepeated)
             return;
         if (key == ESCAPE_KEY) {
@@ -3712,7 +3745,7 @@ public class client extends JagApplet {
             if (super.keyStatus[arrow] == 1)
                 held |= 1 << arrow;
         }
-        if ((held & ~heldArrows) != 0 && capturingKey())
+        if ((held & ~heldArrows) != 0 && capturingKey() && !optionsPanel.typing())
             refuseCapturedKey();
         heldArrows = held;
     }
@@ -6145,11 +6178,14 @@ public class client extends JagApplet {
             if (j1 == 3) {
                 LinkedList class6 = groundItems[plane][x][y];
                 if (class6 != null) {
+                    java.util.Map<Integer, Long> amounts = GroundItemLabels.amounts(class6);
                     for (GroundItem class50_sub1_sub4_sub1 = (GroundItem) class6.last(); class50_sub1_sub4_sub1 != null; class50_sub1_sub4_sub1 = (GroundItem) class6
                             .previous()) {
                         ItemDefinition def = ItemDefinition.forId(class50_sub1_sub4_sub1.id);
+                        String name = GroundItemLabels.menuName(def, class50_sub1_sub4_sub1.id,
+                                amounts.get(class50_sub1_sub4_sub1.id), settings);
                         if (anInt1146 == 1) {
-                            rightClickOptions[anInt1183] = "Use " + aString1150 + " with @lre@" + def.name;
+                            rightClickOptions[anInt1183] = "Use " + aString1150 + " with " + name;
                             anIntArray981[anInt1183] = 100;
                             anIntArray982[anInt1183] = class50_sub1_sub4_sub1.id;
                             anIntArray979[anInt1183] = x;
@@ -6157,7 +6193,7 @@ public class client extends JagApplet {
                             anInt1183++;
                         } else if (anInt1171 == 1) {
                             if ((anInt1173 & 1) == 1) {
-                                rightClickOptions[anInt1183] = aString1174 + " @lre@" + def.name;
+                                rightClickOptions[anInt1183] = aString1174 + " " + name;
                                 anIntArray981[anInt1183] = 199;
                                 anIntArray982[anInt1183] = class50_sub1_sub4_sub1.id;
                                 anIntArray979[anInt1183] = x;
@@ -6167,7 +6203,7 @@ public class client extends JagApplet {
                         } else {
                             for (int i3 = 4; i3 >= 0; i3--)
                                 if (def.groundActions != null && def.groundActions[i3] != null) {
-                                    rightClickOptions[anInt1183] = def.groundActions[i3] + " @lre@" + def.name;
+                                    rightClickOptions[anInt1183] = def.groundActions[i3] + " " + name;
                                     if (i3 == 0)
                                         anIntArray981[anInt1183] = 68;
                                     if (i3 == 1)
@@ -6183,7 +6219,7 @@ public class client extends JagApplet {
                                     anIntArray980[anInt1183] = y;
                                     anInt1183++;
                                 } else if (i3 == 2) {
-                                    rightClickOptions[anInt1183] = "Take @lre@" + def.name;
+                                    rightClickOptions[anInt1183] = "Take " + name;
                                     anIntArray981[anInt1183] = 684;
                                     anIntArray982[anInt1183] = class50_sub1_sub4_sub1.id;
                                     anIntArray979[anInt1183] = x;
@@ -6191,7 +6227,7 @@ public class client extends JagApplet {
                                     anInt1183++;
                                 }
 
-                            rightClickOptions[anInt1183] = ClientConfiguration.get().bool("debug") ? "Examine @lre@" + def.name + " id(" + def.id + ")" : "Examine @lre@" + def.name;
+                            rightClickOptions[anInt1183] = ClientConfiguration.get().bool("debug") ? "Examine " + name + " id(" + def.id + ")" : "Examine " + name;
                             anIntArray981[anInt1183] = 1564;
                             anIntArray982[anInt1183] = class50_sub1_sub4_sub1.id;
                             anIntArray979[anInt1183] = x;

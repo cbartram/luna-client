@@ -31,6 +31,7 @@ public final class GroundItemLabelsTest {
                 ThreeDimensionalCanvas.init3D(WIDTH, HEIGHT);
                 defineItems();
                 numbersAndColours();
+                menuNames();
                 text();
                 orderAndLimits();
                 recomputed();
@@ -76,12 +77,64 @@ public final class GroundItemLabelsTest {
         long[] values = {19_999, 20_000, 100_000, 1_000_000, 10_000_000};
         int[] colours = {0xffffff, 0x66b2ff, 0x99ff99, 0xff9600, 0xff66b2};
         for (int index = 0; index < values.length; index++) {
-            equal(colours[index], GroundItemLabels.colour(values[index], 0), "standard colour of " + values[index]);
-            equal(0xffffff, GroundItemLabels.colour(values[index], 2), "no colour of " + values[index]);
+            equal(colours[index], GroundItemLabels.colour(values[index], tiers(0)), "standard colour of " + values[index]);
+            equal(0xffffff, GroundItemLabels.colour(values[index], tiers(2)), "no colour of " + values[index]);
         }
-        equal(0xffffff, GroundItemLabels.colour(999, 1), "the low tiers start at 1K");
-        equal(0x66b2ff, GroundItemLabels.colour(1_000, 1), "1K in the low tiers");
-        equal(0xff66b2, GroundItemLabels.colour(100_000, 1), "100K in the low tiers");
+        equal(0xffffff, GroundItemLabels.colour(999, tiers(1)), "the low tiers start at 1K");
+        equal(0x66b2ff, GroundItemLabels.colour(1_000, tiers(1)), "1K in the low tiers");
+        equal(0xff66b2, GroundItemLabels.colour(100_000, tiers(1)), "100K in the low tiers");
+        int[] own = {50_000, 150_000, 0, 2_000_000};
+        long[] amounts = {49_999, 50_000, 149_999, 150_000, 1_999_999, 2_000_000};
+        int[] shown = {0xffffff, 0x66b2ff, 0x66b2ff, 0x99ff99, 0x99ff99, 0xff66b2};
+        for (int index = 0; index < amounts.length; index++) {
+            equal(shown[index], GroundItemLabels.colour(amounts[index], own), "the player's colour of " + amounts[index]);
+        }
+        int[] unordered = {200_000, 100_000, 0, 0};
+        equal(0x99ff99, GroundItemLabels.colour(150_000, unordered), "green starts below blue");
+        equal(0x66b2ff, GroundItemLabels.colour(200_000, unordered), "blue starts above green");
+        equal(0xffffff, GroundItemLabels.colour(0, new int[4]), "0 leaves a colour out, also for a worthless item");
+        int[] settings = {0, 999, 1_000, 1_500, 50_000, 1_000_000, 1_234_567, 2_500_000};
+        String[] texts = {"0", "999", "1K", "1,500", "50K", "1M", "1,234,567", "2500K"};
+        for (int index = 0; index < settings.length; index++) {
+            equal(texts[index], GroundItemLabels.threshold(settings[index]), "the amount " + settings[index]);
+        }
+    }
+
+    private static int[] tiers(int mode) {
+        ClientSettings settings = new ClientSettings();
+        settings.groundItemColours = mode;
+        return GroundItemLabels.tiers(settings);
+    }
+
+    /** The names in the menu have the colours of the labels, and the usual one when there is none. */
+    private static void menuNames() throws Exception {
+        ClientSettings settings = new ClientSettings();
+        equal("@lre@Bones", menuName(BONES, 1, settings), "an item below the first colour");
+        equal("@gi1@Rune scimitar", menuName(SCIMITAR, 1, settings), "a blue item");
+        equal("@gi2@Abyssal whip", menuName(WHIP, 1, settings), "a green item");
+        equal("@gi3@Coins", menuName(COINS, 1_000_000, settings), "a stack counts as a whole");
+        JagFont font = (JagFont) unsafe().allocateInstance(JagFont.class);
+        for (int tier = 0; tier < GroundItemLabels.TIER_TAGS.length; tier++) {
+            equal(GroundItemLabels.TIER_COLOURS[tier],
+                    font.processFormattingCode(GroundItemLabels.TIER_TAGS[tier].substring(1, 4)), "the colour of tag " + tier);
+        }
+        LinkedList pile = new LinkedList();
+        pile.addLast(item(SCIMITAR, 1));
+        pile.addLast(item(BONES, 1));
+        pile.addLast(item(SCIMITAR, 1));
+        equal(java.util.Map.of(SCIMITAR, 2L, BONES, 1L), GroundItemLabels.amounts(pile), "the same items count together");
+        settings.groundItemColours = 2;
+        equal("@lre@Abyssal whip", menuName(WHIP, 1, settings), "the colours are off");
+        settings.groundItemColours = GroundItemLabels.CUSTOM;
+        settings.groundItemTiers = new int[] {50_000, 150_000, 0, 0};
+        equal("@lre@Rune scimitar", menuName(SCIMITAR, 1, settings), "below the player's first colour");
+        equal("@gi1@Abyssal whip", menuName(WHIP, 1, settings), "the player's own amounts");
+        settings.groundItemMenuColours = false;
+        equal("@lre@Abyssal whip", menuName(WHIP, 1, settings), "the menu keeps its usual colour");
+    }
+
+    private static String menuName(int id, int amount, ClientSettings settings) {
+        return GroundItemLabels.menuName(ItemDefinition.forId(id), id, amount, settings);
     }
 
     private static void text() throws Exception {
@@ -377,7 +430,51 @@ public final class GroundItemLabelsTest {
         check(!loaded.groundItemLabels && loaded.groundItemValues && loaded.groundItemColours == 1
                 && loaded.groundItemMinValue == 5_000, "the settings are saved and read back");
         equal("5000", saved.getProperty("groundItemMinValue"), "the saved value");
+
+        // the first amount the player types starts from the ones that were shown, here the low ones
+        type(game, "Blue from", "2.5k", 10);
+        equal(GroundItemLabels.CUSTOM, client.settings.groundItemColours, "an own amount picks the own colours");
+        equal(List.of(2_500, 10_000, 50_000, 100_000), own(), "the other colours keep their amounts");
+        type(game, "Green from", "15x0kk", 10);
+        equal(List.of(2_500, 150_000, 50_000, 100_000), own(), "keys that are not part of an amount are ignored");
+        type(game, "Pink from", "", 10);
+        type(game, "Pink from", ".", 10);
+        type(game, "Pink from", "99", 27);
+        equal(List.of(2_500, 150_000, 50_000, 100_000), own(), "nothing typed, or Esc, changes nothing");
+        type(game, "Orange from", "77", 8, 8, '0', 13);
+        equal(List.of(2_500, 150_000, 0, 100_000), own(), "Backspace takes a digit back");
+        type(game, "Blue from", "60k");
+        check(panel.typing(), "the row waits until the amount is finished");
+        panel.use(OptionsRows.element(panel, "Pink from", OptionsPanel.CAPTURE), false);
+        equal(List.of(60_000, 150_000, 0, 100_000), own(), "going to another row saves the amount");
+        panel.endCapture();
+        equal("@gi1@60K", GroundItemLabels.tierText(client.settings, 0), "the row shows the amount in its colour");
+        equal("Off", GroundItemLabels.tierText(client.settings, 2), "the row of a colour that is left out");
+        panel.use(OptionsRows.element(panel, "Colour menu names", 0), false);
+        loaded = ClientSettings.load();
+        equal(own(), Arrays.stream(loaded.groundItemTiers).boxed().toList(), "the amounts are saved and read back");
+        check(loaded.groundItemColours == GroundItemLabels.CUSTOM && !loaded.groundItemMenuColours,
+                "the choices are saved and read back");
+        game.setGroundItemColours(2);
+        type(game, "Blue from", "0", 10);
+        equal(2, client.settings.groundItemColours, "a colour that is off already can be turned off without effect");
+        type(game, "Blue from", "1m", 10);
+        equal(List.of(1_000_000, 150_000, 0, 100_000), own(), "with the colours off the own amounts come back");
         client.settings = new ClientSettings();
+    }
+
+    /** Clicks a row of the open page and types into it, through the client's own handling of the keys. */
+    private static void type(client game, String label, String text, int... keys) throws Exception {
+        OptionsPanel panel = game.optionsPanel();
+        panel.use(OptionsRows.element(panel, label, OptionsPanel.CAPTURE), false);
+        var press = client.class.getDeclaredMethod("pressCapturedKey", int.class);
+        press.setAccessible(true);
+        for (char key : text.toCharArray()) press.invoke(game, (int) key);
+        for (int key : keys) press.invoke(game, key);
+    }
+
+    private static List<Integer> own() {
+        return Arrays.stream(client.settings.groundItemTiers).boxed().toList();
     }
 
     private static List<GroundItemLabels.Line> lines(client game, int... items) {
@@ -465,9 +562,7 @@ public final class GroundItemLabelsTest {
     }
 
     private static client newClient() throws Exception {
-        Field theUnsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
-        theUnsafe.setAccessible(true);
-        client game = (client) ((sun.misc.Unsafe) theUnsafe.get(null)).allocateInstance(client.class);
+        client game = (client) unsafe().allocateInstance(client.class);
         game.groundItems = new LinkedList[4][104][104];
         game.aByteArrayArrayArray1125 = new byte[4][104][104];
         game.intGroundArray = new int[4][105][105];
@@ -475,6 +570,12 @@ public final class GroundItemLabelsTest {
         client.thisPlayer = new Player();
         lookAt(game, 0);
         return game;
+    }
+
+    private static sun.misc.Unsafe unsafe() throws Exception {
+        Field theUnsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        return (sun.misc.Unsafe) theUnsafe.get(null);
     }
 
     private static void equal(Object expected, Object actual, String what) {

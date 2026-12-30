@@ -34,9 +34,10 @@ final class OptionsPanel {
     /** The parts of a key row: changing its key, and for the right click menu, clearing it. */
     static final int CAPTURE = 0, CLEAR = 1;
 
-    static final int TOGGLE = 0, CHOICE = 1, SLIDER = 2, BUTTONS = 3, TEXT = 4, KEY = 5;
+    static final int TOGGLE = 0, CHOICE = 1, SLIDER = 2, BUTTONS = 3, TEXT = 4, KEY = 5, AMOUNT = 6;
     /** What a key row shows while it waits for its key. */
     static final String PRESS_A_KEY = "Press a key...";
+    private static final String WIDEST_AMOUNT = "2,147,483,647";
 
     private static final int MARGIN = 6;
     static final int HEADER_HEIGHT = 25;
@@ -127,6 +128,16 @@ final class OptionsPanel {
             return add(new Row(KEY, label, null, () -> 0, apply, null, name));
         }
 
+        /**
+         * Adds an amount that a click on the row lets the player type, see {@link #typeKey}.
+         *
+         * @param amount the text of the current amount
+         * @param apply  takes the new amount
+         */
+        Page amount(String label, Supplier<String> amount, IntConsumer apply) {
+            return add(new Row(AMOUNT, label, null, () -> 0, apply, null, amount));
+        }
+
         private Page add(Row row) {
             if (rows.size() == MAX_ROWS) throw new IllegalStateException("a page holds at most " + MAX_ROWS + " rows");
             rows.add(row);
@@ -174,7 +185,7 @@ final class OptionsPanel {
         int height() {
             return switch (kind) {
                 case TOGGLE -> TOGGLE_HEIGHT;
-                case CHOICE, KEY -> CHOICE_HEIGHT;
+                case CHOICE, KEY, AMOUNT -> CHOICE_HEIGHT;
                 case SLIDER -> SLIDER_HEIGHT;
                 case TEXT -> lines.size() * LINE_HEIGHT + TEXT_PADDING * 2;
                 default -> BUTTONS_HEIGHT;
@@ -196,6 +207,8 @@ final class OptionsPanel {
     private int dragRow = -1;
     /** The key row that waits for its key, or -1. */
     private int captureRow = -1;
+    /** What was typed into the amount row that waits. */
+    private String typed = "";
     /** The font the rows were last drawn with, which the text rows are measured with, or null before that. */
     private JagFont font;
 
@@ -377,6 +390,7 @@ final class OptionsPanel {
                 int boxLeft = right() - CHOICE_WIDTH;
                 return x < boxLeft ? NONE : x < boxLeft + ARROW_WIDTH ? PREVIOUS : NEXT;
             case KEY:
+            case AMOUNT:
                 return x < right() - CHOICE_WIDTH ? NONE : CAPTURE;
             case SLIDER:
                 return y < SLIDER_HIT_TOP ? NONE : stepAt(row, x);
@@ -433,6 +447,8 @@ final class OptionsPanel {
                 return null;
             case KEY:
                 return part == CAPTURE ? "Set key @gre@" + row.label : part == CLEAR ? "Clear @gre@" + row.label : null;
+            case AMOUNT:
+                return part == CAPTURE ? "Change @gre@" + row.label : null;
             default:
                 return part < row.buttons.length ? row.buttons[part].option : null;
         }
@@ -469,13 +485,15 @@ final class OptionsPanel {
     }
 
     /**
-     * Uses an element: flips a check box, picks a value, presses a button, or clears a key or waits for a new one.
+     * Uses an element: flips a check box, picks a value, presses a button, clears a key or waits for a new one, or
+     * waits for an amount. An amount that was being typed is saved first.
      *
      * @param drag true for a left click, after which a slider follows the mouse while the button is held
      * @return true when anything was used
      */
     boolean use(int element, boolean drag) {
         dragRow = -1;
+        finishTyping();
         captureRow = -1;
         if (element == BACK) {
             if (page == home) return false;
@@ -505,6 +523,11 @@ final class OptionsPanel {
                 if (part == CAPTURE) captureRow = element / PARTS;
                 else if (part == CLEAR) row.apply.accept(NONE);
                 else return false;
+                return true;
+            case AMOUNT:
+                if (part != CAPTURE) return false;
+                captureRow = element / PARTS;
+                typed = "";
                 return true;
             default:
                 if (part >= row.buttons.length) return false;
@@ -536,20 +559,44 @@ final class OptionsPanel {
         return dragRow >= 0;
     }
 
-    /** True while a key row waits for its key. */
+    /** True while a key row waits for its key, or an amount row for its amount. */
     boolean capturing() {
         return captureRow >= 0;
     }
 
     /** Gives the waiting row its key, or clears it with {@link #NONE}. */
     void captureKey(int key) {
-        if (!capturing()) return;
+        if (!capturing() || typing()) return;
         Row row = page.rows.get(captureRow);
         captureRow = -1;
         row.apply.accept(key);
     }
 
-    /** Stops waiting for a key and leaves the row as it was. */
+    /** True while an amount row waits for its amount. */
+    boolean typing() {
+        return capturing() && page.rows.get(captureRow).kind == AMOUNT;
+    }
+
+    /**
+     * Gives the waiting amount row a typed key: a digit, a point, one of the letters {@link AmountInput} knows,
+     * Backspace, or Enter to save the amount.
+     */
+    void typeKey(int key) {
+        if (!typing()) return;
+        if (key == 10 || key == 13) finishTyping();
+        else if (key == 8) typed = typed.substring(0, Math.max(0, typed.length() - 1));
+        else if (AmountInput.accepts(typed, key)) typed += (char) key;
+    }
+
+    /** Saves the amount typed so far and stops waiting. A row in which nothing was typed stays as it was. */
+    void finishTyping() {
+        if (!typing()) return;
+        Row row = page.rows.get(captureRow);
+        captureRow = -1;
+        if (!typed.isEmpty() && !typed.equals(".")) row.apply.accept(AmountInput.parse(typed));
+    }
+
+    /** Stops waiting for a key or an amount and leaves the row as it was. */
     void endCapture() {
         captureRow = -1;
     }
@@ -583,6 +630,12 @@ final class OptionsPanel {
                     if (label > width - CHOICE_WIDTH - 2) return row.label;
                     for (String name : new String[] {row.text.get(), PRESS_A_KEY}) {
                         if (font.method472((byte) 35, name) > CHOICE_WIDTH - 4) return name;
+                    }
+                }
+                case AMOUNT -> {
+                    if (label > width - CHOICE_WIDTH - 2) return row.label;
+                    for (String amount : new String[] {row.text.get(), WIDEST_AMOUNT}) {
+                        if (font.method472((byte) 35, amount) > CHOICE_WIDTH - 4) return amount;
                     }
                 }
                 case SLIDER -> {
@@ -668,14 +721,14 @@ final class OptionsPanel {
                             top + TEXT_BASELINE, true);
                 }
             }
-            case KEY -> {
+            case KEY, AMOUNT -> {
                 drawLabel(font, row.label, left + 2, top + TEXT_BASELINE, hovered);
                 int boxLeft = right - CHOICE_WIDTH;
                 Drawable.drawFullRect(boxLeft, top + 2, CHOICE_WIDTH, CHOICE_HEIGHT - 4, DARK);
                 Drawable.drawRect(boxLeft, top + 2, CHOICE_WIDTH, CHOICE_HEIGHT - 4,
                         hovered || capturing ? HOVER_COLOUR : STONE);
                 if (font != null) {
-                    String name = capturing ? PRESS_A_KEY : row.text.get();
+                    String name = !capturing ? row.text.get() : row.kind == KEY ? PRESS_A_KEY : typed + "*";
                     font.drawString(name, capturing ? HOVER_COLOUR : VALUE_COLOUR,
                             boxLeft + (CHOICE_WIDTH - font.method472((byte) 35, name)) / 2, top + TEXT_BASELINE, true);
                 }

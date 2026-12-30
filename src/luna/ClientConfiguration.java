@@ -52,7 +52,8 @@ public final class ClientConfiguration {
             "gpuRenderer", "antiAliasing", "removeColorBanding", "detailedWater", "farDrawDistance", "skyColour",
             "fogDepth", "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea",
             "npcSouthWestTile", "npcOutline", "xpCounter", "xpProgressBar",
-            "groundItemLabels", "groundItemMinValue", "groundItemValues", "groundItemColours");
+            "groundItemLabels", "groundItemMinValue", "groundItemValues", "groundItemColours", "groundItemBlue",
+            "groundItemGreen", "groundItemOrange", "groundItemPink", "groundItemMenuColours");
     private static final int DEFAULT_FOG_DEPTH = 10;
     private static final String DEFAULT_MODERN_SPRITE_CACHE = "${user.home}/luna/osrs-cache";
     /**
@@ -126,6 +127,11 @@ public final class ClientConfiguration {
         values.putIfAbsent("groundItemMinValue", "0");
         values.putIfAbsent("groundItemValues", "false");
         values.putIfAbsent("groundItemColours", "0");
+        values.putIfAbsent("groundItemBlue", "20000");
+        values.putIfAbsent("groundItemGreen", "100000");
+        values.putIfAbsent("groundItemOrange", "1000000");
+        values.putIfAbsent("groundItemPink", "10000000");
+        values.putIfAbsent("groundItemMenuColours", "true");
         validate();
     }
 
@@ -557,10 +563,13 @@ public final class ClientConfiguration {
                 "clickThroughChatbox", "chatboxShadow", "skillTooltips", "xpDropsIcons", "maximized",
                 "transparentSidePanel", "sidePanelHotkeyCloses", "gpuRenderer", "removeColorBanding", "detailedWater",
                 "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea", "npcSouthWestTile",
-                "npcOutline", "xpProgressBar", "groundItemLabels", "groundItemValues"))
+                "npcOutline", "xpProgressBar", "groundItemLabels", "groundItemValues",
+                "groundItemMenuColours"))
             bool(key);
         integer("groundItemMinValue", 0, Integer.MAX_VALUE);
-        integer("groundItemColours", 0, 2);
+        integer("groundItemColours", 0, 3);
+        for (String key : List.of("groundItemBlue", "groundItemGreen", "groundItemOrange", "groundItemPink"))
+            integer(key, 0, Integer.MAX_VALUE);
         bool("tintedHitsplats");
         bool("targetHealth");
         integer("maxHitsplats", 0, 2);

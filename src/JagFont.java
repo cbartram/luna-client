@@ -302,6 +302,14 @@ public class JagFont extends Drawable {
                 return 0x80ff00;
             case "gr3":
                 return 0x40ff00;
+            case "gi1":
+                return GroundItemLabels.TIER_COLOURS[0];
+            case "gi2":
+                return GroundItemLabels.TIER_COLOURS[1];
+            case "gi3":
+                return GroundItemLabels.TIER_COLOURS[2];
+            case "gi4":
+                return GroundItemLabels.TIER_COLOURS[3];
             case "str":
                 strikethrough = true;
                 break;

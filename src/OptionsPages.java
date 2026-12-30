@@ -258,9 +258,15 @@ final class OptionsPages {
                         () -> floorIndex(GroundItemLabels.MINIMUM_VALUES, client.settings.groundItemMinValue),
                         index -> game.setGroundItemMinValue(GroundItemLabels.MINIMUM_VALUES[index]))
                 .toggle("Show values", () -> client.settings.groundItemValues, game::setGroundItemValues)
+                .toggle("Colour menu names", () -> client.settings.groundItemMenuColours, game::setGroundItemMenuColours)
                 .choice("Value colours", GroundItemLabels.COLOUR_MODES, () -> client.settings.groundItemColours,
-                        game::setGroundItemColours)
-                .text(() -> GroundItemLabels.explanation(client.settings.groundItemColours));
+                        game::setGroundItemColours);
+        for (int index = 0; index < GroundItemLabels.TIER_NAMES.length; index++) {
+            int tier = index;
+            page.amount(GroundItemLabels.TIER_NAMES[tier] + " from",
+                    () -> GroundItemLabels.tierText(client.settings, tier), value -> game.setGroundItemTier(tier, value));
+        }
+        page.text(() -> GroundItemLabels.EXPLANATION);
     }
 
     /** The preset with exactly this colour, or {@link #CUSTOM_SKY}. */

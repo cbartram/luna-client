@@ -126,7 +126,11 @@ public final class ClientSettings {
     /** Writes each stack's value behind its name. */
     public boolean groundItemValues = ClientConfiguration.get().bool("groundItemValues");
     /** An index into {@link GroundItemLabels#COLOUR_MODES}. */
-    public int groundItemColours = ClientConfiguration.get().integer("groundItemColours", 0, 2);
+    public int groundItemColours = ClientConfiguration.get().integer("groundItemColours", 0, 3);
+    /** The player's own lowest value of each ground item colour, 0 for a colour that is not used. */
+    public int[] groundItemTiers = groundItemTiers(ClientConfiguration.get());
+    /** Whether the menu of a tile names its items in their ground item colours. */
+    public boolean groundItemMenuColours = ClientConfiguration.get().bool("groundItemMenuColours");
 
     /**
      * Restores the configured resizable preset while leaving the selected mode unchanged.
@@ -197,8 +201,17 @@ public final class ClientSettings {
         settings.groundItemLabels = configuration.bool("groundItemLabels");
         settings.groundItemMinValue = configuration.integer("groundItemMinValue", 0, Integer.MAX_VALUE);
         settings.groundItemValues = configuration.bool("groundItemValues");
-        settings.groundItemColours = configuration.integer("groundItemColours", 0, 2);
+        settings.groundItemColours = configuration.integer("groundItemColours", 0, 3);
+        settings.groundItemTiers = groundItemTiers(configuration);
+        settings.groundItemMenuColours = configuration.bool("groundItemMenuColours");
         return settings;
+    }
+
+    private static int[] groundItemTiers(ClientConfiguration configuration) {
+        return new int[] {configuration.integer("groundItemBlue", 0, Integer.MAX_VALUE),
+                configuration.integer("groundItemGreen", 0, Integer.MAX_VALUE),
+                configuration.integer("groundItemOrange", 0, Integer.MAX_VALUE),
+                configuration.integer("groundItemPink", 0, Integer.MAX_VALUE)};
     }
 
     public void save() {
@@ -256,7 +269,12 @@ public final class ClientSettings {
                     Map.entry("groundItemLabels", String.valueOf(groundItemLabels)),
                     Map.entry("groundItemMinValue", String.valueOf(groundItemMinValue)),
                     Map.entry("groundItemValues", String.valueOf(groundItemValues)),
-                    Map.entry("groundItemColours", String.valueOf(groundItemColours))));
+                    Map.entry("groundItemColours", String.valueOf(groundItemColours)),
+                    Map.entry("groundItemBlue", String.valueOf(groundItemTiers[0])),
+                    Map.entry("groundItemGreen", String.valueOf(groundItemTiers[1])),
+                    Map.entry("groundItemOrange", String.valueOf(groundItemTiers[2])),
+                    Map.entry("groundItemPink", String.valueOf(groundItemTiers[3])),
+                    Map.entry("groundItemMenuColours", String.valueOf(groundItemMenuColours))));
         } catch (IOException exception) {
             System.err.println("Unable to save client preferences to " + ClientConfiguration.get().path());
         }

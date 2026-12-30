@@ -404,7 +404,7 @@ public final class OptionsPanelTest {
                 OptionsPanel.Row row = panel.page().rows.get(index);
                 if (row.label != null) labels.add(row.label);
                 int parts = row.kind == OptionsPanel.TOGGLE ? 1 : row.kind == OptionsPanel.BUTTONS ? row.buttons.length
-                        : row.kind == OptionsPanel.SLIDER ? row.names.length : row.kind == OptionsPanel.TEXT ? 0 : 2;
+                        : row.kind == OptionsPanel.SLIDER ? row.names.length : row.kind == OptionsPanel.TEXT ? 0 : row.kind == OptionsPanel.AMOUNT ? 1 : 2;
                 for (int part = 0; part < parts; part++) {
                     check(panel.option(index * OptionsPanel.PARTS + part) != null,
                             title + " row " + index + " part " + part + " offers an option");

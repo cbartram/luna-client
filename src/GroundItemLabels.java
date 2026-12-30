@@ -1,6 +1,8 @@
 import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,12 +37,19 @@ final class GroundItemLabels {
     static final int COINS = 995;
     /** The values of the choices for the lowest value that is shown, in the order of their names. */
     static final int[] MINIMUM_VALUES = {0, 10, 100, 1_000, 5_000, 10_000, 20_000, 50_000, 100_000, 1_000_000};
-    /** The choices for the colours, and the lowest value of each colour after white for each of them. */
-    static final String[] COLOUR_MODES = {"Standard", "Low", "Off"};
-    static final int[][] TIERS = {{20_000, 100_000, 1_000_000, 10_000_000}, {1_000, 10_000, 50_000, 100_000}, {}};
+    /** The choices for the colours. The amounts of the last one are the player's own. */
+    static final String[] COLOUR_MODES = {"Standard", "Low", "Off", "Custom"};
+    static final int CUSTOM = 3;
+    /** The lowest value of each colour after white, for each choice before {@link #CUSTOM}. */
+    private static final int[][] TIERS = {{20_000, 100_000, 1_000_000, 10_000_000}, {1_000, 10_000, 50_000, 100_000},
+            {}};
     static final int WHITE = 0xffffff;
-    /** The colours of the tiers: blue, green, orange and pink. */
+    static final String[] TIER_NAMES = {"Blue", "Green", "Orange", "Pink"};
+    /** The colours of the tiers, and the formatting codes that {@link JagFont} draws them for. */
     static final int[] TIER_COLOURS = {0x66b2ff, 0x99ff99, 0xff9600, 0xff66b2};
+    static final String[] TIER_TAGS = {"@gi1@", "@gi2@", "@gi3@", "@gi4@"};
+    /** The colour of an item's name in the menu when its value has none. */
+    private static final String MENU_TAG = "@lre@";
     static final int LINE_HEIGHT = 12;
     /** The room between two labels that stand beside each other. */
     private static final int GAP = 2;
@@ -57,7 +66,7 @@ final class GroundItemLabels {
     }
 
     /** What the lines of a pile depend on, besides the pile. */
-    private record Style(int minimum, boolean values, int colours, boolean modernModels) {
+    private record Style(int minimum, boolean values, List<Integer> tiers, boolean modernModels) {
     }
 
     /** The label of a pile, which is kept from frame to frame while the pile is in view. */
@@ -114,8 +123,8 @@ final class GroundItemLabels {
     void draw(JagFont font, int radius, int highest) {
         ClientSettings settings = client.settings;
         if (!settings.groundItemLabels || game.groundItems == null) return;
-        Style wanted = new Style(settings.groundItemMinValue, settings.groundItemValues, settings.groundItemColours,
-                settings.modernModels);
+        Style wanted = new Style(settings.groundItemMinValue, settings.groundItemValues,
+                Arrays.stream(tiers(settings)).boxed().toList(), settings.modernModels);
         if (!wanted.equals(style)) {
             style = wanted;
             piles.clear();
@@ -252,11 +261,12 @@ final class GroundItemLabels {
             // a stack of this many from a server without the larger packets may be larger
             if (item.amount == LARGEST_SENT_AMOUNT && !item.fullAmount) total[1] = 1;
         }
+        int[] tiers = style.tiers.stream().mapToInt(Integer::intValue).toArray();
         List<Stack> stacks = new ArrayList<>();
         amounts.forEach((id, total) -> {
             ItemDefinition definition = ItemDefinition.forId(id);
             if (definition.name == null) return;
-            long value = total[0] * (id == COINS ? 1 : Math.max(0, definition.value));
+            long value = value(definition, id, total[0]);
             if (value >= style.minimum)
                 stacks.add(new Stack(definition.name, id, total[0], total[1] != 0, value));
         });
@@ -269,7 +279,7 @@ final class GroundItemLabels {
             if (stack.amount > 1) text += " (" + shortNumber(stack.amount) + more + ")";
             // what coins are worth is their amount, which is there already
             if (style.values && stack.id != COINS) text += " (" + shortNumber(stack.value) + more + " gp)";
-            lines.add(new Line(text, colour(stack.value, style.colours)));
+            lines.add(new Line(text, colour(stack.value, tiers)));
         }
         if (stacks.size() > MAX_LINES) lines.add(new Line("+" + (stacks.size() - MAX_LINES) + " more", WHITE));
         return lines;
@@ -281,26 +291,63 @@ final class GroundItemLabels {
         return number < 10_000_000 ? number / 1_000 + "K" : number / 1_000_000 + "M";
     }
 
-    /** One of the round numbers of the settings, in the largest unit it is a whole number of. */
+    /** An amount of the settings, in the largest unit it is a whole number of. */
     static String threshold(int number) {
-        if (number >= 1_000_000) return number / 1_000_000 + "M";
-        return number >= 1_000 ? number / 1_000 + "K" : String.valueOf(number);
+        if (number >= 1_000_000 && number % 1_000_000 == 0) return number / 1_000_000 + "M";
+        if (number >= 1_000 && number % 1_000 == 0) return number / 1_000 + "K";
+        return String.format(java.util.Locale.ROOT, "%,d", number);
     }
 
-    static int colour(long value, int mode) {
-        int[] tiers = TIERS[mode];
-        for (int tier = tiers.length - 1; tier >= 0; tier--) {
-            if (value >= tiers[tier]) return TIER_COLOURS[tier];
+    private static long value(ItemDefinition definition, int id, long amount) {
+        return amount * (id == COINS ? 1 : Math.max(0, definition.value));
+    }
+
+    /** The lowest value of each colour after white. None when the colours are off, and 0 for a colour that is not used. */
+    static int[] tiers(ClientSettings settings) {
+        return settings.groundItemColours == CUSTOM ? settings.groundItemTiers.clone()
+                : TIERS[settings.groundItemColours].clone();
+    }
+
+    /** The tier with the highest amount that a value reaches, or -1 for none. The amounts may be in any order. */
+    private static int tier(long value, int[] tiers) {
+        int reached = -1;
+        for (int tier = 0; tier < tiers.length; tier++) {
+            if (tiers[tier] > 0 && value >= tiers[tier] && (reached < 0 || tiers[tier] >= tiers[reached])) reached = tier;
         }
-        return WHITE;
+        return reached;
     }
 
-    /** What the settings page says about where the values come from and what the chosen colours mean. */
-    static String explanation(int mode) {
-        String text = "A value is the item's value in the game, times the amount. It is not a market price.";
-        int[] tiers = TIERS[mode];
-        if (tiers.length == 0) return text;
-        return text + " Blue from " + threshold(tiers[0]) + ", green from " + threshold(tiers[1]) + ", orange from "
-                + threshold(tiers[2]) + " and pink from " + threshold(tiers[3]) + ".";
+    static int colour(long value, int[] tiers) {
+        int tier = tier(value, tiers);
+        return tier < 0 ? WHITE : TIER_COLOURS[tier];
     }
+
+    /** How many of each item a pile holds. It moves the pile's place, so call it before going through the pile. */
+    static Map<Integer, Long> amounts(LinkedList pile) {
+        Map<Integer, Long> amounts = new HashMap<>();
+        for (GroundItem item = (GroundItem) pile.first(); item != null; item = (GroundItem) pile.next()) {
+            amounts.merge(item.id, (long) Math.max(1, item.amount), Long::sum);
+        }
+        return amounts;
+    }
+
+    /**
+     * An item's name for the menu of its tile, in the colour that its label has when the settings ask for that.
+     *
+     * @param amount how many of the item the pile holds, which is what the label counts
+     */
+    static String menuName(ItemDefinition definition, int id, long amount, ClientSettings settings) {
+        int tier = settings.groundItemMenuColours ? tier(value(definition, id, amount), tiers(settings)) : -1;
+        return (tier < 0 ? MENU_TAG : TIER_TAGS[tier]) + definition.name;
+    }
+
+    /** What the settings page shows as the lowest value of a colour. */
+    static String tierText(ClientSettings settings, int tier) {
+        int[] tiers = tiers(settings);
+        return tiers.length == 0 || tiers[tier] == 0 ? "Off" : TIER_TAGS[tier] + threshold(tiers[tier]);
+    }
+
+    /** What the settings page says about the values and about how to change them. */
+    static final String EXPLANATION = "A value is the item's value in the game, times the amount. It is not a market "
+            + "price. Click an amount to type your own, such as 50K, and press Enter. 0 turns a colour off.";
 }
