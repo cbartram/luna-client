@@ -20,6 +20,7 @@ final class GlWater {
     private static final int RIPPLES_UNIT = 4;
     private static final int SHORE_UNIT = 5;
     private static final int SURROUNDINGS_UNIT = 6;
+    private static final int BANKS_UNIT = 7;
 
     /**
      * The layers of waves, each {@link WaterRipples} turned, stretched and drifting on its own, so that nobody sees the
@@ -45,7 +46,7 @@ final class GlWater {
     private static final double STREAKS_ACROSS = 0.23;
 
     /** The brightness setting the colours in the shader are made for, the exponent of the client's second one of four. */
-    private static final double NORMAL_BRIGHTNESS = 0.8;
+    private static final double NORMAL_BRIGHTNESS = BankColours.BRIGHTNESS;
 
     /** The kinds of water, for the ring's vertex shader and {@link #SHADER}. */
     static final String LOOKS = "const int SEA = " + WaterLook.SEA + ";\n"
@@ -106,6 +107,10 @@ final class GlWater {
             uniform sampler2D shoreDistance;
             // How open the water is, and how much of what is close by is a waterfall.
             uniform sampler2D surroundings;
+            // The colours of the land in the scene, which go on a little way below the water. No alpha means none.
+            uniform sampler2D banks;
+            // The camera's place in them, from 0 to 1, and how much of them is one tile. All of it is 0 without any.
+            uniform vec3 bankArea;
             // The x and y of the projection's centre, and its scale.
             uniform vec3 view;
             // The sines and cosines of the camera's yaw and pitch.
@@ -218,6 +223,20 @@ final class GlWater {
                 return min(white, 1.0);
             }
 
+            // The water thins out towards the land, so that the ground of the bank shows through and is wet. How far it
+            // comes up differs from place to place and moves with the waves, from 0 to 1. The shore itself is made of
+            // straight lines between tiles, which stay hidden as long as there is no water left on them.
+            vec3 thinned(vec3 painted, vec2 at, float shore, float lapping) {
+                vec2 place = bankArea.xy + at * bankArea.z;
+                vec4 bank = textureLod(banks, place, 0.0);
+                float left = smoothstep(0.12, 0.32, shore + (lapping - 0.5) * 0.14);
+                if (bankArea.z == 0.0 || bank.a == 0.0 || left == 1.0) return painted;
+                // Nothing is known beyond the scene, and the water gets there without a step.
+                vec2 inside = clamp(min(place, 1.0 - place) / (4.0 * bankArea.z), 0.0, 1.0);
+                vec3 ground = pow(bank.rgb / bank.a * (1.0 - 0.22 * smoothstep(0.02, 0.25, shore)), vec3(gamma));
+                return mix(painted, ground, (1.0 - left) * inside.x * inside.y);
+            }
+
             vec3 swamp(vec2 at, vec2 right, vec2 down, float shore, vec3 towardsEye) {
                 vec4 slow = wave(4, at, right, down);
                 vec4 scum = wave(5, at, right, down);
@@ -242,8 +261,9 @@ final class GlWater {
                 vec2 down = spotDown.xz;
                 vec2 place = shoreArea.xy + at * shoreArea.z;
                 vec3 towardsEye = normalize(vec3(-at.x, spot.y, -at.y));
+                float toLand = textureLod(shoreDistance, place, 0.0).r * REACH;
                 if (layer == SWAMP)
-                    return lit(swamp(at, right, down, textureLod(shoreDistance, place, 0.0).r * REACH, towardsEye), shade);
+                    return thinned(lit(swamp(at, right, down, toLand, towardsEye), shade), at, toLand, 0.5);
 
                 vec4 swell = wave(0, at, right, down);
                 vec4 across = wave(1, at, right, down);
@@ -305,7 +325,8 @@ final class GlWater {
                     colour = mix(colour, FALLING * (0.75 + 0.5 * streak), steep);
                     foam = mix(foam, smoothstep(0.46, 0.72, streak) * 0.80, steep);
                 }
-                return lit(mix(colour, FOAM, foam), shade);
+                vec3 painted = lit(mix(colour, FOAM, foam), shade);
+                return layer == FALL ? painted : mix(thinned(painted, at, toLand, swell.z), painted, steep);
             }
 
             // Drops that fall. The place is in texels, 128 to a texture, and so is the change to the next pixels.
@@ -338,6 +359,7 @@ final class GlWater {
         private final int turned;
         private final int eyeHeight;
         private final int shoreArea;
+        private final int bankArea;
         private final int layers;
         private final int runs;
         private final int streaksAtEye;
@@ -353,6 +375,7 @@ final class GlWater {
             turned = GL33C.glGetUniformLocation(program, "turned");
             eyeHeight = GL33C.glGetUniformLocation(program, "eyeHeight");
             shoreArea = GL33C.glGetUniformLocation(program, "shoreArea");
+            bankArea = GL33C.glGetUniformLocation(program, "bankArea");
             layers = GL33C.glGetUniformLocation(program, "layers");
             runs = GL33C.glGetUniformLocation(program, "runs");
             streaksAtEye = GL33C.glGetUniformLocation(program, "streaksAtEye");
@@ -363,6 +386,7 @@ final class GlWater {
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "ripples"), RIPPLES_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "shoreDistance"), SHORE_UNIT);
             GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "surroundings"), SURROUNDINGS_UNIT);
+            GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "banks"), BANKS_UNIT);
         }
 
         /** Sets what the water of this picture needs. The program has to be in use. */
@@ -377,6 +401,9 @@ final class GlWater {
             double y = camera.baseY + camera.y / 128.0;
             GL33C.glUniform3f(shoreArea, (float) ((x - shores.baseX()) / shores.tiles()),
                     (float) ((y - shores.baseY()) / shores.tiles()), 1f / shores.tiles());
+            if (shores.banks() == null) GL33C.glUniform3f(bankArea, 0, 0, 0);
+            else GL33C.glUniform3f(bankArea, (float) ((x - shores.baseX() - shores.beforeScene()) / BankColours.TILES),
+                    (float) ((y - shores.baseY() - shores.beforeScene()) / BankColours.TILES), 1f / BankColours.TILES);
             for (int layer = 0; layer < LAYERS.length; layer++) {
                 double tiles = LAYERS[layer][0];
                 double east = Math.cos(Math.toRadians(LAYERS[layer][1])) / tiles;
@@ -403,6 +430,7 @@ final class GlWater {
 
     private final int distances;
     private final int surroundings;
+    private final int banks;
     private ShoreMap uploaded;
 
     /** Makes the textures in the current context and leaves them bound to their units. */
@@ -413,6 +441,7 @@ final class GlWater {
         GL33C.glGenerateMipmap(GL33C.GL_TEXTURE_2D);
         distances = texture(SHORE_UNIT, GL33C.GL_LINEAR, GL33C.GL_CLAMP_TO_EDGE);
         surroundings = texture(SURROUNDINGS_UNIT, GL33C.GL_LINEAR, GL33C.GL_CLAMP_TO_EDGE);
+        banks = texture(BANKS_UNIT, GL33C.GL_LINEAR, GL33C.GL_CLAMP_TO_EDGE);
     }
 
     private static int texture(int unit, int smaller, int beyond) {
@@ -432,6 +461,8 @@ final class GlWater {
         GL33C.glPixelStorei(GL33C.GL_UNPACK_ALIGNMENT, 1);
         upload(SHORE_UNIT, distances, shores.tiles() * ShoreMap.CELLS, GL33C.GL_R8, GL33C.GL_RED, shores.distances());
         upload(SURROUNDINGS_UNIT, surroundings, shores.tiles(), GL33C.GL_RG8, GL33C.GL_RG, shores.surroundings());
+        if (shores.banks() != null)
+            upload(BANKS_UNIT, banks, BankColours.TILES * ShoreMap.CELLS, GL33C.GL_RGBA8, GL33C.GL_RGBA, shores.banks());
         GL33C.glPixelStorei(GL33C.GL_UNPACK_ALIGNMENT, 4);
         uploaded = shores;
     }

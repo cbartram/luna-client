@@ -47,13 +47,18 @@ final class ShoreMap {
     private final int tiles;
     private final ByteBuffer distances;
     private final ByteBuffer surroundings;
+    /** How many tiles there are before the scene along each axis. */
+    private final int beforeScene;
+    private final ByteBuffer banks;
 
-    private ShoreMap(int baseX, int baseY, int tiles, byte[] cells) {
+    private ShoreMap(int baseX, int baseY, int tiles, byte[] cells, SceneGraph scene) {
         this.baseX = baseX;
         this.baseY = baseY;
         this.tiles = tiles;
         distances = distances(cells, tiles * CELLS);
         surroundings = surroundings(cells, tiles);
+        beforeScene = (tiles - CLASSIC_SIZE) / 2;
+        banks = scene == null ? null : BankColours.of(scene);
     }
 
     /**
@@ -61,8 +66,9 @@ final class ShoreMap {
      *
      * @param chunkX the chunk in the middle of the scene, and the same for {@code chunkY}.
      * @param padding the tiles that are drawn on each side of the scene.
+     * @param scene has the colours of the land, or null to do without them.
      */
-    static ShoreMap ofMap(FarSceneFiles files, int chunkX, int chunkY, int padding) {
+    static ShoreMap ofMap(FarSceneFiles files, int chunkX, int chunkY, int padding, SceneGraph scene) {
         int tiles = CLASSIC_SIZE + 2 * (padding + MARGIN);
         int baseX = (chunkX - 6) * 8 - padding - MARGIN;
         int baseY = (chunkY - 6) * 8 - padding - MARGIN;
@@ -88,7 +94,7 @@ final class ShoreMap {
                 });
             }
         }
-        return new ShoreMap(baseX, baseY, tiles, cells);
+        return new ShoreMap(baseX, baseY, tiles, cells, scene);
     }
 
     /**
@@ -111,7 +117,7 @@ final class ShoreMap {
                 fill(cells, tiles, MARGIN + x, MARGIN + y, 0, 0, kind, kind);
             }
         }
-        return new ShoreMap(baseX - MARGIN, baseY - MARGIN, tiles, cells);
+        return new ShoreMap(baseX - MARGIN, baseY - MARGIN, tiles, cells, scene);
     }
 
     /**
@@ -276,6 +282,16 @@ final class ShoreMap {
     /** How much of the surroundings is water and how much is a waterfall, two values for each tile, 255 for all of it. */
     ByteBuffer surroundings() {
         return surroundings.duplicate();
+    }
+
+    /** The {@link BankColours} of the scene, or null without any. */
+    ByteBuffer banks() {
+        return banks == null ? null : banks.duplicate();
+    }
+
+    /** How many tiles of the map there are to the west of the scene, and as many to the south. */
+    int beforeScene() {
+        return beforeScene;
     }
 
     /** The distance to land in tiles at a place in the world, for the cell that holds it. */

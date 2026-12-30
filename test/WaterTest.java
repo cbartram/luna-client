@@ -132,6 +132,52 @@ public final class WaterTest {
         System.out.printf("Waves: %.3f rough, %.1f times as steep to the east%n", rough, east / north);
     }
 
+    /** Every plain tile of land has its own colour, water has one near land only, and a map without a scene has none. */
+    private static void banks(SceneGraph scene, ShoreMap without, ShoreMap map, int baseX, int baseY) {
+        check(without.banks() == null, "without a scene there are no colours");
+        ByteBuffer banks = map.banks();
+        int side = BankColours.TILES * ShoreMap.CELLS;
+        check(banks.remaining() == 4 * side * side, "there is a colour for each place");
+        int shore = 0;
+        for (int x = 1; x < SCENE_SIDE - 1; x++) {
+            for (int y = 1; y < SCENE_SIDE - 1; y++) {
+                Tile tile = scene.tiles[0][x][y];
+                if (tile == null || tile.aClass50_Sub3_1419 != null || tile.class3 == null) continue;
+                String name = "tile " + (baseX + x) + "," + (baseY + y);
+                // The place to the south west of the middle, whose colour is known if the tile has one.
+                int texel = 4 * ((y * ShoreMap.CELLS + 1) * side + x * ShoreMap.CELLS + 1);
+                boolean known = banks.get(texel + 3) != 0;
+                double distance = map.distance(baseX + x + 0.5, baseY + y + 0.5);
+                if (distance > 0) {
+                    check(!known || distance < 3, name + " is " + distance + " tiles from land and has a colour");
+                    if (known) shore++;
+                    continue;
+                }
+                ScenegraphMember3 ground = tile.class3;
+                if (ground.anInt99 != -1 || ground.anInt95 == 0xbc614e || ground.anInt97 == 0xbc614e) continue;
+                check(known, name + " has a colour");
+                // The places next to the south west and the north east corner, which are mostly in the colour of that corner.
+                int last = ShoreMap.CELLS - 1;
+                corner(banks, 4 * (y * ShoreMap.CELLS * side + x * ShoreMap.CELLS), ground.anInt95, ground, name);
+                corner(banks, 4 * ((y * ShoreMap.CELLS + last) * side + x * ShoreMap.CELLS + last), ground.anInt97, ground,
+                        name);
+            }
+        }
+        check(shore > 30, "the colours go on below the water: " + shore);
+    }
+
+    private static void corner(ByteBuffer banks, int texel, int corner, ScenegraphMember3 ground, String name) {
+        int[] palette = ThreeDimensionalCanvas.anIntArray1548;
+        for (int channel = 0; channel < 3; channel++) {
+            int shift = 16 - 8 * channel;
+            double expected = 0.75 * (palette[corner & 0xffff] >> shift & 0xff)
+                    + 0.125 * (palette[ground.anInt96 & 0xffff] >> shift & 0xff)
+                    + 0.125 * (palette[ground.anInt98 & 0xffff] >> shift & 0xff);
+            int stored = banks.get(texel + channel) & 0xff;
+            check(Math.abs(stored - expected) <= 1.5, name + " is " + stored + " and not " + expected);
+        }
+    }
+
     private static int texel(ByteBuffer texels, int x, int y, int channel) {
         int side = WaterRipples.SIDE;
         return texels.get(4 * ((y & side - 1) * side + (x & side - 1)) + channel) & 0xff;
@@ -148,7 +194,7 @@ public final class WaterTest {
                 int baseX = (place[0] - 6) * 8;
                 int baseY = (place[1] - 6) * 8;
                 SceneGraph scene = cache.game.sceneGraph;
-                ShoreMap map = ShoreMap.ofMap(cache.files(), place[0], place[1], 0);
+                ShoreMap map = ShoreMap.ofMap(cache.files(), place[0], place[1], 0, null);
                 ShoreMap ofClient = cache.game.buildShores(0);
                 check(ofClient.baseX() == map.baseX() && ofClient.baseY() == map.baseY()
                         && ofClient.distances().equals(map.distances()), "the client makes the same one for its scene");
@@ -169,6 +215,7 @@ public final class WaterTest {
                     }
                 }
                 check(water > 300 && land > 300, "the place has both: " + water + ", " + land);
+                banks(scene, map, ofClient, baseX, baseY);
                 ShoreMap ofScene = ShoreMap.ofScene(scene, baseX, baseY);
                 int apart = 0;
                 for (int x = 20; x < SCENE_SIDE - 20; x++)
@@ -180,21 +227,21 @@ public final class WaterTest {
                         + " of land as in the scene, " + apart + " differ without the map around it");
             }
             FarSceneFiles files = cache.files();
-            ShoreMap river = ShoreMap.ofMap(files, 404, 405, 0);
-            ShoreMap sea = ShoreMap.ofMap(files, 361, 403, 88);
+            ShoreMap river = ShoreMap.ofMap(files, 404, 405, 0, null);
+            ShoreMap sea = ShoreMap.ofMap(files, 361, 403, 88, null);
             check(river.openness(3239, 3246) < 0.4, "the Lum is a river: " + river.openness(3239, 3246));
             check(sea.openness(2890, 3225) > 0.95 && sea.distance(2890.5, 3225.5) == ShoreMap.REACH,
                     "west of Karamja is open sea: " + sea.openness(2890, 3225));
-            ShoreMap falls = ShoreMap.ofMap(files, FALLS[0] >> 3, FALLS[1] >> 3, 0);
+            ShoreMap falls = ShoreMap.ofMap(files, FALLS[0] >> 3, FALLS[1] >> 3, 0, null);
             check(falls.distance(FALLS[0] + 0.5, FALLS[1] + 0.5) > 0, "a waterfall is no land");
             check(falls.churn(FALLS[0], FALLS[1]) > 0.5 && falls.churn(POOL[0], POOL[1]) > 0.1
                     && falls.churn(POOL[0], POOL[1] - 12) == 0, "it churns the water around it and not further away: "
                     + falls.churn(FALLS[0], FALLS[1]) + ", " + falls.churn(POOL[0], POOL[1]));
-            ShoreMap trawler = ShoreMap.ofMap(files, TRAWLER[0] >> 3, TRAWLER[1] >> 3, 0);
+            ShoreMap trawler = ShoreMap.ofMap(files, TRAWLER[0] >> 3, TRAWLER[1] >> 3, 0, null);
             check(trawler.distance(TRAWLER[0] + 0.5, TRAWLER[1] + 0.5) > 3, "the sea of the trawler is scenery: "
                     + trawler.distance(TRAWLER[0] + 0.5, TRAWLER[1] + 0.5));
             // Nothing is known this far west of the map.
-            ShoreMap nowhere = ShoreMap.ofMap(files, 40, 400, 0);
+            ShoreMap nowhere = ShoreMap.ofMap(files, 40, 400, 0, null);
             check(nowhere.distance(320, 3200) == ShoreMap.REACH && nowhere.openness(320, 3200) == 1, "the end is no shore");
         }
     }

@@ -10972,7 +10972,8 @@ public class client extends JagApplet {
     ShoreMap buildShores(int padding) {
         if (aBoolean1163)
             return ShoreMap.ofScene(sceneGraph, topLeftTileX, topLeftTileY);
-        return ShoreMap.ofMap(new FarSceneFiles(stores[4], stores[1], fileFetcher), chunkX, chunkY, padding);
+        return ShoreMap.ofMap(new FarSceneFiles(stores[4], stores[1], fileFetcher), chunkX, chunkY, padding,
+                sceneGraph);
     }
 
     /** Builds the world this many tiles around the scene from the files of the cache. */

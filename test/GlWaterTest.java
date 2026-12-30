@@ -36,6 +36,7 @@ public final class GlWaterTest {
                     river();
                     sea();
                     openSea();
+                    bank();
                     slope();
                     fishingSpot();
                     place("falls", 2511, 3457, 0, 200, 0.95);
@@ -117,6 +118,42 @@ public final class GlWaterTest {
         }
         check(brightest > 20 && brightest < 120, "nothing on the open sea is white: " + brightest + " of 255 red");
         System.out.println("Open sea: at most " + brightest + " of 255 red");
+    }
+
+    /**
+     * Water that thins out has the colour of the land where the two meet, at any brightness. The step from land to water is
+     * compared with that of a map without the colours of the land, where the water stays as it is up to its edge. What
+     * stands in front of deeper water does not count, because that keeps its edge.
+     */
+    private static void bank() throws Exception {
+        try {
+            for (double brightness : new double[] {0.8, 0.6, 0.9}) {
+                ThreeDimensionalCanvas.initColorTable(brightness, (byte) 6);
+                go(3087, 3229, 300, 230);
+                int[] texture = picture(false, 2, false, 0);
+                int[] thin = picture(true, 2, false, 0);
+                shores(3087, 3229, null);
+                int[] full = picture(true, 2, false, 0);
+                GpuTests.save(PICTURES, "bank-" + brightness, thin, WIDTH);
+                long[] steps = new long[2];
+                int edges = 0;
+                for (int index = 1; index < full.length; index++) {
+                    boolean isLand = texture[index] == full[index];
+                    int water = isLand ? index - 1 : index;
+                    if (index % WIDTH == 0 || isLand == (texture[index - 1] == full[index - 1])
+                            || thin[water] == full[water]) continue;
+                    edges++;
+                    steps[0] += GpuTests.distance(full[index], full[index - 1]);
+                    steps[1] += GpuTests.distance(thin[index], thin[index - 1]);
+                }
+                String result = "Bank at " + brightness + ": " + edges + " places where land and water meet, a step of "
+                        + steps[1] / Math.max(edges, 1) + " and not " + steps[0] / Math.max(edges, 1) + " of 255";
+                check(edges > 400 && steps[1] < 0.4 * steps[0], result);
+                System.out.println(result);
+            }
+        } finally {
+            ThreeDimensionalCanvas.initColorTable(0.8, (byte) 6);
+        }
     }
 
     /**
@@ -302,7 +339,7 @@ public final class GlWaterTest {
         cache.loadRegion(chunkX, chunkY);
         int padding = FarRingLifecycle.padding(RING);
         GpuRenderer.setFarRing(cache.game.buildFarRing(chunkX, chunkY, padding));
-        GpuRenderer.setShores(ShoreMap.ofMap(cache.files(), chunkX, chunkY, padding));
+        shores(x, y, cache.game.sceneGraph);
         int baseX = (chunkX - 6) * 8;
         int baseY = (chunkY - 6) * 8;
         int ground = cache.game.intGroundArray[0][x - baseX][y - baseY];
@@ -312,6 +349,11 @@ public final class GlWaterTest {
                 cache.game.anInt1219, 3, baseX, baseY);
         camera.fogDepth = 10;
         camera.skyColour = 0x73b4ce;
+    }
+
+    /** @param land the scene that has the colours of the land, or null for none. */
+    private static void shores(int x, int y, SceneGraph land) {
+        GpuRenderer.setShores(ShoreMap.ofMap(cache.files(), x >> 3, y >> 3, FarRingLifecycle.padding(RING), land));
     }
 
     /** @param ringOnly whether the scene draws nothing, so that the ring shows through. */
