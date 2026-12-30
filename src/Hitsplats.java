@@ -19,8 +19,6 @@ final class Hitsplats {
     /** The smallest max hit that {@link #MAXIMUM_FROM_TEN} marks. */
     private static final int MARKED_DAMAGE = 10;
 
-    private static final int TRIM = 0xffc526;
-
     private Hitsplats() {
     }
 
@@ -28,7 +26,7 @@ final class Hitsplats {
     static void addSprites(RgbSprite[] sprites) {
         sprites[TINTED_BLOCKED] = faded(sprites[BLOCKED]);
         sprites[TINTED_NORMAL] = faded(sprites[NORMAL]);
-        sprites[MAXIMUM] = trimmed(sprites[NORMAL]);
+        sprites[MAXIMUM] = brightened(sprites[NORMAL]);
     }
 
     /**
@@ -63,15 +61,17 @@ final class Hitsplats {
         return copy;
     }
 
-    /** A copy with a gold trim: the dark edge of the splat turns gold around the red middle. */
-    private static RgbSprite trimmed(RgbSprite source) {
+    /** A copy in a brighter red. What is more than full red makes the colour lighter. */
+    private static RgbSprite brightened(RgbSprite source) {
         RgbSprite copy = blank(source);
-        int[] pixels = source.pixels_1489;
-        int brightest = 0;
-        for (int pixel : pixels) brightest = Math.max(brightest, luminance(pixel));
-        for (int index = 0; index < pixels.length; index++) {
-            int pixel = pixels[index];
-            if (pixel != 0) copy.pixels_1489[index] = luminance(pixel) < brightest * 3 / 4 ? TRIM : pixel;
+        for (int index = 0; index < source.pixels_1489.length; index++) {
+            int pixel = source.pixels_1489[index];
+            if (pixel == 0) continue;
+            int red = (pixel >> 16 & 0xff) * 3 / 2 + 40;
+            int lighter = Math.max(0, red - 255) / 2;
+            int green = Math.min(255, (pixel >> 8 & 0xff) + lighter);
+            int blue = Math.min(255, (pixel & 0xff) + lighter);
+            copy.pixels_1489[index] = Math.min(255, red) << 16 | green << 8 | blue;
         }
         return copy;
     }

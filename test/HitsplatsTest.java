@@ -67,8 +67,13 @@ public final class HitsplatsTest {
         sameShape(normal, maximum);
         check(brightness(fadedBlock) < brightness(blocked), "a faded block is darker");
         check(brightness(faded) < brightness(normal), "a faded hit is darker");
-        check(count(maximum, 0xffc526) > 50 && count(normal, 0xffc526) == 0, "the max hit has a gold trim");
-        check(count(maximum, normal[middle()]) > 0, "the max hit keeps the red middle");
+        check(brightness(maximum) > 1.4 * brightness(normal), "the max hit is much brighter");
+        for (int index = 0; index < normal.length; index++) {
+            if (normal[index] == 0) continue;
+            int red = maximum[index] >> 16 & 0xff;
+            check(red > (normal[index] >> 16 & 0xff) && red > 4 * (maximum[index] >> 8 & 0xff)
+                    && red > 4 * (maximum[index] & 0xff), "the max hit is a brighter red at " + index);
+        }
     }
 
     private static int[] draw(RgbSprite sprite) {
@@ -76,10 +81,6 @@ public final class HitsplatsTest {
         Drawable.putPixels(SIZE, SIZE, pixels);
         sprite.method461(5, 5, -488);
         return pixels;
-    }
-
-    private static int middle() {
-        return 16 * SIZE + 16;
     }
 
     private static void sameShape(int[] first, int[] second) {
@@ -92,12 +93,6 @@ public final class HitsplatsTest {
         long total = 0;
         for (int pixel : pixels) total += (pixel >> 16 & 0xff) + (pixel >> 8 & 0xff) + (pixel & 0xff);
         return total;
-    }
-
-    private static int count(int[] pixels, int colour) {
-        int count = 0;
-        for (int pixel : pixels) if (pixel == colour) count++;
-        return count;
     }
 
     private static void check(boolean condition, String message) {
