@@ -105,8 +105,31 @@ public final class WaterTest {
                 }
             }
             check(across <= inside, "value " + channel + " jumps by " + across + " at the edge and by " + inside + " inside");
-            check(highest - lowest > 180, "value " + channel + " uses its range: " + lowest + " to " + highest);
+            // Both slopes are scaled alike, and the waves are less steep to the north than to the east.
+            check(highest - lowest > (channel == 1 ? 110 : 180),
+                    "value " + channel + " uses its range: " + lowest + " to " + highest);
         }
+        crests(texels);
+    }
+
+    /** The light falls on waves with crests. If slopes change as fast as they are steep, the water looks dented. */
+    private static void crests(ByteBuffer texels) {
+        int side = WaterRipples.SIDE;
+        double east = 0;
+        double north = 0;
+        double change = 0;
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                int slope = texel(texels, x, y, 0) - 128;
+                east += slope * slope;
+                north += Math.pow(texel(texels, x, y, 1) - 128, 2);
+                change += Math.pow(texel(texels, x + 1, y, 0) - 128 - slope, 2);
+            }
+        }
+        double rough = Math.sqrt(change / east);
+        check(rough < 0.2, "the slopes change slowly: " + rough);
+        check(east > 1.5 * north, "the waves run to the east: " + east / north);
+        System.out.printf("Waves: %.3f rough, %.1f times as steep to the east%n", rough, east / north);
     }
 
     private static int texel(ByteBuffer texels, int x, int y, int channel) {
@@ -221,7 +244,7 @@ public final class WaterTest {
         }
     }
 
-    /** The NPCs that the water shows as rings are fishing spots, and those with another model keep it. */
+    /** The NPCs that the water shows as splashes are fishing spots, and those with another model keep it. */
     private static void fishingNpcs() {
         int spots = 0;
         Npc npc = new Npc();

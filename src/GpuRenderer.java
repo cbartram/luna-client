@@ -330,7 +330,7 @@ final class GpuRenderer {
 
     /**
      * Says that the triangles that come next are of a fishing spot, until the next {@link #sceneryStarts}. The water shows
-     * rings in their place. They are drawn as they are if there is no water, or none that is detailed.
+     * splashes in their place. They are drawn as they are if there is no water, or none that is detailed.
      *
      * @param east how many units the spot is to the east of the camera, and the same for {@code north}.
      */

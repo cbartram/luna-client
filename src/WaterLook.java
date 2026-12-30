@@ -85,7 +85,7 @@ final class WaterLook {
         return DROPS_ON_FALLS.contains(objectId);
     }
 
-    /** Whether something in the scene is a fishing spot, which is rings on the water it lies in. */
+    /** Whether something in the scene is a fishing spot, which is splashes on the water it lies in. */
     static boolean isFishingSpot(Entity entity, int objectId) {
         if (!(entity instanceof Npc npc)) return FISHING_SPOTS.contains(objectId);
         int[] models = npc.def == null ? null : npc.def.anIntArray626;

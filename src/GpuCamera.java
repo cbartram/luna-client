@@ -36,8 +36,8 @@ final class GpuCamera {
     /** How long the waves have been drifting, in seconds from any start. */
     double waterSeconds;
     /**
-     * Where fishing spots make rings on detailed water, three numbers for each: how many tiles it is to the east and to the
-     * north of the camera, and how far along its rings are, from 0 to 1, so that no two spots move alike.
+     * Where fishing spots splash on detailed water, three numbers for each: how many tiles it is to the east and to the
+     * north of the camera, and how far ahead of others its splashes are, from 0 to 1, so that no two spots move alike.
      * {@link GpuRenderer} fills it in during the pass.
      */
     final float[] fishingSpots = new float[3 * MOST_FISHING_SPOTS];

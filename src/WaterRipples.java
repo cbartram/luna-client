@@ -4,17 +4,26 @@ import java.util.Random;
 /**
  * The picture the waves are made of, which goes on without a seam when it is repeated. The same one every time.
  *
- * <p>A texel has four bytes. Red and green are how steep the water rises towards the east and the north, with 128 for
- * level. Blue is its height. Alpha is a net of bright lines, as the sun draws on the ground of shallow water.</p>
+ * <p>A texel has four bytes. Red and green are how steep the waves rise towards the east and the north, with 128 for
+ * level. Blue is an uneven pattern from 0 to 255, which tears foam, scum and falling water apart. Alpha is a net of bright
+ * lines, as the sun draws on the ground of shallow water.</p>
  */
 final class WaterRipples {
 
     static final int SIDE = 256;
 
-    /** How many waves run through the picture, and how many times the shortest and the longest repeat in it. */
+    /** How many waves the uneven pattern has, and how many times the longest and the shortest repeat in the picture. */
     private static final int WAVES = 48;
     private static final int LONGEST = 2;
     private static final int SHORTEST = 15;
+    /**
+     * How many waves the light falls on, how many times the shortest repeats, how far one may go to the side for each step
+     * to the east, and the power of its repetitions that gives its height.
+     */
+    private static final int SWELL_WAVES = 90;
+    private static final int SWELL_SHORTEST = 12;
+    private static final double SPREAD = 1.2;
+    private static final double STEEPNESS = -1.6;
     /** The meshes of the net along a side. */
     private static final int MESHES = 7;
 
@@ -26,16 +35,17 @@ final class WaterRipples {
         Random random = new Random(377);
         float[] height = waves(random);
         float[] net = net(random);
+        float[] swell = swell(random);
         float steepest = 0;
         for (int y = 0; y < SIDE; y++)
             for (int x = 0; x < SIDE; x++)
                 steepest = Math.max(steepest,
-                        Math.max(Math.abs(rise(height, x, y, 1, 0)), Math.abs(rise(height, x, y, 0, 1))));
+                        Math.max(Math.abs(rise(swell, x, y, 1, 0)), Math.abs(rise(swell, x, y, 0, 1))));
         ByteBuffer texels = ByteBuffer.allocateDirect(SIDE * SIDE * 4);
         for (int y = 0; y < SIDE; y++) {
             for (int x = 0; x < SIDE; x++) {
-                texels.put((byte) Math.round(128 + 127 * rise(height, x, y, 1, 0) / steepest));
-                texels.put((byte) Math.round(128 + 127 * rise(height, x, y, 0, 1) / steepest));
+                texels.put((byte) Math.round(128 + 127 * rise(swell, x, y, 1, 0) / steepest));
+                texels.put((byte) Math.round(128 + 127 * rise(swell, x, y, 0, 1) / steepest));
                 texels.put((byte) Math.round(255 * height[y * SIDE + x]));
                 texels.put((byte) Math.round(255 * net[y * SIDE + x]));
             }
@@ -56,15 +66,36 @@ final class WaterRipples {
                 north = random.nextInt(2 * SHORTEST + 1) - SHORTEST;
                 repeats = Math.hypot(east, north);
             } while (repeats < LONGEST || repeats > SHORTEST);
-            double phase = random.nextDouble() * 2 * Math.PI;
-            double strength = Math.pow(repeats, -1.3);
-            // With whole repetitions a wave only has as many different values as a row has texels.
-            double[] values = new double[SIDE];
-            for (int step = 0; step < SIDE; step++)
-                values[step] = strength * Math.sin(2 * Math.PI * step / SIDE + phase);
-            for (int y = 0; y < SIDE; y++)
-                for (int x = 0; x < SIDE; x++)
-                    sum[y * SIDE + x] += values[east * x + north * y & SIDE - 1];
+            add(sum, east, north, random.nextDouble() * 2 * Math.PI, Math.pow(repeats, -1.3));
+        }
+        return spread(sum);
+    }
+
+    /** Adds a wave that repeats so many times along each axis. */
+    private static void add(double[] sum, int east, int north, double phase, double strength) {
+        // With whole repetitions a wave only has as many different values as a row has texels.
+        double[] values = new double[SIDE];
+        for (int step = 0; step < SIDE; step++) values[step] = strength * Math.sin(2 * Math.PI * step / SIDE + phase);
+        for (int y = 0; y < SIDE; y++)
+            for (int x = 0; x < SIDE; x++) sum[y * SIDE + x] += values[east * x + north * y & SIDE - 1];
+    }
+
+    /**
+     * The waves the light falls on. They all run more or less to the east, so that they have crests, and the long ones are
+     * much higher than the short ones. Waves that are as steep at every length and in every direction look like dents.
+     */
+    private static float[] swell(Random random) {
+        double[] sum = new double[SIDE * SIDE];
+        for (int wave = 0; wave < SWELL_WAVES; wave++) {
+            int east;
+            int north;
+            double repeats;
+            do {
+                east = 1 + random.nextInt(SWELL_SHORTEST);
+                north = random.nextInt(2 * SWELL_SHORTEST + 1) - SWELL_SHORTEST;
+                repeats = Math.hypot(east, north);
+            } while (repeats < LONGEST || repeats > SWELL_SHORTEST || Math.abs(north) > SPREAD * east);
+            add(sum, east, north, random.nextDouble() * 2 * Math.PI, Math.pow(repeats, STEEPNESS));
         }
         return spread(sum);
     }

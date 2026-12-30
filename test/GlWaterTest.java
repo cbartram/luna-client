@@ -16,6 +16,8 @@ public final class GlWaterTest {
     /** As the client numbers an NPC, the first of its list. */
     private static final int FISHING_SPOT_UID = 0x20000000;
     private static final int NEARLY = 3;
+    /** At how many moments the splashes of a fishing spot are looked at. */
+    private static final int SPLASH_PICTURES = 6;
     private static final Path PICTURES = Path.of("gl-water");
 
     private static final int[] pixels = new int[WIDTH * HEIGHT];
@@ -33,6 +35,7 @@ public final class GlWaterTest {
                     prepare();
                     river();
                     sea();
+                    openSea();
                     slope();
                     fishingSpot();
                     place("falls", 2511, 3457, 0, 200, 0.95);
@@ -103,6 +106,19 @@ public final class GlWaterTest {
         }
     }
 
+    /** Far from land and falls there is no foam. The camera looks away from the sun, so nothing glints either. */
+    private static void openSea() throws Exception {
+        go(2890, 3225, 1000, 300);
+        int brightest = 0;
+        for (int moment = 0; moment < 4; moment++) {
+            int[] water = picture(true, 12.5 + moment, false, 0);
+            if (moment == 0) GpuTests.save(PICTURES, "open-sea", water, WIDTH);
+            for (int pixel : water) brightest = Math.max(brightest, pixel >> 16 & 0xff);
+        }
+        check(brightest > 20 && brightest < 120, "nothing on the open sea is white: " + brightest + " of 255 red");
+        System.out.println("Open sea: at most " + brightest + " of 255 red");
+    }
+
     /**
      * The scene and the ring agree on the water of a place with land and objects. Only pixels count that both draw alike
      * without detailed water, because the ring leaves the edges of objects to other pixels.
@@ -113,7 +129,7 @@ public final class GlWaterTest {
         int[] ringTexture = picture(false, 2, true, 0);
         int[] both = picture(true, 2, false, 0);
         int[] ring = picture(true, 2, true, 0);
-        int[] later = picture(true, 2.3, false, 0);
+        int[] later = picture(true, 3, false, 0);
         GpuTests.save(PICTURES, name, both, WIDTH);
         GpuTests.save(PICTURES, name + "-ring", ring, WIDTH);
         int water = 0;
@@ -194,30 +210,38 @@ public final class GlWaterTest {
         int[] drops = picture(false, 0, false, 0);
         check(camera.fishingSpotCount == 0 && different(texture, drops) > 0, "without detailed water it has its drops: "
                 + different(texture, drops));
-        int[] rings = picture(true, 0, false, 0);
+        int[] splashes = picture(true, 0, false, 0);
         check(camera.fishingSpotCount == 1 && GpuRenderer.trianglesDrawn() == triangles,
                 "the water shows it, and nothing draws its drops");
         GpuTests.save(PICTURES, "fishing-spot-drops", drops, WIDTH);
-        GpuTests.save(PICTURES, "fishing-spot-rings", rings, WIDTH);
-        int[] later = picture(true, 0.5, false, 0);
+        GpuTests.save(PICTURES, "fishing-spot-splashes", splashes, WIDTH);
+        int[][] with = new int[SPLASH_PICTURES][];
+        for (int moment = 0; moment < SPLASH_PICTURES; moment++) with[moment] = picture(true, 0.4 * moment, false, 0);
         cache.game.sceneGraph.method255(1);
-        int[] waterLater = picture(true, 0.5, false, 0);
-        check(camera.fishingSpotCount == 0, "the spot is gone");
+        boolean[] before = new boolean[pixels.length];
         int changed = 0;
         int moved = 0;
-        for (int index = 0; index < rings.length; index++) {
-            if (rings[index] == water[index]) continue;
-            changed++;
-            check(texture[index] != water[index], "the rings are on water at " + index % WIDTH + "," + index / WIDTH);
-            // Only what the rings do to the water counts, because the waves under them move as well.
-            int before = (rings[index] >> 8 & 0xff) - (water[index] >> 8 & 0xff);
-            int after = (later[index] >> 8 & 0xff) - (waterLater[index] >> 8 & 0xff);
-            if (Math.abs(before - after) > 8) moved++;
+        for (int moment = 0; moment < SPLASH_PICTURES; moment++) {
+            int[] without = picture(true, 0.4 * moment, false, 0);
+            check(camera.fishingSpotCount == 0, "the spot is gone");
+            int now = 0;
+            for (int index = 0; index < without.length; index++) {
+                boolean splash = with[moment][index] != without[index];
+                if (splash) {
+                    now++;
+                    check(texture[index] != water[index], "the splashes are on water at " + index % WIDTH + ","
+                            + index / WIDTH);
+                    if (moment > 0 && !before[index]) moved++;
+                }
+                before[index] = splash;
+            }
+            check(now < 500, "the splashes are small: " + now + " pixels");
+            changed += now;
         }
-        check(changed > 1500 && changed < 15_000, "the rings are around the spot: " + changed + " pixels");
-        check(moved > changed / 3, "they move: " + moved + " of " + changed);
+        check(changed > 60 * SPLASH_PICTURES, "they are seen: " + changed + " pixels in all pictures");
+        check(moved > changed / 3, "they come up in other places: " + moved + " of " + changed);
         addFishingSpot(3086, 3227);
-        check(hovered(3086, 3227), "the mouse finds the spot under the rings");
+        check(hovered(3086, 3227), "the mouse finds the spot under the splashes");
         cache.game.sceneGraph.method255(1);
 
         int[] shore = picture(true, 0, false, 0);
