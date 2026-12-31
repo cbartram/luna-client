@@ -2370,6 +2370,14 @@ public class client extends JagApplet {
         settings.save();
     }
 
+    /** Changes the colour of the highlights of marked NPCs, 0xRRGGBB. */
+    void setNpcColour(int rgb) {
+        if (rgb < 0 || rgb > 0xffffff) throw new IllegalArgumentException("The NPC colour must be 0xRRGGBB");
+        if (settings.npcColour == rgb) return;
+        settings.npcColour = rgb;
+        settings.save();
+    }
+
     void setMiddleMouseCamera(boolean enabled) {
         if (settings.middleMouseCamera == enabled) return;
         settings.middleMouseCamera = enabled;

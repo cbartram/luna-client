@@ -18,8 +18,7 @@ final class WorldOverlays {
     /** The menu actions of the marks. The first two carry a place in the world, the others an NPC. */
     static final int MARK_TILE_ACTION = 10070, MARK_OBJECT_ACTION = 10071, MARK_NPC_ACTION = 10072,
             MARK_NPCS_ACTION = 10073;
-    static final int TRUE_TILE_COLOUR = 0x00ffff, TILE_COLOUR = 0xff981f, OBJECT_COLOUR = 0x00ff00,
-            NPC_COLOUR = 0xffff00;
+    static final int TRUE_TILE_COLOUR = 0x00ffff, TILE_COLOUR = 0xff981f, OBJECT_COLOUR = 0x00ff00;
     /** How much of its colour the inside of a shape has, of 256. The south west tile of a large NPC stands out. */
     private static final int FILL = 45, SOUTH_WEST_FILL = 110;
     private static final double LINE_WIDTH = 2;
@@ -109,13 +108,13 @@ final class WorldOverlays {
                 modelPoints = 0;
                 addModel(npc.method569(), npc.anInt1612, npc.unitX,
                         game.getFloorDrawHeight(npc.unitY, npc.unitX, game.plane), npc.unitY);
-                drawHull(NPC_COLOUR, 0);
+                drawHull(settings.npcColour, 0);
             }
             boolean area = settings.npcArea && size > 1;
-            if (area) drawArea(x, y, size, NPC_COLOUR, FILL);
+            if (area) drawArea(x, y, size, settings.npcColour, FILL);
             // an NPC of one tile has the same tile for both
             if (settings.npcSouthWestTile || settings.npcArea && size == 1)
-                drawArea(x, y, 1, NPC_COLOUR, area ? SOUTH_WEST_FILL : FILL);
+                drawArea(x, y, 1, settings.npcColour, area ? SOUTH_WEST_FILL : FILL);
         }
     }
 

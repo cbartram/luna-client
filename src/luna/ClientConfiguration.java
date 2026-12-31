@@ -51,7 +51,7 @@ public final class ClientConfiguration {
             "splitPrivateChat", "windowMode", "maximized", "transparentSidePanel", "sidePanelHotkeyCloses",
             "gpuRenderer", "antiAliasing", "removeColorBanding", "detailedWater", "farDrawDistance", "skyColour",
             "fogDepth", "modernModels", "shiftClickWalk", "trueTile", "tileMarks", "objectMarks", "npcArea",
-            "npcSouthWestTile", "npcOutline", "xpCounter", "xpProgressBar",
+            "npcSouthWestTile", "npcOutline", "npcColour", "xpCounter", "xpProgressBar",
             "groundItemLabels", "groundItemMinValue", "groundItemValues", "groundItemColours", "groundItemBlue",
             "groundItemGreen", "groundItemOrange", "groundItemPink", "groundItemMenuColours");
     private static final int DEFAULT_FOG_DEPTH = 10;
@@ -124,6 +124,7 @@ public final class ClientConfiguration {
         values.putIfAbsent("npcArea", "true");
         values.putIfAbsent("npcSouthWestTile", "true");
         values.putIfAbsent("npcOutline", "false");
+        values.putIfAbsent("npcColour", "#FFFF00");
         values.putIfAbsent("groundItemLabels", "true");
         values.putIfAbsent("groundItemMinValue", "0");
         values.putIfAbsent("groundItemValues", "false");
@@ -384,8 +385,19 @@ public final class ClientConfiguration {
      * The colour behind the world as 0xRRGGBB, which the settings file holds in the form of {@link #colourName}.
      */
     public int skyColour() {
-        String value = string("skyColour");
-        if (!value.matches("#[0-9A-Fa-f]{6}")) throw invalid("skyColour", "must be a colour such as #87B4DC");
+        return colour("skyColour");
+    }
+
+    /**
+     * The colour of the highlights of marked NPCs as 0xRRGGBB.
+     */
+    public int npcColour() {
+        return colour("npcColour");
+    }
+
+    private int colour(String key) {
+        String value = string(key);
+        if (!value.matches("#[0-9A-Fa-f]{6}")) throw invalid(key, "must be a colour such as #87B4DC");
         return Integer.parseInt(value.substring(1), 16);
     }
 
@@ -596,6 +608,7 @@ public final class ClientConfiguration {
         integer("supersample", 1, MAX_SUPERSAMPLE);
         antiAliasing();
         skyColour();
+        npcColour();
         integer("drawDistance", 0, 27);
         integer("brightness", 1, 4);
         integer("musicVolume", 0, 4);

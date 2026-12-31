@@ -119,6 +119,8 @@ public final class ClientSettings {
     public boolean npcSouthWestTile = ClientConfiguration.get().bool("npcSouthWestTile");
     /** Draws a line around the model of a marked NPC. */
     public boolean npcOutline = ClientConfiguration.get().bool("npcOutline");
+    /** The colour of all highlights of marked NPCs, 0xRRGGBB. */
+    public int npcColour = ClientConfiguration.get().npcColour();
     /** Names the items on the ground. */
     public boolean groundItemLabels = ClientConfiguration.get().bool("groundItemLabels");
     /** The lowest value of a stack that is named. */
@@ -198,6 +200,7 @@ public final class ClientSettings {
         settings.npcArea = configuration.bool("npcArea");
         settings.npcSouthWestTile = configuration.bool("npcSouthWestTile");
         settings.npcOutline = configuration.bool("npcOutline");
+        settings.npcColour = configuration.npcColour();
         settings.groundItemLabels = configuration.bool("groundItemLabels");
         settings.groundItemMinValue = configuration.integer("groundItemMinValue", 0, Integer.MAX_VALUE);
         settings.groundItemValues = configuration.bool("groundItemValues");
@@ -266,6 +269,7 @@ public final class ClientSettings {
                     Map.entry("npcArea", String.valueOf(npcArea)),
                     Map.entry("npcSouthWestTile", String.valueOf(npcSouthWestTile)),
                     Map.entry("npcOutline", String.valueOf(npcOutline)),
+                    Map.entry("npcColour", ClientConfiguration.colourName(npcColour)),
                     Map.entry("groundItemLabels", String.valueOf(groundItemLabels)),
                     Map.entry("groundItemMinValue", String.valueOf(groundItemMinValue)),
                     Map.entry("groundItemValues", String.valueOf(groundItemValues)),

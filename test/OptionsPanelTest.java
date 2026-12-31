@@ -55,6 +55,8 @@ public final class OptionsPanelTest {
                 clientRows(configurationFixture);
                 farRows(configurationFixture);
                 skyRows(configurationFixture);
+                npcColourRows(configurationFixture);
+                vialSmash();
                 gpuStatus();
                 gpuNotice();
                 shown();
@@ -390,7 +392,8 @@ public final class OptionsPanelTest {
             if (row.kind != OptionsPanel.BUTTONS) continue;
             for (OptionsPanel.Button button : row.buttons) titles.add(button.label);
         }
-        check(titles.equals(List.of("Display", "Interfaces", "Audio", "Chat", "Controls", "Keybinds", "Overlays")),
+        check(titles.equals(List.of("Display", "Interfaces", "Audio", "Chat", "Controls", "Keybinds", "Overlays",
+                        "Game")),
                 "the home page links every category: " + titles);
         Set<String> labels = new HashSet<>();
         List<String> pages = new ArrayList<>(titles);
@@ -398,6 +401,7 @@ public final class OptionsPanelTest {
         pages.add(OptionsPages.GPU);
         pages.add(OptionsPages.SKY);
         pages.add("Ground items");
+        pages.add(OptionsPages.NPC_COLOUR);
         for (String title : pages) {
             openPage(panel, title);
             for (int index = 0; index < panel.page().rows.size(); index++) {
@@ -420,7 +424,7 @@ public final class OptionsPanelTest {
                 "Skill icons", "XP counter", "Progress bar", "Transparent side panel", "Keys close side panel",
                 "Shift click walk here", "GPU renderer", "Anti aliasing",
                 "Remove color banding", "Detailed water", "Far draw distance", "Sky colour", "Red", "Green", "Blue", "Fog depth",
-                "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline",
+                "True tile", "Tile marks", "Object marks", "NPC area", "NPC south west tile", "NPC outline", "Vial smash",
                 "Item names", "Lowest value", "Show values", "Value colours",
                 "Tinted hitsplats", "Max hit splat")) {
             check(labels.contains(label), "a page has the " + label + " row");
@@ -444,7 +448,7 @@ public final class OptionsPanelTest {
                 panel.use(OptionsRows.button(panel, OptionsPages.SKY), false);
                 check(panel.page().title.equals(title), "the button on the GPU page opens " + title);
             }
-            case "Ground items" -> openNested(panel, "Overlays", title, title);
+            case "Ground items", OptionsPages.NPC_COLOUR -> openNested(panel, "Overlays", title, title);
             default -> OptionsRows.open(panel, title);
         }
     }
@@ -812,6 +816,49 @@ public final class OptionsPanelTest {
         }
         check(gpuTexts(panel).equals("The sky shows above ground while the far draw distance is on.\n"),
                 "the page says when the sky shows");
+    }
+
+    /** Vial smash clicks its own buttons and shows the varp, and is off until the server says otherwise. */
+    private static void vialSmash() throws Exception {
+        client game = newClient();
+        OptionsPanel panel = game.optionsPanel();
+        OptionsRows.open(panel, "Game");
+        OptionsPanel.Row row = panel.page().rows.get(OptionsRows.row(panel, "Vial smash"));
+        int element = OptionsRows.element(panel, "Vial smash", 0);
+        check(row.value.getAsInt() == 0, "Vial smash is off by default");
+        clicked(game, () -> panel.use(element, false), 20071);
+        check(game.localVarps[717] == 1 && row.value.getAsInt() == 1, "turning Vial smash on sets 1");
+        clicked(game, () -> panel.use(element, false), 20070);
+        check(game.localVarps[717] == 0 && row.value.getAsInt() == 0, "turning it off sets 0");
+        game.localVarps[717] = 1;
+        check(row.value.getAsInt() == 1, "the row shows what the server saved");
+    }
+
+    /** The NPC colour page saves presets and slider values, and leaves the sky colour alone. */
+    private static void npcColourRows(ClientConfigurationFixture fixture) throws Exception {
+        OptionsPanel panel = newClient().optionsPanel();
+        openPage(panel, OptionsPages.NPC_COLOUR);
+        int colour = OptionsRows.row(panel, "Colour"), sky = client.settings.skyColour;
+        OptionsPanel.Row preset = panel.page().rows.get(colour);
+        check(client.settings.npcColour == 0xffff00 && preset.names[preset.index()].equals("Yellow"), "yellow is the default");
+        check(preset.names.length == OptionsPages.NPC_COLOURS.length + 1, "every preset has a name, and Custom");
+        for (int index = 0; index < OptionsPages.NPC_COLOURS.length; index++) {
+            panel.use(colour * OptionsPanel.PARTS + OptionsPanel.SELECT + index, false);
+            check(client.settings.npcColour == OptionsPages.NPC_COLOURS[index] && preset.index() == index
+                    && ClientSettings.load().npcColour == OptionsPages.NPC_COLOURS[index],
+                    preset.names[index] + " is picked and saved");
+        }
+        panel.use(OptionsRows.element(panel, "Red", 0), false);
+        check(client.settings.npcColour == 0x00ffff && preset.names[preset.index()].equals("Cyan"),
+                "white without red is Cyan");
+        panel.use(OptionsRows.element(panel, "Green", 10), false);
+        check(client.settings.npcColour == (OptionsPages.channelValue(10) << 8 | 0xff)
+                && preset.names[preset.index()].equals("Custom"), "a slider makes a colour of its own");
+        check("#0052FF".equals(ClientConfigurationFixture.read(fixture.path()).getProperty("npcColour")),
+                "the file has the colour as #RRGGBB");
+        check(client.settings.skyColour == sky, "the sky keeps its colour");
+        client.settings.npcColour = 0xffff00;
+        client.settings.save();
     }
 
     /** How many of the three colour sliders show the value nearest to the saved one. */
@@ -1221,6 +1268,10 @@ public final class OptionsPanelTest {
             panel.back();
         }
         client.settings.groundItemColours = 0;
+        openPage(panel, OptionsPages.NPC_COLOUR);
+        check(panel.overflow(small, bold) == null, "the NPC colour page fits: " + panel.overflow(small, bold));
+        openPage(panel, "Game");
+        check(panel.overflow(small, bold) == null, "the Game page fits: " + panel.overflow(small, bold));
         openPage(panel, OptionsPages.SKY);
         game.aStringArray1298 = new String[100];
         check(fits(panel, game, small, bold), "the text of the sky page fits: " + panel.overflow(small, bold));

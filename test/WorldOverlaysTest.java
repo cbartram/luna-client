@@ -285,6 +285,11 @@ public final class WorldOverlaysTest {
         }
         int corner = pixel(game, pixels, 48, 49), rest = pixel(game, pixels, 50, 51);
         check((corner >> 16 & 0xff) > (rest >> 16 & 0xff) + 20, "the south west tile stands out");
+        client.settings.npcColour = 0x0000ff;
+        int blue = pixel(game, frame(game), 48, 49);
+        check((blue & 0xff) > (corner & 0xff) + 20 && (blue >> 16 & 0xff) < (corner >> 16 & 0xff) - 20,
+                "the highlight has the chosen colour, " + Integer.toHexString(blue) + " and not " + Integer.toHexString(corner));
+        client.settings.npcColour = 0xffff00;
 
         client.settings.npcArea = false;
         pixels = frame(game);

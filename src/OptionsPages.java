@@ -1,17 +1,20 @@
 import luna.ClientConfiguration;
 import luna.TabKeybinds;
 
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+
 /**
  * The pages of the settings panel and what each row changes.
  * <p>
  * Rows that the server owns (brightness, volumes, mouse buttons, chat effects, split private chat and accept aid) click
  * the same buttons as the options tab interface they replace, and read the varps the server sends back, so the server
- * stays the source of truth. Every other row is a client setting saved in {@code client.properties}.
+ * stays the source of truth. Vial smash works the same way with buttons of its own. Every other row is a client setting saved in {@code client.properties}.
  */
 final class OptionsPages {
     /** Varps of the options tab settings, and the button that sets each of their values. */
     static final int BRIGHTNESS_VARP = 166, MUSIC_VARP = 168, EFFECTS_VARP = 169, MOUSE_BUTTONS_VARP = 170,
-            CHAT_EFFECTS_VARP = 171, SPLIT_CHAT_VARP = 287, ACCEPT_AID_VARP = 427;
+            CHAT_EFFECTS_VARP = 171, SPLIT_CHAT_VARP = 287, ACCEPT_AID_VARP = 427, VIAL_SMASH_VARP = 717;
     /** Dark, normal, bright and very bright, two button ids apart. */
     static final int FIRST_BRIGHTNESS_BUTTON = 906;
     /** From off (volume value 4) to full (value 0). */
@@ -20,6 +23,8 @@ final class OptionsPages {
     static final int CHAT_EFFECTS_ON = 915, CHAT_EFFECTS_OFF = 916;
     static final int SPLIT_CHAT_ON = 957, SPLIT_CHAT_OFF = 958;
     static final int ACCEPT_AID_ON = 12464, ACCEPT_AID_OFF = 12465;
+    /** Virtual buttons, which the server knows as those of {@code VialSmash}. */
+    static final int VIAL_SMASH_OFF = 20070, VIAL_SMASH_ON = 20071;
 
     static final String[] BRIGHTNESS = {"Dark", "Normal", "Bright", "Very bright"};
     static final String[] VOLUME = {"Off", "Low", "Medium", "High", "Full"};
@@ -39,7 +44,13 @@ final class OptionsPages {
     /** The sky colours to choose from, and their names. The name after the last one stands for any other colour. */
     static final int[] SKY_COLOURS = {0x000000, 0x87b4dc, 0xc8dceb, 0x8c9196, 0xc8825a, 0x141c30};
     static final String[] SKY_NAMES = {"Black", "Day", "Pale", "Overcast", "Dusk", "Night", "Custom"};
-    static final int CUSTOM_SKY = SKY_COLOURS.length;
+    /** The title of the page of the colour of marked NPCs, which a button on the Overlays page opens. */
+    static final String NPC_COLOUR = "NPC colour";
+    /** The colours to choose from for marked NPCs, and their names, with one more name for any other colour. */
+    static final int[] NPC_COLOURS = {0xffff00, 0xff981f, 0xff0000, 0xff00ff, 0x9040ff, 0x0060ff, 0x00ffff, 0x00ff00,
+            0xffffff};
+    static final String[] NPC_COLOUR_NAMES = {"Yellow", "Orange", "Red", "Pink", "Purple", "Blue", "Cyan", "Green",
+            "White", "Custom"};
     /** The steps of a slider for one channel of a colour, as many as a slider can have. */
     static final int CHANNEL_STEPS = OptionsPanel.PARTS;
     /** The values of the XP drops page's choices, in the order of the settings they set. */
@@ -68,6 +79,8 @@ final class OptionsPages {
         OptionsPanel.Page gpu = new OptionsPanel.Page(GPU);
         OptionsPanel.Page sky = new OptionsPanel.Page(SKY);
         OptionsPanel.Page groundItems = new OptionsPanel.Page("Ground items");
+        OptionsPanel.Page npcColour = new OptionsPanel.Page(NPC_COLOUR);
+        OptionsPanel.Page gameplay = new OptionsPanel.Page("Game");
 
         brightness(home, game);
         musicVolume(home, game);
@@ -76,7 +89,7 @@ final class OptionsPages {
         home.buttons(panel.link("Display", display), panel.link("Interfaces", interfaces))
                 .buttons(panel.link("Audio", audio), panel.link("Chat", chat))
                 .buttons(panel.link("Controls", controls), panel.link("Keybinds", keybinds))
-                .buttons(panel.link("Overlays", overlays));
+                .buttons(panel.link("Overlays", overlays), panel.link("Game", gameplay));
 
         layout(display, game);
         if (JagApplet.WINDOW_MODES)
@@ -114,10 +127,7 @@ final class OptionsPages {
                 .text(() -> "With a far draw distance the classic scene uses 25 tiles, and the Display page's draw "
                         + "distance waits until it is Off.");
 
-        skyColour(sky, game);
-        channel(sky, game, "Red", 16);
-        channel(sky, game, "Green", 8);
-        channel(sky, game, "Blue", 0);
+        colour(sky, "Sky colour", SKY_COLOURS, SKY_NAMES, () -> client.settings.skyColour, game::setSkyColour);
         sky.slider("Fog depth", fogDepths(), () -> client.settings.fogDepth, game::setFogDepth)
                 .text(() -> "The sky shows above ground while the far draw distance is on.");
 
@@ -145,8 +155,16 @@ final class OptionsPages {
                 .toggle("Target health", () -> client.settings.targetHealth, game::setTargetHealth)
                 .text(() -> "Hold Shift and right click an NPC, an object or the ground to mark it. The NPC rows are "
                         + "about marked NPCs.")
-                .buttons(panel.link("Ground items", groundItems));
+                .buttons(panel.link(NPC_COLOUR, npcColour), panel.link("Ground items", groundItems));
         groundItemRows(groundItems, game);
+
+        colour(npcColour, "Colour", NPC_COLOURS, NPC_COLOUR_NAMES, () -> client.settings.npcColour, game::setNpcColour);
+        npcColour.text(() -> "The colour of the area, the south west tile and the outline of marked NPCs.");
+
+        gameplay.toggle("Vial smash", () -> game.localVarps[VIAL_SMASH_VARP] == 1,
+                        on -> game.clickOptionsButton(on ? VIAL_SMASH_ON : VIAL_SMASH_OFF, VIAL_SMASH_VARP, on ? 1 : 0,
+                                null))
+                .text(() -> "Vial smash leaves no empty vial in your inventory when you finish a potion.");
 
         xpDrops.toggle("Show XP drops", () -> client.settings.xpDrops, game::setXpDrops)
                 .toggle("Group XP drops", () -> client.settings.groupXpDrops, game::setGroupXpDrops)
@@ -234,17 +252,24 @@ final class OptionsPages {
     }
 
     /**
-     * Picking Custom keeps the colour, and the row then says Custom for as long as that colour stays. Without that the
-     * arrows could not step past it, since the colour is still the one of the preset before.
+     * The rows of a colour: its presets and a slider for each channel. Picking Custom keeps the colour, and the row then
+     * says Custom for as long as that colour stays. Without that the arrows could not step past it, since the colour is
+     * still the one of the preset before.
+     *
+     * @param names the names of the presets, and one more for any other colour
      */
-    private static void skyColour(OptionsPanel.Page page, client game) {
+    private static void colour(OptionsPanel.Page page, String label, int[] presets, String[] names, IntSupplier value,
+                               IntConsumer change) {
         int[] custom = {-1};
-        page.choice("Sky colour", SKY_NAMES,
-                () -> client.settings.skyColour == custom[0] ? CUSTOM_SKY : skyPreset(client.settings.skyColour),
+        page.choice(label, names,
+                () -> value.getAsInt() == custom[0] ? presets.length : preset(presets, value.getAsInt()),
                 index -> {
-                    custom[0] = index == CUSTOM_SKY ? client.settings.skyColour : -1;
-                    if (index != CUSTOM_SKY) game.setSkyColour(SKY_COLOURS[index]);
+                    custom[0] = index == presets.length ? value.getAsInt() : -1;
+                    if (index != presets.length) change.accept(presets[index]);
                 });
+        channel(page, "Red", 16, value, change);
+        channel(page, "Green", 8, value, change);
+        channel(page, "Blue", 0, value, change);
     }
 
     private static void groundItemRows(OptionsPanel.Page page, client game) {
@@ -269,20 +294,20 @@ final class OptionsPages {
         page.text(() -> GroundItemLabels.EXPLANATION);
     }
 
-    /** The preset with exactly this colour, or {@link #CUSTOM_SKY}. */
-    static int skyPreset(int rgb) {
-        for (int index = 0; index < SKY_COLOURS.length; index++) {
-            if (SKY_COLOURS[index] == rgb) return index;
+    /** The preset with exactly this colour, or the number after the last one. */
+    private static int preset(int[] presets, int rgb) {
+        for (int index = 0; index < presets.length; index++) {
+            if (presets[index] == rgb) return index;
         }
-        return CUSTOM_SKY;
+        return presets.length;
     }
 
-    /** A slider for the eight bits of the sky colour at {@code shift}, which leaves the other two channels alone. */
-    private static void channel(OptionsPanel.Page page, client game, String label, int shift) {
+    /** A slider for the eight bits of a colour at {@code shift}, which leaves the other two channels alone. */
+    private static void channel(OptionsPanel.Page page, String label, int shift, IntSupplier value, IntConsumer change) {
         String[] names = new String[CHANNEL_STEPS];
         for (int step = 0; step < names.length; step++) names[step] = String.valueOf(channelValue(step));
-        page.slider(label, names, () -> channelStep(client.settings.skyColour >> shift & 0xff),
-                step -> game.setSkyColour(client.settings.skyColour & ~(0xff << shift) | channelValue(step) << shift));
+        page.slider(label, names, () -> channelStep(value.getAsInt() >> shift & 0xff),
+                step -> change.accept(value.getAsInt() & ~(0xff << shift) | channelValue(step) << shift));
     }
 
     /** The channel value of a slider step, from 0 at the first to 255 at the last. */
