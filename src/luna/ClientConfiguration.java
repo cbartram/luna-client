@@ -41,7 +41,7 @@ public final class ClientConfiguration {
     /** The most tiles the {@code fogDepth} setting accepts. 0 is no fog. */
     public static final int MAX_FOG_DEPTH = 30;
     private static final Set<String> PREFERENCES = Set.of("clientSize", "width", "height", "coloredGameMessages",
-            "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername",
+            "targetFps", "renderThreads", "drawDistance", "showFps", "rememberUsername", "lastUsername", "stayLoggedIn",
             "loginMusicEnabled", "resizableScale", "supersample", "statusOrbs", "transparentChatbox", "modernSprites",
             "xpDrops", "groupXpDrops", "escClosesInterface", "shiftClickDrop", "tabKeybinds", "hideRoofs",
             "middleMouseCamera", "cameraZoom", "minimapZoom", "clickThroughChatbox", "chatboxShadow", "skillTooltips",
@@ -73,6 +73,7 @@ public final class ClientConfiguration {
         this.values = values;
         this.template = contents.lines().toList();
         values.putIfAbsent("rememberUsername", "false");
+        values.putIfAbsent("stayLoggedIn", "true");
         values.putIfAbsent("lastUsername", "");
         values.putIfAbsent("loginMusicEnabled", "true");
         values.putIfAbsent("renderThreads", "auto");
@@ -547,6 +548,7 @@ public final class ClientConfiguration {
         string("clientName");
         string("connectHost");
         bool("rememberUsername");
+        bool("stayLoggedIn");
         bool("loginMusicEnabled");
         if (!LoginPreferences.validUsername(optionalString("lastUsername", "")))
             throw invalid("lastUsername", "must contain at most twelve valid login characters");

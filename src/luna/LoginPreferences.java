@@ -15,6 +15,7 @@ public final class LoginPreferences {
     private boolean rememberUsername;
     private String username;
     private boolean loginMusicEnabled;
+    private boolean stayLoggedIn;
 
     public LoginPreferences() {
         this(ClientConfiguration.get());
@@ -25,6 +26,7 @@ public final class LoginPreferences {
         rememberUsername = configuration.bool("rememberUsername");
         username = rememberUsername ? configuration.optionalString("lastUsername", "") : "";
         loginMusicEnabled = configuration.bool("loginMusicEnabled");
+        stayLoggedIn = configuration.bool("stayLoggedIn");
     }
 
     public boolean rememberUsername() {
@@ -65,6 +67,19 @@ public final class LoginPreferences {
         if (loginMusicEnabled == enabled) return;
         loginMusicEnabled = enabled;
         save(Map.of("loginMusicEnabled", Boolean.toString(enabled)));
+    }
+
+    /**
+     * Whether logging in with the password also saves the login, see {@link SavedLogins}.
+     */
+    public boolean stayLoggedIn() {
+        return stayLoggedIn;
+    }
+
+    public void stayLoggedIn(boolean enabled) {
+        if (stayLoggedIn == enabled) return;
+        stayLoggedIn = enabled;
+        save(Map.of("stayLoggedIn", Boolean.toString(enabled)));
     }
 
     static boolean validUsername(String value) {

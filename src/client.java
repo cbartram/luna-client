@@ -33,6 +33,7 @@ import luna.ClientConfiguration;
 import luna.ClientPaths;
 import luna.CacheBootstrap;
 import luna.LoginPreferences;
+import luna.SavedLogins;
 import luna.TitleFlamePalette;
 import luna.TabKeybinds;
 import sign.signlink;
@@ -157,6 +158,16 @@ public class client extends JagApplet {
     private static final int TITLE_SONG = 0;
     private boolean titleSongSelected;
     private final LoginPreferences loginPreferences = new LoginPreferences();
+    private static final String REMEMBER_USERNAME = "Remember username";
+    private static final String STAY_LOGGED_IN = "Stay logged in";
+    private static final int LOGIN_CHECKBOX_GAP = 20;
+    private static final int PLAY_NOW_Y = 90;
+    private static final int OTHER_ACCOUNT_Y = 142;
+    private final SavedLogins savedLogins = SavedLogins.open();
+    /**
+     * The secret of the saved login that this session was started with, or {@code null} if it was the password.
+     */
+    private byte[] savedLoginSecret;
     private LoginMusicButton loginMusicButton;
     private final Object titleArtworkLock = new Object();
     private TitleArtwork titleArtwork;
@@ -7056,9 +7067,20 @@ public class client extends JagApplet {
         farRing.drop();
         farWalk.stop();
         anInt850 = 0;
+        boolean savedLogin = savedLoginSecret != null;
         login(thisPlayerName, thisPlayerPassword, true);
-        if (!isLoggedIn)
+        if (!isLoggedIn) {
+            String lineOne = statusLineOne;
+            String lineTwo = statusLineTwo;
             method124(true);
+            // The title screen says why the player is back there
+            if (savedLogin && savedLoginSecret == null) {
+                enterPassword(lineOne, lineTwo);
+            } else {
+                statusLineOne = lineOne;
+                statusLineTwo = lineTwo;
+            }
+        }
     }
 
     public boolean method60(int i, JagInterface class13) {
@@ -9360,6 +9382,8 @@ public class client extends JagApplet {
         signlink.errorname = username;
         JagSocket attempt = null;
         boolean accepted = false;
+        byte[] newSecret = savedLoginSecret == null && !reconnecting && loginPreferences.stayLoggedIn()
+                ? SavedLogins.newSecret() : null;
         try {
             if (!reconnecting) {
                 statusLineOne = "";
@@ -9412,6 +9436,13 @@ public class client extends JagApplet {
                 outBuffer.putInt(signlink.uid);
                 outBuffer.putString(username);
                 outBuffer.putString(password);
+                if (savedLoginSecret != null) {
+                    outBuffer.putByte(SavedLogins.LOG_IN);
+                    outBuffer.putBytes(savedLoginSecret, 0, savedLoginSecret.length);
+                } else if (newSecret != null) {
+                    outBuffer.putByte(SavedLogins.SAVE);
+                    outBuffer.putBytes(newSecret, 0, newSecret.length);
+                }
                 outBuffer.rsa();
                 tempBuffer.position = 0;
                 if (reconnecting)
@@ -9447,7 +9478,13 @@ public class client extends JagApplet {
             if (returnCode == 2) {
                 stopMidi();
                 playerRights = connection.getByte();
-                accountFlagged = connection.getByte() == 1;
+                int loginFlags = connection.getByte();
+                accountFlagged = (loginFlags & 1) != 0;
+                if (newSecret != null && (loginFlags & SavedLogins.SAVED_FLAG) != 0) {
+                    savedLogins.save(username, newSecret);
+                } else if (savedLoginSecret == null && !loginPreferences.stayLoggedIn() && hasSavedLogin(username)) {
+                    savedLogins.forget();
+                }
                 aLong902 = 0L;
                 anInt1299 = 0;
                 mouseRecorder.pos = 0;
@@ -9568,6 +9605,12 @@ public class client extends JagApplet {
                 anInt1162 = 0;
                 initUI();
                 accepted = true;
+                return;
+            }
+            if (returnCode == 3 && savedLoginSecret != null) {
+                savedLogins.forget();
+                savedLoginSecret = null;
+                enterPassword("Your saved login has ended.", "Please enter your password.");
                 return;
             }
             if (returnCode == 3) {
@@ -13620,7 +13663,7 @@ public class client extends JagApplet {
         }
         connection = null;
         isLoggedIn = false;
-        loginScreenState = 0;
+        showWelcomeScreen();
         // thisPlayerName = "";
         //  aString1093 = "";
         method49(383);
@@ -14123,7 +14166,9 @@ public class client extends JagApplet {
         //char c1 = '\310';
         int c = 360;
         int c1 = 200;
-        if (loginScreenState == 0) {
+        if (loginScreenState == 0 && savedLogins.current() != null) {
+            drawSavedLogin(flag);
+        } else if (loginScreenState == 0) {
             int j = c1 / 2 + 80;
             font_p11_full.drawString(fileFetcher.aString1347, c / 2, j, true, 0x75a9a9);
             j = c1 / 2 - 20;
@@ -14153,7 +14198,7 @@ public class client extends JagApplet {
             loginScreenFont.drawString("Password: "
                             + StringUtils.asterisks(thisPlayerPassword) + ((anInt977 == 1) & (pulseCycle % 40 < 20) ? "@yel@|" : ""), 0xffffff, c / 2 - 88, k, true);
             k += 15;
-            drawRememberUsername();
+            drawLoginCheckboxes();
             if (!flag) {
                 int j1 = c / 2 - 80;
                 int i2 = c1 / 2 + 50;
@@ -14195,32 +14240,127 @@ public class client extends JagApplet {
     }
 
     /**
-     * Keeps the remembered-name control clear of the original credential fields and buttons.
+     * Keeps the check boxes clear of the original credential fields and buttons.
      */
     private int rememberUsernameLeft() {
-        int width = font_p11_full == null ? 100 : font_p11_full.method472((byte) 35, "Remember username");
-        return 202 + (360 - width - 18) / 2;
+        int width = loginCheckboxWidth(REMEMBER_USERNAME) + LOGIN_CHECKBOX_GAP + loginCheckboxWidth(STAY_LOGGED_IN);
+        return 202 + (360 - width) / 2;
     }
 
-    private int rememberUsernameWidth() {
-        return 18 + (font_p11_full == null ? 100 : font_p11_full.method472((byte) 35, "Remember username"));
+    private int stayLoggedInLeft() {
+        return rememberUsernameLeft() + loginCheckboxWidth(REMEMBER_USERNAME) + LOGIN_CHECKBOX_GAP;
     }
 
-    private void drawRememberUsername() {
-        int left = rememberUsernameLeft() - 202;
+    private int loginCheckboxWidth(String label) {
+        return 18 + (font_p11_full == null ? 100 : font_p11_full.method472((byte) 35, label));
+    }
+
+    private void drawLoginCheckboxes() {
+        drawLoginCheckbox(REMEMBER_USERNAME, rememberUsernameLeft() - 202, loginPreferences.rememberUsername());
+        drawLoginCheckbox(STAY_LOGGED_IN, stayLoggedInLeft() - 202, loginPreferences.stayLoggedIn());
+    }
+
+    private void drawLoginCheckbox(String label, int left, boolean checked) {
         int top = 109 + ClientSettings.LOGIN_CONTROLS_OFFSET_Y;
         Drawable.drawFullRect(left, top, 13, 13, 0x27251f);
         Drawable.drawRect(left, top, 13, 13, 0xa69a7d);
         Drawable.drawRect(left + 1, top + 1, 11, 11, 0x514c40);
-        if (loginPreferences.rememberUsername()) {
+        if (checked) {
             for (int step = 0; step < 3; step++)
                 Drawable.drawFullRect(left + 3 + step, top + 6 + step, 2, 2, 0x72bd58);
             for (int step = 0; step < 6; step++)
                 Drawable.drawFullRect(left + 5 + step, top + 8 - step, 2, 2, 0x72bd58);
         }
-        boolean hover = super.mouseX >= left + 202 && super.mouseX < left + 202 + rememberUsernameWidth()
+        boolean hover = super.mouseX >= left + 202 && super.mouseX < left + 202 + loginCheckboxWidth(label)
                 && super.mouseY >= top + 171 && super.mouseY < top + 185;
-        font_p11_full.drawString("Remember username", hover ? 0xffffff : 0xffff00, left + 18, top + 10, true);
+        font_p11_full.drawString(label, hover ? 0xffffff : 0xffff00, left + 18, top + 10, true);
+    }
+
+    private boolean clickedLoginCheckbox(String label, int left) {
+        return super.anInt29 >= left && super.anInt29 < left + loginCheckboxWidth(label)
+                && super.anInt30 >= 280 + ClientSettings.LOGIN_CONTROLS_OFFSET_Y
+                && super.anInt30 < 294 + ClientSettings.LOGIN_CONTROLS_OFFSET_Y;
+    }
+
+    private void showWelcomeScreen() {
+        loginScreenState = 0;
+        statusLineOne = "";
+        statusLineTwo = "";
+    }
+
+    /**
+     * Shows the login form with the cursor in the first field that is still empty.
+     */
+    private void enterPassword(String lineOne, String lineTwo) {
+        statusLineOne = lineOne;
+        statusLineTwo = lineTwo;
+        thisPlayerPassword = "";
+        loginScreenState = 2;
+        anInt977 = thisPlayerName.isEmpty() ? 0 : 1;
+    }
+
+    private boolean hasSavedLogin(String username) {
+        SavedLogins.Login saved = savedLogins.current();
+        return saved != null && saved.username().equalsIgnoreCase(username);
+    }
+
+    /**
+     * Draws the welcome screen of a computer that is still logged in. The message of an attempt that failed takes the
+     * place of the greeting.
+     */
+    private void drawSavedLogin(boolean connecting) {
+        loginScreenFont.drawString(statusLineOne, 180, 35, true, 0xffff00);
+        loginScreenFont.drawString(statusLineTwo.isEmpty() ? "Welcome to Luna" : statusLineTwo, 180, 52, true, 0xffff00);
+        if (connecting) return;
+        drawTitleButton(playNowLabel(), 180, PLAY_NOW_Y, playNowWidth());
+        drawTitleButton("Other account", 100, OTHER_ACCOUNT_Y, titlebutton_1293.width_1518);
+        drawTitleButton("Log out", 260, OTHER_ACCOUNT_Y, titlebutton_1293.width_1518);
+        font_p11_full.drawString(fileFetcher.aString1347, 180, 180, true, 0x75a9a9);
+    }
+
+    private String playNowLabel() {
+        return "Play now as " + savedLogins.current().username();
+    }
+
+    private int playNowWidth() {
+        int width = loginScreenFont.method472((byte) 35, playNowLabel()) + 30;
+        return Math.min(2 * titlebutton_1293.width_1518 - 20, Math.max(titlebutton_1293.width_1518, width));
+    }
+
+    /**
+     * Draws a title button around a point of the login box. One that is wider than its sprite is made of the left end of
+     * the sprite and the right end of another.
+     */
+    private void drawTitleButton(String label, int x, int y, int width) {
+        int left = x - width / 2;
+        int top = y - titlebutton_1293.height_1519 / 2;
+        Drawable.recalcEdges(0, left, Drawable.height, x, false);
+        titlebutton_1293.drawSprite(left, top);
+        Drawable.recalcEdges(0, x, Drawable.height, left + width, false);
+        titlebutton_1293.drawSprite(left + width - titlebutton_1293.width_1518, top);
+        Drawable.recalcSize();
+        loginScreenFont.drawString(label, x, y + 5, true, 0xffffff);
+    }
+
+    private boolean clickedTitleButton(int x, int y, int width) {
+        return Math.abs(super.anInt29 - 202 - x) <= width / 2
+                && Math.abs(super.anInt30 - 171 - y) <= titlebutton_1293.height_1519 / 2;
+    }
+
+    private void clickSavedLogin() {
+        if (clickedTitleButton(180, PLAY_NOW_Y, playNowWidth())) {
+            SavedLogins.Login saved = savedLogins.current();
+            thisPlayerName = saved.username();
+            thisPlayerPassword = "";
+            savedLoginSecret = saved.secret();
+            logInFromTitle();
+        } else if (clickedTitleButton(100, OTHER_ACCOUNT_Y, titlebutton_1293.width_1518)) {
+            thisPlayerName = "";
+            enterPassword("", "Enter your username & password.");
+        } else if (clickedTitleButton(260, OTHER_ACCOUNT_Y, titlebutton_1293.width_1518)) {
+            savedLogins.forget();
+            showWelcomeScreen();
+        }
     }
 
     /**
@@ -14251,11 +14391,13 @@ public class client extends JagApplet {
             super.anInt28 = 0;
             return true;
         }
-        if (loginScreenState == 2 && super.anInt29 >= rememberUsernameLeft()
-                && super.anInt29 < rememberUsernameLeft() + rememberUsernameWidth()
-                && super.anInt30 >= 280 + ClientSettings.LOGIN_CONTROLS_OFFSET_Y
-                && super.anInt30 < 294 + ClientSettings.LOGIN_CONTROLS_OFFSET_Y) {
+        if (loginScreenState == 2 && clickedLoginCheckbox(REMEMBER_USERNAME, rememberUsernameLeft())) {
             loginPreferences.rememberUsername(!loginPreferences.rememberUsername(), thisPlayerName);
+            super.anInt28 = 0;
+            return true;
+        }
+        if (loginScreenState == 2 && clickedLoginCheckbox(STAY_LOGGED_IN, stayLoggedInLeft())) {
+            loginPreferences.stayLoggedIn(!loginPreferences.stayLoggedIn());
             super.anInt28 = 0;
             return true;
         }
@@ -15403,8 +15545,14 @@ public class client extends JagApplet {
         return s.equalsIgnoreCase(thisPlayer.username);
     }
 
-    /** Logs in with the typed name and password, and drops the keys pressed while the client waited for the server. */
+    /** Logs in with the typed name and password. */
     private void submitLogin() {
+        savedLoginSecret = null;
+        logInFromTitle();
+    }
+
+    /** Logs in, and drops the keys pressed while the client waited for the server. */
+    private void logInFromTitle() {
         anInt850 = 0;
         login(thisPlayerName, thisPlayerPassword, false);
         super.anInt34 = super.anInt35;
@@ -15416,7 +15564,10 @@ public class client extends JagApplet {
         }
         loginPreferences.username(thisPlayerName);
         if (clickLoginPreference()) return;
-        if (loginScreenState == 0) {
+        if (loginScreenState == 0 && savedLogins.current() != null) {
+            // The buttons are only loaded once the title screen was drawn, which comes after the first update
+            if (super.anInt28 == 1 && titlebutton_1293 != null) clickSavedLogin();
+        } else if (loginScreenState == 0) {
             int j = super.width / 2 - 80;
             int i1 = super.height / 2 + 20;
             i1 += 20;
@@ -15458,7 +15609,7 @@ public class client extends JagApplet {
                 j1 = super.width / 2 + 80;
                 if (super.anInt28 == 1 && super.anInt29 >= j1 - 75 && super.anInt29 <= j1 + 75
                         && super.anInt30 >= l1 - 20 && super.anInt30 <= l1 + 20) {
-                    loginScreenState = 0;
+                    showWelcomeScreen();
                 }
                 do {
                     int i2 = readCharFromChatbox();

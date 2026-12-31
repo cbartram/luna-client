@@ -58,6 +58,7 @@ public final class ClientConfigurationFixture implements AutoCloseable {
             privateChatMode=0
             tradeChatMode=0
             rememberUsername=false
+            stayLoggedIn=false
             lastUsername=
             loginMusicEnabled=true
             """;

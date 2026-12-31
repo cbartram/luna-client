@@ -65,7 +65,8 @@ Then start it with `./gradlew run`. The first run downloads JDK 21 if you do not
 builds the client, and opens it. You only need Git and any Java 11 or newer to launch Gradle.
 
 **3. Log in.** The client connects to `127.0.0.1:43594`. Type any username of up to 12 characters and any password to
-create an account.
+create an account. With "Stay logged in" ticked, the next start shows "Play now as" with your name instead, and one
+click logs in. The password is never saved. `~/luna/credentials.properties` logs in to your account, so do not share it.
 
 On Windows, `./gradlew` works in PowerShell and Git Bash. In the classic Command Prompt, type `gradlew` instead.
 
