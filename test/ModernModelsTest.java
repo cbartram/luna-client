@@ -306,6 +306,21 @@ public final class ModernModelsTest {
         check(seen.size() > 2000, "the table is bundled");
     }
 
+    /** The two leaves of a double door have the same newer model, one of them mirrored, both closed and open. */
+    private static void doubleDoors() {
+        int[][] leaves = {{1506, 1508}, {1507, 1511}, {1516, 1519}, {1517, 1520}, {1542, 1544}, {1543, 1545},
+                {1557, 1558}, {1560, 1561}};
+        for (int[] pair : leaves) {
+            ObjectDefinition left = ObjectDefinition.forId(pair[0]);
+            int[] models = left.anIntArray763;
+            boolean mirrored = left.aBoolean798;
+            ObjectDefinition right = ObjectDefinition.forId(pair[1]);
+            check(Arrays.equals(models, right.anIntArray763) && mirrored != right.aBoolean798,
+                    "the leaves " + Arrays.toString(pair) + " do not match: " + Arrays.toString(models) + " " + mirrored
+                            + ", " + Arrays.toString(right.anIntArray763) + " " + right.aBoolean798);
+        }
+    }
+
     private static void realCache() throws Exception {
         String configured = System.getenv("LUNA_MODERN_SPRITE_CACHE");
         if (configured == null || configured.isBlank() || !FarSceneCache.exists()) {
@@ -343,6 +358,7 @@ public final class ModernModelsTest {
             forgetItems();
             ObjectDefinition.forgetDefinitions();
             check(ItemDefinition.forId(383).modelId >= classicModels, "a raw shark has a newer icon");
+            doubleDoors();
             check(ItemDefinition.forId(1201).anInt353 >= classicModels, "a rune kiteshield is worn with its newer model");
             check(ObjectDefinition.forId(1).anIntArray763[0] >= classicModels, "a crate has its newer model");
             for (int npc : new int[] {41, 81, 55, 83, 50}) {

@@ -4,7 +4,7 @@
 # npc <377 id> <newer id>
 # model <377 NPC id> <newer model> <newer model to show in its place, or 0 for none>        the cache is from December, with Christmas hats
 # item <377 id> <newer id>        items that kept their id but not their name
-# object <377 id> <newer id>      objects that kept their id but not their name
+# object <377 id> <newer id>      objects that kept their id but not their name, and doors and gates that were numbered anew
 # animation <newer stand animation of the NPC> <377 id> <newer id>        where the newer animation with the 377 id does not fit the NPC
 npc 0 3105
 npc 1 3261
@@ -2471,6 +2471,31 @@ object 652 652
 object 653 653
 object 654 654
 object 1390 1390
+object 1506 1511
+object 1507 1512
+object 1508 1513
+object 1511 1516
+object 1512 1517
+object 1513 1518
+object 1514 1519
+object 1515 1520
+object 1516 1521
+object 1517 1522
+object 1519 1524
+object 1520 1525
+object 1536 1543
+object 1537 1544
+object 1539 1546
+object 1540 1547
+object 1542 1549
+object 1543 1550
+object 1544 1551
+object 1545 1552
+object 1557 1568
+object 1558 1569
+object 1559 1570
+object 1560 1571
+object 1561 1572
 object 3463 3463
 object 6846 6846
 object 9617 9617
