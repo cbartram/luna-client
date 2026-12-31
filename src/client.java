@@ -87,6 +87,7 @@ public class client extends JagApplet {
     /** The menu action of the cache's plain buttons, which only click the widget. */
     private static final int BUTTON_ACTION = 352;
     private static final int MAGIC_TAB = 6;
+    private static final int ANCIENT_PURPLE = 0xb050f0;
     /** Menu actions of the bank tab row and the placeholder button, see {@link BankTabs} and {@link BankButtons}. */
     private static final int BANK_TAB_ACTION = 10045, BANK_TAB_COLLAPSE_ACTION = 10046,
             PLACEHOLDER_SWITCH_ACTION = 10047, PLACEHOLDER_RELEASE_ACTION = 10048;
@@ -331,6 +332,8 @@ public class client extends JagApplet {
     public IndexedSprite aClass50_Sub1_Sub1_Sub3_966;
     public IndexedSprite aClass50_Sub1_Sub1_Sub3_967;
     public IndexedSprite[] aClass50_Sub1_Sub1_Sub3Array976;
+    /** The magic tab's 377 icon while the ancient spellbook is open in it. */
+    private IndexedSprite ancientMagicIcon;
     public int anInt988;
     public int placementX;
     public int placementY;
@@ -1677,10 +1680,32 @@ public class client extends JagApplet {
         panel.draw(combatPanelState(panel), look);
     }
 
-    /** The icon of a side tab in the 377 or newer art. */
-    private IndexedSprite tabIcon(int tab) {
-        IndexedSprite modern = modernSprites.active() ? modernSprites.tabIcon(tab) : null;
-        return modern != null ? modern : aClass50_Sub1_Sub1_Sub3Array976[tab];
+    /** The icon of a side tab in the 377 or newer art. The magic tab has the icon of the spellbook that is open in it. */
+    IndexedSprite tabIcon(int tab) {
+        IndexedSprite modern = modernSprites.active() ? modernTabIcon(tab) : null;
+        if (modern != null) return modern;
+        return showsAncientSpellbook(tab) ? ancientMagicIcon : aClass50_Sub1_Sub1_Sub3Array976[tab];
+    }
+
+    private IndexedSprite modernTabIcon(int tab) {
+        IndexedSprite ancient = showsAncientSpellbook(tab) ? modernSprites.ancientMagicIcon() : null;
+        return ancient != null ? ancient : modernSprites.tabIcon(tab);
+    }
+
+    private boolean showsAncientSpellbook(int tab) {
+        return tab == MAGIC_TAB && anIntArray1081[MAGIC_TAB] == HomeTeleport.ANCIENT_SPELLBOOK;
+    }
+
+    /** The 377 magic icon, a black book with a yellow star, with the star in the purple of the ancient spellbook. */
+    static IndexedSprite ancientMagicIcon(IndexedSprite magicIcon) {
+        int[] palette = magicIcon.pixelColours_1517.clone();
+        for (int index = 1; index < palette.length; index++) {
+            int red = palette[index] >> 16 & 0xff, green = palette[index] >> 8 & 0xff, blue = palette[index] & 0xff;
+            boolean yellow = blue * 2 < green && green * 4 > red * 3;
+            if (yellow) palette[index] = ANCIENT_PURPLE;
+        }
+        return new IndexedSprite(magicIcon.width_1522, magicIcon.height_1523, magicIcon.offsetX_1520,
+                magicIcon.offsetY_1521, magicIcon.width_1518, magicIcon.height_1519, magicIcon.pixels_1516, palette);
     }
 
     /**
@@ -7775,6 +7800,7 @@ public class client extends JagApplet {
             aClass50_Sub1_Sub1_Sub3_967 = new IndexedSprite(mediaArchive, "backhmid1", 0);
             for (int k3 = 0; k3 < 13; k3++)
                 aClass50_Sub1_Sub1_Sub3Array976[k3] = new IndexedSprite(mediaArchive, "sideicons", k3);
+            ancientMagicIcon = ancientMagicIcon(aClass50_Sub1_Sub1_Sub3Array976[MAGIC_TAB]);
 
             rbgSprite_compass_1116 = new RgbSprite(mediaArchive, "compass", 0);
             aClass50_Sub1_Sub1_Sub1_1247 = new RgbSprite(mediaArchive, "mapedge", 0);
@@ -8843,7 +8869,7 @@ public class client extends JagApplet {
                 if (anIntArray1081[5] != -1 && (anInt1213 != 5 || pulseCycle % 20 < 10))
                     drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[5], 180, 11, false);
                 if (anIntArray1081[6] != -1 && (anInt1213 != 6 || pulseCycle % 20 < 10))
-                    drawPanelSprite(aClass50_Sub1_Sub1_Sub3Array976[6], 208, 13, false);
+                    drawPanelSprite(tabIcon(MAGIC_TAB), 208, 13, false);
             }
             drawPanel(aClass18_1110, layout.tabIconsTop, ClientLayout.INVENTORY_ALPHA);
             aClass18_1109.pushPixels();
@@ -9000,7 +9026,7 @@ public class client extends JagApplet {
             drawPanelSprite(modernSprites.tabStone(tabId), modernSprites.tabStoneX(tabId), modernSprites.tabY(tabId), false);
         }
         for (int tab = firstTab; tab < firstTab + 7; tab++) {
-            IndexedSprite icon = modernSprites.tabIcon(tab);
+            IndexedSprite icon = modernTabIcon(tab);
             if (icon != null && anIntArray1081[tab] != -1 && (anInt1213 != tab || pulseCycle % 20 < 10)) {
                 drawPanelSprite(icon, modernSprites.tabIconX(tab), modernSprites.tabY(tab), false);
             }

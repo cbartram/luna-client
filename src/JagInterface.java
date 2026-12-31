@@ -343,6 +343,7 @@ public class JagInterface {
 			}
 		}
 		HomeTeleport.apply(inter);
+		BlightedIceSack.apply(inter);
 		return inter;
 	}
 

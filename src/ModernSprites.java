@@ -45,6 +45,8 @@ final class ModernSprites {
             MIDDLE_STONE = 4;
     /** The 377 client draws no icon on this tab. */
     private static final int TAB_WITHOUT_ICON = 7;
+    /** The purple book among the side icons, behind those of the tabs. */
+    private static final int ANCIENT_MAGIC_ICON = 19;
 
     /** The chat mode buttons (public, private, trade) and the report button, left edge and width. */
     private static final int[] CHAT_BUTTON_LEFT = {6, 135, 275};
@@ -84,6 +86,8 @@ final class ModernSprites {
     private boolean resizable;
     private final IndexedSprite[] tabStones = new IndexedSprite[TABS];
     private final IndexedSprite[] tabIcons = new IndexedSprite[TABS];
+    /** The magic tab's icon while the ancient spellbook is open in it, or null when the cache lacks it. */
+    private IndexedSprite ancientMagicIcon;
     private StatusOrbs.Artwork orbs;
     /** The XP drops button's sprites in {@link MinimapButton} order, or null when the cache lacks them. */
     private RgbSprite[] xpButton;
@@ -262,6 +266,11 @@ final class ModernSprites {
         return tabIcons[tab];
     }
 
+    /** The magic tab's icon for the ancient spellbook, or null when the cache lacks it. */
+    IndexedSprite ancientMagicIcon() {
+        return ancientMagicIcon;
+    }
+
     /** Where a tab's stone highlight is drawn in its tab panel. */
     int tabStoneX(int tab) {
         return STONE_LEFT[tab % 7] - tabPanel(tab).x;
@@ -375,6 +384,8 @@ final class ModernSprites {
                 icons[tab] = icon.sprite.toIndexedSprite(icon.frame);
             }
         }
+        Found ancientMagic = find(cache, "side_icons", ANCIENT_MAGIC_ICON);
+        IndexedSprite ancientMagicArt = ancientMagic == null ? null : ancientMagic.sprite.toIndexedSprite(ancientMagic.frame);
         StatusOrbs.Artwork orbArt = readOrbs(cache);
         RgbSprite[] xpButtonArt = readXpButton(cache);
         RgbSprite[] xpCounterArt = readXpCounter(cache);
@@ -385,6 +396,7 @@ final class ModernSprites {
         // everything is read before anything is kept, so a cache that lacks a sprite leaves no half built art
         System.arraycopy(stones, 0, tabStones, 0, TABS);
         System.arraycopy(icons, 0, tabIcons, 0, TABS);
+        ancientMagicIcon = ancientMagicArt;
         orbs = orbArt;
         xpButton = xpButtonArt;
         xpCounter = xpCounterArt;

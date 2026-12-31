@@ -556,6 +556,7 @@ public final class ModernSpritesTest {
             for (int tab = 0; tab < ModernSprites.TABS; tab++) {
                 check(tab == 7 || cache.contains("side_icons," + tab), "the cache has the icon of tab " + tab);
             }
+            check(cache.contains("side_icons,19"), "the cache has the magic icon of the ancient spellbook");
             for (int stone = 0; stone < 5; stone++) {
                 OsrsSprite highlight = cache.sprite("side_stone_highlights," + stone);
                 check(highlight != null && reddest(highlight.toRgbSprite(0)), "tab stone highlight " + stone + " is red");
