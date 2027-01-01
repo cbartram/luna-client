@@ -16,7 +16,7 @@ The Gradle daemon is pinned to JDK 21 by `gradle/gradle-daemon-jvm.properties`, 
 | --- | --- |
 | `./gradlew run` | Build and start the desktop client. Connects to `connectHost:connectPort` from `client.properties` |
 | `./gradlew compileJava compileTestJava` | Compile the client and its fixtures. Run it before every commit |
-| `./gradlew clientTest` | Run every regression fixture under `test/` |
+| `./gradlew clientTest` | Run every regression fixture under `test/`. Not while you work, see "Run only related tests" |
 | `./gradlew runStatusOrbsTest` | Run one fixture. The task is `run` plus the fully qualified class name with dots as underscores, e.g. `runluna_CacheBootstrapTest`, `runsign_MidiPlayerTest` |
 | `./gradlew jar verifyClientJar` | Build `build/libs/luna-dev.jar` and check its manifest, bundled cache and settings |
 | `./gradlew check` | `clientTest` and `verifyClientJar` |
@@ -25,6 +25,16 @@ The Gradle daemon is pinned to JDK 21 by `gradle/gradle-daemon-jvm.properties`, 
 Only the `compileJava` task avoids the cache; `jar`, `run` and everything that needs the test classes go through `prepareReleaseCache`.
 
 Build properties: `-PcacheZip=/path/cache.zip` uses a local cache instead of the download (it must contain `main_file_cache.dat` and `idx0` through `idx4`). `-PcacheUrl` and `-PcacheSha256` must be passed together.
+
+### Run only related tests
+
+While you work, run only the fixtures that cover what you changed, never all of them. This keeps a task small and in scope. The full run takes many times longer and says nothing useful about code that you did not touch.
+
+* Related fixtures are the ones you added or changed, and the ones that use the classes you changed: `grep -rlE "ClassA|ClassB" test`.
+* Name them all in one build: `./gradlew runStatusOrbsTest runluna_CacheBootstrapTest`. For a change without a fixture, `./gradlew compileJava compileTestJava` is enough.
+* Do not run `clientTest` or `check` to be safe before a push. CI runs every fixture on every push to `master` that changes more than documentation. Look at its result after your push, and fix what your change broke.
+* If a fixture fails that has nothing to do with your change, tell Christian about it and leave it alone.
+* Run `clientTest` yourself only when Christian asks for it, or once at the end of a change that reaches every fixture: an upstream sync, the build files, or `luna.ClientConfigurationFixture`.
 
 ### Tests
 
