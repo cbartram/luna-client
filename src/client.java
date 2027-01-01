@@ -127,8 +127,12 @@ public class client extends JagApplet {
     private static final int YELLOW_CROSS = 1, RED_CROSS = 2;
     private static final int HITPOINTS_SKILL = 3, PRAYER_SKILL = 5;
     private static final int RUNNING_VARP = 173, SPECIAL_ATTACK_VARP = 301;
-    /** 1 while the player is poisoned, which turns the hitpoints orb green. Unused by the 377 cache. */
+    /**
+     * 1 while the player is poisoned, which turns the hitpoints orb green, and {@link #VENOM_VALUE} or more while they
+     * have venom, which turns it dark green. Unused by the 377 cache.
+     */
     static final int POISON_VARP = 102;
+    static final int VENOM_VALUE = 1_000_000;
     /** Special attack energy in tenths of a percent, which the cache's special bar segments also read. */
     private static final int SPECIAL_ENERGY_VARP = 300;
     /** The options tab buttons that turn running off and on. */
@@ -9177,6 +9181,7 @@ public class client extends JagApplet {
         statusOrbs.update(StatusOrbs.HITPOINTS, anIntArray1029[HITPOINTS_SKILL], anIntArray1054[HITPOINTS_SKILL],
                 false, true);
         statusOrbs.setPoisoned(localVarps[POISON_VARP] != 0);
+        statusOrbs.setVenomed(localVarps[POISON_VARP] >= VENOM_VALUE);
         statusOrbs.update(StatusOrbs.PRAYER, anIntArray1029[PRAYER_SKILL], anIntArray1054[PRAYER_SKILL],
                 prayerActive(), true);
         statusOrbs.update(StatusOrbs.RUN, anInt1324, 100, localVarps[RUNNING_VARP] == 1, true);

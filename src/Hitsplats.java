@@ -10,9 +10,11 @@ final class Hitsplats {
     static final int CLIENT_BUTTON = 20090;
 
     /** The hitsplat numbers of the 377 art that have another look. */
-    static final int BLOCKED = 0, NORMAL = 1;
+    static final int BLOCKED = 0, NORMAL = 1, POISON = 2;
     /** Blocked and normal hits between others, and the player's own max hit. */
     static final int TINTED_BLOCKED = 5, TINTED_NORMAL = 6, MAXIMUM = 7;
+    /** A venom hit, the poison splat in dark green. */
+    static final int VENOM = 8;
 
     /** The choices of the max hit splat setting. */
     static final int MAXIMUM_OFF = 0, MAXIMUM_FROM_TEN = 1, MAXIMUM_ALWAYS = 2;
@@ -27,6 +29,7 @@ final class Hitsplats {
         sprites[TINTED_BLOCKED] = faded(sprites[BLOCKED]);
         sprites[TINTED_NORMAL] = faded(sprites[NORMAL]);
         sprites[MAXIMUM] = brightened(sprites[NORMAL]);
+        sprites[VENOM] = venomous(sprites[POISON]);
     }
 
     /**
@@ -72,6 +75,19 @@ final class Hitsplats {
             int green = Math.min(255, (pixel >> 8 & 0xff) + lighter);
             int blue = Math.min(255, (pixel & 0xff) + lighter);
             copy.pixels_1489[index] = Math.min(255, red) << 16 | green << 8 | blue;
+        }
+        return copy;
+    }
+
+    /** A much darker copy whose greens lean towards blue, as the newer game's venom splat. */
+    private static RgbSprite venomous(RgbSprite source) {
+        RgbSprite copy = blank(source);
+        for (int index = 0; index < source.pixels_1489.length; index++) {
+            int pixel = source.pixels_1489[index];
+            if (pixel == 0) continue;
+            int light = Math.max(pixel >> 16 & 0xff, Math.max(pixel >> 8 & 0xff, pixel & 0xff));
+            // never 0, which is transparent
+            copy.pixels_1489[index] = light / 10 << 16 | Math.max(1, light * 45 / 100) << 8 | light / 4;
         }
         return copy;
     }

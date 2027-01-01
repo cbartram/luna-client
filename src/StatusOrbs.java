@@ -5,8 +5,9 @@ import java.awt.Rectangle;
  * <p>
  * Positions are relative to the top left corner of the minimap panel, so both layouts place the orbs the same way
  * against the minimap ring. Each orb fills from the bottom by its current share of the maximum and shows the value in
- * a small badge on its left. The hitpoints orb turns green while the player is poisoned. Everything is drawn in
- * software into an int pixel buffer, and pixels outside the orbs and badges are left untouched.
+ * a small badge on its left. The hitpoints orb turns green while the player is poisoned and dark green while they have
+ * venom. Everything is drawn in software into an int pixel buffer, and pixels outside the orbs and badges are left
+ * untouched.
  */
 public final class StatusOrbs {
 
@@ -88,6 +89,8 @@ public final class StatusOrbs {
     private static final int[] FILL = {0xc4211b, 0x2c9fd0, 0xdca81c, 0x2fae5b};
     /** The hitpoints orb while the player is poisoned, the hue of the newer game's poisoned filler. */
     static final int POISONED_FILL = 0x10a000;
+    /** The hitpoints orb while the player has venom, the hue of the newer game's venom filler. */
+    static final int VENOMED_FILL = 0x0c5a38;
 
     /**
      * The antipoisons the poisoned hitpoints orb drinks, from one dose up to four: antipoison, super antipoison,
@@ -145,6 +148,7 @@ public final class StatusOrbs {
     private final boolean[] active = new boolean[COUNT];
     private final boolean[] available = {true, true, true, true};
     private boolean poisoned;
+    private boolean venomed;
     private Artwork artwork;
 
     /**
@@ -159,6 +163,8 @@ public final class StatusOrbs {
         final RgbSprite[] activeFiller = new RgbSprite[COUNT];
         /** The hitpoints filler while the player is poisoned; the plain one is drawn when it is missing. */
         RgbSprite poisonedFiller;
+        /** The hitpoints filler while the player has venom; the poisoned one is drawn when it is missing. */
+        RgbSprite venomedFiller;
         final RgbSprite[] icon = new RgbSprite[COUNT];
         final RgbSprite[] activeIcon = new RgbSprite[COUNT];
 
@@ -201,6 +207,11 @@ public final class StatusOrbs {
     /** Shows the hitpoints orb green while the player is poisoned. */
     void setPoisoned(boolean poisoned) {
         this.poisoned = poisoned;
+    }
+
+    /** Shows the hitpoints orb dark green while the player has venom, whether or not they are poisoned. */
+    void setVenomed(boolean venomed) {
+        this.venomed = venomed;
     }
 
     /**
@@ -310,7 +321,8 @@ public final class StatusOrbs {
             RgbSprite frame = orb == hovered && artwork.hoveredFrame != null ? artwork.hoveredFrame : artwork.frame;
             blit(pixels, width, height, frame, frameX, frameY, Integer.MAX_VALUE, false);
             int fillerX = frameX + FRAME_RING_X - FILLER_SIZE / 2, fillerY = frameY + FRAME_RING_Y - FILLER_SIZE / 2;
-            RgbSprite filler = orb == HITPOINTS && poisoned && artwork.poisonedFiller != null ? artwork.poisonedFiller
+            RgbSprite filler = orb == HITPOINTS && venomed && artwork.venomedFiller != null ? artwork.venomedFiller
+                    : orb == HITPOINTS && poisoned && artwork.poisonedFiller != null ? artwork.poisonedFiller
                     : active[orb] && available[orb] && artwork.activeFiller[orb] != null
                     ? artwork.activeFiller[orb] : artwork.filler[orb];
             blit(pixels, width, height, filler, fillerX, fillerY, Integer.MAX_VALUE, !available[orb]);
@@ -450,6 +462,7 @@ public final class StatusOrbs {
 
     private int fillColour(int orb) {
         if (!available[orb]) return UNAVAILABLE_FILL;
+        if (orb == HITPOINTS && venomed) return VENOMED_FILL;
         if (orb == HITPOINTS && poisoned) return POISONED_FILL;
         if (orb == RUN && !active[orb]) return RESTING_RUN_FILL;
         return FILL[orb];

@@ -389,6 +389,15 @@ public final class ModernSpritesTest {
             check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0x00a000,
                     "a poisoned hitpoints orb shows the poisoned filler");
             check(pixels[originX + 11 - 10 + (originY + 79 - 11) * width] == 0x101010, "poison leaves the prayer orb alone");
+            orbs.setVenomed(true);
+            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
+            check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0x00a000,
+                    "without a venom filler an orb with venom shows the poisoned one");
+            artwork.venomedFiller = solid(26, 26, 0x005030);
+            orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
+            check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0x005030,
+                    "a hitpoints orb with venom shows the venom filler");
+            orbs.setVenomed(false);
             orbs.setPoisoned(false);
             orbs.drawArtwork(pixels, width, height, originX, originY, -1, null, false);
             check(pixels[originX + 11 - 10 + (originY + 49 + 11) * width] == 0xc00000, "a cured orb shows its filler");

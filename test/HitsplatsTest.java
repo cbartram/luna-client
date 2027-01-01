@@ -43,6 +43,8 @@ public final class HitsplatsTest {
                 "every max hit can be marked");
         check(Hitsplats.sprite(Hitsplats.MAXIMUM, 60, true, Hitsplats.MAXIMUM_OFF) == Hitsplats.NORMAL,
                 "max hits can be unmarked");
+        check(Hitsplats.sprite(Hitsplats.VENOM, 20, true, 1) == Hitsplats.VENOM, "a venom hit");
+        check(Hitsplats.sprite(Hitsplats.VENOM, 6, false, 0) == Hitsplats.VENOM, "a venom hit without settings");
     }
 
     private static void settings() {
@@ -62,6 +64,14 @@ public final class HitsplatsTest {
         int[] blocked = draw(sprites[Hitsplats.BLOCKED]), normal = draw(sprites[Hitsplats.NORMAL]);
         int[] fadedBlock = draw(sprites[Hitsplats.TINTED_BLOCKED]), faded = draw(sprites[Hitsplats.TINTED_NORMAL]);
         int[] maximum = draw(sprites[Hitsplats.MAXIMUM]);
+        int[] poison = draw(sprites[Hitsplats.POISON]), venom = draw(sprites[Hitsplats.VENOM]);
+        sameShape(poison, venom);
+        for (int index = 0; index < venom.length; index++) {
+            if (venom[index] == 0) continue;
+            int green = venom[index] >> 8 & 0xff;
+            check(green > (venom[index] >> 16 & 0xff) && green > (venom[index] & 0xff), "a venom hit is green");
+            check(2 * green < (poison[index] >> 8 & 0xff), "a venom hit is much darker than a poison one");
+        }
         sameShape(blocked, fadedBlock);
         sameShape(normal, faded);
         sameShape(normal, maximum);

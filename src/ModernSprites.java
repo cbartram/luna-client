@@ -536,8 +536,9 @@ final class ModernSprites {
         art.frame = rgbSprite(cache, "orb_frame", 0);
         art.hoveredFrame = rgbSprite(cache, "orb_frame", 1);
         art.empty = rgbSprite(cache, "orb_filler", 0);
-        // frame 2 is the green poisoned hitpoints filler (3 and 8 look like disease and venom, which 377 lacks)
+        // frame 2 is the green poisoned hitpoints filler and 8 the dark green one of venom (3 looks like disease)
         art.poisonedFiller = rgbSprite(cache, "orb_filler", 2);
+        art.venomedFiller = rgbSprite(cache, "orb_filler", 8);
         int[] fillers = {1, 4, 5, 9}, activeFillers = {-1, 7, 6, 10}, icons = {0, 1, 2, 6}, activeIcons = {-1, -1, 3, -1};
         for (int orb = 0; orb < StatusOrbs.COUNT; orb++) {
             art.filler[orb] = rgbSprite(cache, "orb_filler", fillers[orb]);

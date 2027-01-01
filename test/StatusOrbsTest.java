@@ -274,6 +274,18 @@ public final class StatusOrbsTest {
         }
         check(Arrays.equals(healthy, cured), "a cured orb is drawn as before");
 
+        int[] venomed = blank(width * height);
+        orbs.setPoisoned(true);
+        orbs.setVenomed(true);
+        orbs.drawOrbs(venomed, width, height, originX, originY, -1, false);
+        int dark = venomed[centreX - 6 + (centreY + 7) * width];
+        check((dark >> 8 & 0xff) < (inside >> 8 & 0xff) && (dark >> 8 & 0xff) > (dark >> 16 & 0xff)
+                && (dark >> 8 & 0xff) > (dark & 0xff), "a venomed orb is a darker green: " + Integer.toHexString(dark));
+        orbs.setVenomed(false);
+        orbs.drawOrbs(venomed, width, height, originX, originY, -1, false);
+        check(Arrays.equals(poisoned, venomed), "venom that became poison shows the poisoned orb");
+        orbs.setPoisoned(false);
+
         int[] inventory = new int[28];
         check(StatusOrbs.antipoisonSlot(inventory) == -1, "without an antipoison there is nothing to drink");
         inventory[3] = 2446 + 1;
