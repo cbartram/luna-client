@@ -79,6 +79,7 @@ public class Region {
         int i_25_ = is[i_15_][i_19_][i_17_ + 1];
         int i_26_ = i_22_ + i_23_ + i_24_ + i_25_ >> 2;
         ObjectDefinition class47 = ObjectDefinition.forId(i);
+        GroundFooting footing = GroundFooting.of(class47, i_16_, i_18_, is[i_15_], i_19_, i_17_);
         if (i_20_ == 0) {
             int i_27_ = i_19_ + (i_17_ << 7) + (i << 14) + 1073741824;
             if (!class47.aBoolean759)
@@ -87,18 +88,18 @@ public class Region {
             if (i_16_ == 22) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(22, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(22, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
-                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 22, true, i_22_, i_18_);
+                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 22, true, i_22_, i_18_, footing);
                 class22.addSomethingToScenegraph(i_21_, i_19_, i_17_, 669, i_28_, i_27_, i_26_, class50_sub1_sub4);
                 if (class47.aBoolean810 && class47.aBoolean759)
                     class46.method414(8, i_17_, i_19_);
             } else if (i_16_ == 10 || i_16_ == 11) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(10, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(10, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
-                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 10, true, i_22_, i_18_);
+                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 10, true, i_22_, i_18_, footing);
                 if (class50_sub1_sub4 != null) {
                     int i_29_ = 0;
                     if (i_16_ == 11)
@@ -121,10 +122,10 @@ public class Region {
             } else if (i_16_ >= 12) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(i_16_, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(i_16_, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, i_16_,
-                            true, i_22_, i_18_);
+                            true, i_22_, i_18_, footing);
                 class22.method251(i_21_, 1, i_17_, class50_sub1_sub4, i_28_, 0, i_19_, -896, 1, i_26_, i_27_);
                 if (class47.aBoolean810)
                     class46.method413(i_17_, i_18_, class47.anInt775, class47.anInt801, class47.aBoolean809, i_19_,
@@ -132,9 +133,9 @@ public class Region {
             } else if (i_16_ == 0) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(0, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(0, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
-                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 0, true, i_22_, i_18_);
+                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 0, true, i_22_, i_18_, footing);
                 class22.addSomethingToScenegraph3(i_19_, i_17_, i_26_, 49878, 0, anIntArray158[i_18_], null, i_27_, i_28_,
                         class50_sub1_sub4, i_21_);
                 if (class47.aBoolean810)
@@ -142,9 +143,9 @@ public class Region {
             } else if (i_16_ == 1) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(1, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(1, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
-                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 1, true, i_22_, i_18_);
+                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 1, true, i_22_, i_18_, footing);
                 class22.addSomethingToScenegraph3(i_19_, i_17_, i_26_, 49878, 0, anIntArray167[i_18_], null, i_27_, i_28_,
                         class50_sub1_sub4, i_21_);
                 if (class47.aBoolean810)
@@ -154,12 +155,12 @@ public class Region {
                 Entity class50_sub1_sub4;
                 Entity class50_sub1_sub4_33_;
                 if (class47.animationId == -1 && class47.anIntArray805 == null) {
-                    class50_sub1_sub4 = class47.method431(2, 4 + i_18_, i_22_, i_23_, i_24_, i_25_, -1);
-                    class50_sub1_sub4_33_ = class47.method431(2, i_32_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(2, 4 + i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
+                    class50_sub1_sub4_33_ = class47.method431(2, i_32_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 } else {
-                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 2, true, i_22_, 4 + i_18_);
+                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 2, true, i_22_, 4 + i_18_, footing);
                     class50_sub1_sub4_33_ = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 2,
-                            true, i_22_, i_32_);
+                            true, i_22_, i_32_, footing);
                 }
                 class22.addSomethingToScenegraph3(i_19_, i_17_, i_26_, 49878, anIntArray158[i_32_], anIntArray158[i_18_], class50_sub1_sub4_33_,
                         i_27_, i_28_, class50_sub1_sub4, i_21_);
@@ -168,9 +169,9 @@ public class Region {
             } else if (i_16_ == 3) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(3, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(3, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
-                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 3, true, i_22_, i_18_);
+                    class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, 3, true, i_22_, i_18_, footing);
                 class22.addSomethingToScenegraph3(i_19_, i_17_, i_26_, 49878, 0, anIntArray167[i_18_], null, i_27_, i_28_,
                         class50_sub1_sub4, i_21_);
                 if (class47.aBoolean810)
@@ -178,10 +179,10 @@ public class Region {
             } else if (i_16_ == 9) {
                 Entity class50_sub1_sub4;
                 if (class47.animationId == -1 && class47.anIntArray805 == null)
-                    class50_sub1_sub4 = class47.method431(i_16_, i_18_, i_22_, i_23_, i_24_, i_25_, -1);
+                    class50_sub1_sub4 = class47.method431(i_16_, i_18_, i_22_, i_23_, i_24_, i_25_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i, class47.animationId, i_24_, i_25_, i_23_, i_16_,
-                            true, i_22_, i_18_);
+                            true, i_22_, i_18_, footing);
                 class22.method251(i_21_, 1, i_17_, class50_sub1_sub4, i_28_, 0, i_19_, -896, 1, i_26_, i_27_);
                 if (class47.aBoolean810)
                     class46.method413(i_17_, i_18_, class47.anInt775, class47.anInt801, class47.aBoolean809, i_19_,
@@ -753,14 +754,15 @@ public class Region {
             if (!objectDef.aBoolean759)
                 i_196_ += -2147483648;
             byte i_197_ = (byte) ((i_188_ << 6) + objectType);
+            GroundFooting footing = GroundFooting.of(objectDef, objectType, i_188_, vertexHeights[z], x, y);
             if (objectType == 22) {
                 if (!lowMemory || objectDef.aBoolean759 || objectDef.aBoolean765) {
                     Entity class50_sub1_sub4;
                     if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                        class50_sub1_sub4 = objectDef.method431(22, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                        class50_sub1_sub4 = objectDef.method431(22, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                     else
                         class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 22,
-                                true, i_191_, i_188_);
+                                true, i_191_, i_188_, footing);
                     class22.addSomethingToScenegraph(z, x, y, 669, i_197_, i_196_, i_195_, class50_sub1_sub4);
                     if (objectDef.aBoolean810 && objectDef.aBoolean759 && class46 != null)
                         class46.method414(8, y, x);
@@ -768,10 +770,10 @@ public class Region {
             } else if (objectType == 10 || objectType == 11) {
                 Entity class50_sub1_sub4;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                    class50_sub1_sub4 = objectDef.method431(10, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(10, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 10,
-                            true, i_191_, i_188_);
+                            true, i_191_, i_188_, footing);
                 if (class50_sub1_sub4 != null) {
                     int i_198_ = 0;
                     if (objectType == 11)
@@ -792,7 +794,7 @@ public class Region {
                         if (class50_sub1_sub4 instanceof Model)
                             class50_sub1_sub4_sub4 = (Model) class50_sub1_sub4;
                         else
-                            class50_sub1_sub4_sub4 = objectDef.method431(10, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                            class50_sub1_sub4_sub4 = objectDef.method431(10, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                         if (class50_sub1_sub4_sub4 != null) {
                             for (int i_201_ = 0; i_201_ <= i_199_; i_201_++) {
                                 for (int i_202_ = 0; i_202_ <= i_200_; i_202_++) {
@@ -812,10 +814,10 @@ public class Region {
             } else if (objectType >= 12) {
                 Entity class50_sub1_sub4;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                    class50_sub1_sub4 = objectDef.method431(objectType, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(objectType, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, objectType,
-                            true, i_191_, i_188_);
+                            true, i_191_, i_188_, footing);
                 class22.method251(z, 1, y, class50_sub1_sub4, i_197_, 0, x, -896, 1, i_195_, i_196_);
                 if (objectType >= 12 && objectType <= 17 && objectType != 13 && z > 0)
                     anIntArrayArrayArray168[z][x][y] |= 0x924;
@@ -825,10 +827,10 @@ public class Region {
             } else if (objectType == 0) {
                 Entity class50_sub1_sub4;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                    class50_sub1_sub4 = objectDef.method431(0, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(0, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 0,
-                            true, i_191_, i_188_);
+                            true, i_191_, i_188_, footing);
                 class22.addSomethingToScenegraph3(x, y, i_195_, 49878, 0, anIntArray158[i_188_], null, i_196_, i_197_,
                         class50_sub1_sub4, z);
                 if (i_188_ == 0) {
@@ -867,10 +869,10 @@ public class Region {
             } else if (objectType == 1) {
                 Entity class50_sub1_sub4;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                    class50_sub1_sub4 = objectDef.method431(1, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(1, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 1,
-                            true, i_191_, i_188_);
+                            true, i_191_, i_188_, footing);
                 class22.addSomethingToScenegraph3(x, y, i_195_, 49878, 0, anIntArray167[i_188_], null, i_196_, i_197_,
                         class50_sub1_sub4, z);
                 if (objectDef.aBoolean807) {
@@ -890,13 +892,13 @@ public class Region {
                 Entity class50_sub1_sub4;
                 Entity class50_sub1_sub4_205_;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null) {
-                    class50_sub1_sub4 = objectDef.method431(2, 4 + i_188_, i_191_, i_192_, i_193_, i_194_, -1);
-                    class50_sub1_sub4_205_ = objectDef.method431(2, i_204_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(2, 4 + i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
+                    class50_sub1_sub4_205_ = objectDef.method431(2, i_204_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 } else {
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 2,
-                            true, i_191_, 4 + i_188_);
+                            true, i_191_, 4 + i_188_, footing);
                     class50_sub1_sub4_205_ = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 2,
-                            true, i_191_, i_204_);
+                            true, i_191_, i_204_, footing);
                 }
                 class22.addSomethingToScenegraph3(x, y, i_195_, 49878, anIntArray158[i_204_], anIntArray158[i_188_], class50_sub1_sub4_205_,
                         i_196_, i_197_, class50_sub1_sub4, z);
@@ -922,10 +924,10 @@ public class Region {
             } else if (objectType == 3) {
                 Entity class50_sub1_sub4;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                    class50_sub1_sub4 = objectDef.method431(3, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(3, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, 3,
-                            true, i_191_, i_188_);
+                            true, i_191_, i_188_, footing);
                 class22.addSomethingToScenegraph3(x, y, i_195_, 49878, 0, anIntArray167[i_188_], null, i_196_, i_197_,
                         class50_sub1_sub4, z);
                 if (objectDef.aBoolean807) {
@@ -943,10 +945,10 @@ public class Region {
             } else if (objectType == 9) {
                 Entity class50_sub1_sub4;
                 if (objectDef.animationId == -1 && objectDef.anIntArray805 == null)
-                    class50_sub1_sub4 = objectDef.method431(objectType, i_188_, i_191_, i_192_, i_193_, i_194_, -1);
+                    class50_sub1_sub4 = objectDef.method431(objectType, i_188_, i_191_, i_192_, i_193_, i_194_, -1, footing);
                 else
                     class50_sub1_sub4 = new GameObject(i_190_, objectDef.animationId, i_193_, i_194_, i_192_, objectType,
-                            true, i_191_, i_188_);
+                            true, i_191_, i_188_, footing);
                 class22.method251(z, 1, y, class50_sub1_sub4, i_197_, 0, x, -896, 1, i_195_, i_196_);
                 if (objectDef.aBoolean810 && class46 != null)
                     class46.method413(y, i_188_, objectDef.anInt775, objectDef.anInt801, objectDef.aBoolean809, x,

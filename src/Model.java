@@ -20,6 +20,9 @@ public class Model extends Entity {
 
 	private static final int CLASSIC_FAR_CLIP = 3500;
 
+	/** Whether {@link #followGround} has shaped this model. */
+	boolean followsGroundByVertex;
+
 	/**
 	 * Constructs a "blank" or placeholder Model instance with default state flags.
 	 *
@@ -1446,9 +1449,48 @@ public class Model extends Entity {
 		totalDepthSortingRange = modelBoundingSphere + (int) (Math.sqrt(modelRadius * modelRadius + maxBottomExtent * maxBottomExtent) + 0.98999999999999999D);
 	}
 
+	/**
+	 * Moves each vertex by the height of the ground at its own place in the scene, against the height the model is drawn
+	 * at. The ground is bilinear between the corners of a tile and ends at the edges of the height map. The height of the
+	 * model stays at least what it is above flat ground, so that nothing hides it too early where the ground falls away.
+	 */
+	void followGround(GroundFooting footing) {
+		int[][] heights = footing.heights();
+		int eastEdge = (heights.length - 1) * 128;
+		int northEdge = (heights[0].length - 1) * 128;
+		int sine = sineTable[footing.yaw()];
+		int cosine = cosineTable[footing.yaw()];
+		int tallest = 0;
+		for (int v = 0; v < verticesCount; v++) {
+			int x = verticesX[v];
+			int z = verticesZ[v];
+			if (footing.yaw() != 0) {
+				int turned = z * sine + x * cosine >> 16;
+				z = z * cosine - x * sine >> 16;
+				x = turned;
+			}
+			x = Math.max(0, Math.min(footing.x() + x, eastEdge));
+			z = Math.max(0, Math.min(footing.z() + z, northEdge));
+			int tileX = Math.min(x >> 7, heights.length - 2);
+			int tileZ = Math.min(z >> 7, heights[0].length - 2);
+			int east = x - tileX * 128;
+			int north = z - tileZ * 128;
+			int southSide = heights[tileX][tileZ] * (128 - east) + heights[tileX + 1][tileZ] * east >> 7;
+			int northSide = heights[tileX][tileZ + 1] * (128 - east) + heights[tileX + 1][tileZ + 1] * east >> 7;
+			tallest = Math.max(tallest, -verticesY[v]);
+			verticesY[v] += (southSide * (128 - north) + northSide * north >> 7) - footing.height();
+		}
+		followsGroundByVertex = true;
+		updateVerticalBounds(tallest);
+	}
+
 	public void updateVerticalBounds() {
+		updateVerticalBounds(0);
+	}
+
+	private void updateVerticalBounds(int leastHeight) {
 		// Reset vertical extents
-		super.height = 0; // Max distance above origin (negative Y)
+		super.height = leastHeight; // Max distance above origin (negative Y)
 		maxBottomExtent = 0; // Max distance below origin (positive Y)
 
 		// Scan only the Y-axis

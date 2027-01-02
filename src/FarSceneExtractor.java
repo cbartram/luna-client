@@ -21,7 +21,8 @@ final class FarSceneExtractor {
     /**
      * An object that is animated, or whose shape follows from a value the server sends. In the ring it stands still, as it
      * looked when it was extracted. {@code ObjectDefinition.method431} makes its model from the id, the type, the
-     * orientation, the four corners and a frame.
+     * orientation, the four corners and a frame, and for an object larger than one tile that follows the ground, from its
+     * {@link GroundFooting}.
      *
      * @param id the object id.
      * @param type the kind of model, {@link GameObject#anInt1721}.

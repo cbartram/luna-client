@@ -846,9 +846,15 @@ public class SceneGraph {
 												&& scenegraphRelated5.entity.normals != null) {
 											int l3 = (scenegraphRelated5.anInt120 - scenegraphRelated5.anInt119) + 1;
 											int i4 = (scenegraphRelated5.anInt122 - scenegraphRelated5.anInt121) + 1;
+											// A model shaped vertex by vertex meets others at the heights they are drawn at.
+											int drop = !((Model) scenegraphRelated5.entity).followsGroundByVertex ? j3
+													: scenegraphRelated5.anInt114 - (anIntArrayArrayArray455[j][i1][i]
+															+ anIntArrayArrayArray455[j][i1 + 1][i]
+															+ anIntArrayArrayArray455[j][i1][i + 1]
+															+ anIntArrayArrayArray455[j][i1 + 1][i + 1] >> 2);
 											method275(class50_sub1_sub4_sub4,
 													(Model) scenegraphRelated5.entity,
-													(scenegraphRelated5.anInt119 - i1) * 128 + (l3 - l) * 64, j3,
+													(scenegraphRelated5.anInt119 - i1) * 128 + (l3 - l) * 64, drop,
 													(scenegraphRelated5.anInt121 - i) * 128 + (i4 - j1) * 64, flag);
 										}
 									}

@@ -19,6 +19,8 @@ public class GameObject extends Entity {
 	public int childrenIds[];
 	public int nextFrameTime;
 	public int frame;
+	/** Where an object larger than one tile stands on the ground, or null. */
+	private GroundFooting footing;
 
 	public GameObject(int objectId, int i, int j, int k, int l, int i1, boolean flag, int k1, int l1) {
 		this.objectId = objectId;
@@ -41,6 +43,11 @@ public class GameObject extends Entity {
 		varBitId = class47.varbitId;
 		anInt1726 = class47.anInt781;
 		childrenIds = class47.anIntArray805;
+	}
+
+	GameObject(int objectId, int i, int j, int k, int l, int i1, boolean flag, int k1, int l1, GroundFooting footing) {
+		this(objectId, i, j, k, l, i1, flag, k1, l1);
+		this.footing = footing;
 	}
 
 	public ObjectDefinition getObjectDefinition() {
@@ -91,7 +98,7 @@ public class GameObject extends Entity {
 			return null;
 		} else {
 			Model class50_sub1_sub4_sub4 = class47.method431(anInt1721, anInt1722, anInt1715,
-					anInt1716, anInt1717, anInt1718, i);
+					anInt1716, anInt1717, anInt1718, i, footing);
 			return class50_sub1_sub4_sub4;
 		}
 	}

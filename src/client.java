@@ -11930,6 +11930,11 @@ public class client extends JagApplet {
         }
     }
 
+    /** The plane of the heights under a tile of the current plane, which is the one above on a bridge. */
+    private int heightPlane(int x, int y) {
+        return plane < 3 && (aByteArrayArrayArray1125[1][x][y] & 2) == 2 ? plane + 1 : plane;
+    }
+
     public int getFloorDrawHeight(int i, int j, int k) {
         int l = j >> 7;
         int i1 = i >> 7;
@@ -14506,20 +14511,26 @@ public class client extends JagApplet {
                 int j22 = intGroundArray[plane][x + 1][y];
                 int k22 = intGroundArray[plane][x + 1][y + 1];
                 int l22 = intGroundArray[plane][x][y + 1];
-                Model class50_sub1_sub4_sub4 = class47.method431(i6, rotation, i22, j22, k22, l22, -1);
+                int width = class47.anInt801;
+                int length = class47.anInt775;
+                if (rotation == 1 || rotation == 3) {
+                    width = class47.anInt775;
+                    length = class47.anInt801;
+                }
+                int centreX = x * 128 + width * 64;
+                int centreY = y * 128 + length * 64;
+                GroundFooting footing = null;
+                if (class47.aBoolean769 && (width > 1 || length > 1))
+                    footing = new GroundFooting(intGroundArray[heightPlane(x, y)], centreX, centreY,
+                            getFloorDrawHeight(centreY, centreX, plane), 0);
+                Model class50_sub1_sub4_sub4 = class47.method431(i6, rotation, i22, j22, k22, l22, -1, footing);
                 if (class50_sub1_sub4_sub4 != null) {
                     method145(true, plane, x, y, 0, l19 + 1, 0, -1, l21 + 1, k11);
                     player.anInt1764 = l21 + pulseCycle;
                     player.anInt1765 = l19 + pulseCycle;
                     player.aClass50_Sub1_Sub4_Sub4_1746 = class50_sub1_sub4_sub4;
-                    int i23 = class47.anInt801;
-                    int j23 = class47.anInt775;
-                    if (rotation == 1 || rotation == 3) {
-                        i23 = class47.anInt775;
-                        j23 = class47.anInt801;
-                    }
-                    player.anInt1743 = x * 128 + i23 * 64;
-                    player.anInt1745 = y * 128 + j23 * 64;
+                    player.anInt1743 = centreX;
+                    player.anInt1745 = centreY;
                     player.anInt1744 = getFloorDrawHeight(player.anInt1745,
                             player.anInt1743, plane);
                     if (byte1 > byte0) {
@@ -14571,16 +14582,18 @@ public class client extends JagApplet {
                 int j19 = intGroundArray[plane][x + 1][y];
                 int i20 = intGroundArray[plane][x + 1][y + 1];
                 int l20 = intGroundArray[plane][x][y + 1];
+                int[][] footingHeights = intGroundArray[heightPlane(x, y)];
                 if (i12 == 0) {
                     ScenegraphMember44 class44 = sceneGraph.method263(plane, 17734, x, y);
                     if (class44 != null) {
                         int k21 = class44.uid >> 14 & 0x7fff;
+                        GroundFooting footing = GroundFooting.of(ObjectDefinition.forId(k21), k6, j9, footingHeights, x, y);
                         if (k6 == 2) {
-                            class44.aClass50_Sub1_Sub4_724 = new GameObject(k21, i1, i20, l20, j19, 2, false, l18, 4 + j9);
-                            class44.aClass50_Sub1_Sub4_725 = new GameObject(k21, i1, i20, l20, j19, 2, false, l18, j9 + 1 & 3);
+                            class44.aClass50_Sub1_Sub4_724 = new GameObject(k21, i1, i20, l20, j19, 2, false, l18, 4 + j9, footing);
+                            class44.aClass50_Sub1_Sub4_725 = new GameObject(k21, i1, i20, l20, j19, 2, false, l18, j9 + 1 & 3, footing);
                         } else {
                             class44.aClass50_Sub1_Sub4_724 = new GameObject(k21, i1, i20, l20, j19, k6,
-                                    false, l18, j9);
+                                    false, l18, j9, footing);
                         }
                     }
                 }
@@ -14591,15 +14604,20 @@ public class client extends JagApplet {
                 }
                 if (i12 == 2) {
                     ScenegraphRelated5 scenegraphRelated5 = sceneGraph.method265(x, (byte) 32, y, plane);
-                    if (k6 == 11)
-                        k6 = 10;
-                    if (scenegraphRelated5 != null)
-                        scenegraphRelated5.entity = new GameObject(scenegraphRelated5.anInt125 >> 14 & 0x7fff, i1, i20, l20, j19, k6, false, l18, j9);
+                    int shape = k6 == 11 ? 10 : k6;
+                    if (scenegraphRelated5 != null) {
+                        int id = scenegraphRelated5.anInt125 >> 14 & 0x7fff;
+                        scenegraphRelated5.entity = new GameObject(id, i1, i20, l20, j19, shape, false, l18, j9,
+                                GroundFooting.of(ObjectDefinition.forId(id), k6, j9, footingHeights, x, y));
+                    }
                 }
                 if (i12 == 3) {
                     ScenegraphMember28 class28 = sceneGraph.method266(plane, y, 0, x);
-                    if (class28 != null)
-                        class28.aClass50_Sub1_Sub4_570 = new GameObject(class28.anInt571 >> 14 & 0x7fff, i1, i20, l20, j19, 22, false, l18, j9);
+                    if (class28 != null) {
+                        int id = class28.anInt571 >> 14 & 0x7fff;
+                        class28.aClass50_Sub1_Sub4_570 = new GameObject(id, i1, i20, l20, j19, 22, false, l18, j9,
+                                GroundFooting.of(ObjectDefinition.forId(id), 22, j9, footingHeights, x, y));
+                    }
                 }
             }
             return;

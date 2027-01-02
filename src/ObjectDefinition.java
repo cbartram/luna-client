@@ -465,12 +465,28 @@ public class ObjectDefinition {
     }
 
     public Model method431(int i, int j, int k, int l, int i1, int j1, int k1) {
+        return method431(i, j, k, l, i1, j1, k1, null);
+    }
+
+    /**
+     * The model of this object as it stands in the scene. One that follows the ground takes it from {@code footing} under
+     * each vertex, or without a footing from the slope of the four corners of its tile.
+     *
+     * @param i the type of the model.
+     * @param j the orientation.
+     * @param k the height of the south west corner of the tile, then the south east, north east and north west one.
+     * @param k1 the animation frame, or -1.
+     * @param footing where an object larger than one tile stands, see {@link GroundFooting#of}, or null.
+     */
+    Model method431(int i, int j, int k, int l, int i1, int j1, int k1, GroundFooting footing) {
         Model model = method427(j, k1, 0, i);
         if (model == null)
             return null;
         if (aBoolean769 || aBoolean804)
             model = new Model(aBoolean769, aBoolean804, 0, model);
-        if (aBoolean769) {
+        if (aBoolean769 && footing != null) {
+            model.followGround(footing);
+        } else if (aBoolean769) {
             int l1 = (k + l + i1 + j1) / 4;
             for (int i2 = 0; i2 < model.verticesCount; i2++) {
                 int j2 = model.verticesX[i2];
