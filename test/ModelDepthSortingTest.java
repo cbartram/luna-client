@@ -32,8 +32,30 @@ public final class ModelDepthSortingTest {
             checkFixture(true, true, 1157897586);
             denseBuckets();
             emptyAndReusedBuckets();
+            stretchedModels();
             System.out.println("ModelDepthSortingTest passed");
         }
+    }
+
+    /**
+     * A model that stretches far out in an animation, as Zulrah does when she raises her tail, needs more depth levels than
+     * the others.
+     */
+    private static void stretchedModels() {
+        int farther = 1200;
+        RecordingModel model = fixture(false, false);
+        model.modelBoundingSphere += farther;
+        model.totalDepthSortingRange += farther;
+        model.processFaces(false, true, MODEL_ID);
+        check(Arrays.equals(model.order(), DEPTH_ORDER), "a stretched model is drawn in the same order");
+        check(Model.faceDepthCounts.length == model.totalDepthSortingRange
+                        && Model.faceDepthBins.length == model.totalDepthSortingRange,
+                "there is a bucket for each of its depths");
+
+        model = fixture(false, false);
+        model.processFaces(false, true, MODEL_ID);
+        check(Arrays.equals(model.order(), DEPTH_ORDER), "ordinary models are drawn as before afterwards");
+        check(Model.faceDepthBins.length > model.totalDepthSortingRange, "the buckets stay for the next frame");
     }
 
     private static void checkFixture(boolean priorities, boolean clipped, int expectedPixels) {

@@ -994,6 +994,10 @@ public class Model extends Entity {
 	 */
 	public static int[] faceDepthCounts = new int[1500];
 	/**
+	 * The most depth levels that a model gets. One that needs more is not drawn.
+	 */
+	private static final int MOST_DEPTHS = 4000;
+	/**
 	 * 2D array storing face indices binned by their depth for the Painter's Algorithm.
 	 * Each depth level can contain up to 512 faces.
 	 */
@@ -2517,6 +2521,22 @@ public class Model extends Entity {
 	}
 
 	/**
+	 * Makes room for a model whose faces are spread over <code>range</code> depth levels, such as one that stretches far
+	 * out in an animation.
+	 */
+	private static void growDepthBins(int range) {
+		int present = faceDepthBins.length;
+		if (range <= present || range > MOST_DEPTHS) {
+			return;
+		}
+		faceDepthCounts = new int[range];
+		faceDepthBins = Arrays.copyOf(faceDepthBins, range);
+		for (int depth = present; depth < range; depth++) {
+			faceDepthBins[depth] = new int[faceDepthBins[0].length];
+		}
+	}
+
+	/**
 	 * Processes, sorts, and dispatches faces for rendering.
 	 *
 	 * <p>This method implements the core visibility pipeline:
@@ -2531,6 +2551,7 @@ public class Model extends Entity {
 	 */
 	public void processFaces(boolean needsClipping, boolean isMouseOver, int modelId) {
 		//TODO split this method into smaller methods for each stage of the pipeline (culling, picking, sorting, rendering)
+		growDepthBins(totalDepthSortingRange);
 		// Clear the depth bin counters
 		Arrays.fill(faceDepthCounts, 0, totalDepthSortingRange, 0);
 		int minimumDepth = totalDepthSortingRange;
