@@ -17,7 +17,7 @@ public final class ViewportHudLayout {
      */
     public static boolean supports(int rootId) {
         return switch (rootId) {
-            case 193, 197, 201, 203, 4535, 4958, 8287, 11146, 11344, 15529, 15588 -> true;
+            case 193, 197, 201, 203, 4535, 4958, 4959, 8287, 11146, 11344, 15529, 15588 -> true;
             default -> false;
         };
     }
@@ -44,8 +44,9 @@ public final class ViewportHudLayout {
             case 11344 -> childId == 11353;
             case 15529 -> childId == 15536;
             case 15588 -> childId == 15589;
-            // Gnomeball scores and Brimhaven lights each form one native top-right group.
-            case 4958, 8287 -> true;
+            // Gnomeball scores, the lines of the Mort'ton temple, which the God Wars kill counts use too, and Brimhaven lights
+            // each form one native top-right group.
+            case 4958, 4959, 8287 -> true;
             default -> false;
         };
         if (!move) {
@@ -84,6 +85,7 @@ public final class ViewportHudLayout {
             case 15529 -> new Rectangle(480, 302, 25, 25);
             case 15588 -> new Rectangle(480, 304, 25, 25);
             case 4958 -> new Rectangle(428, 4, 80, 60);
+            case 4959 -> new Rectangle(381, 21, 108, 53);
             case 8287 -> new Rectangle(485, 5, 22, 43);
             default -> null;
         };
